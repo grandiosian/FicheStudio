@@ -5,7 +5,7 @@ import { SHEET_KINDS, uid, type Page } from "./model";
 import { countSteps, startPresentation, pinDefaultLabel, type PresPin } from "./present";
 import { docBrowser } from "./docbrowser";
 import { DEFAULT_LEVEL_COLORS } from "./model";
-import { centraleApi, centraleAdmin, toutEnvoyer, chargerCentrale, envoyerAvancement, etatEnvoi, suivreEnvoi, type CentraleCours,
+import { centraleApi, centraleAdmin, accueilCentrale, toutEnvoyer, chargerCentrale, envoyerAvancement, etatEnvoi, suivreEnvoi, type CentraleCours,
   listerDocuments, chargerDocument, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
 import { assetBytes } from "./assets";
 
@@ -49,7 +49,10 @@ export function demandeCentrale(o: { classe?: string; seance?: string; lancer?: 
 async function retourFeuille() {
   try { await toutEnvoyer(); } catch { /* le keepalive de la fermeture prendra le relais */ }
   const seance = seanceRetour && current === classeImposee ? `&seance=${encodeURIComponent(seanceRetour)}` : "";
-  location.href = `${centraleAdmin}${current ? `#feuille=${encodeURIComponent(current)}${seance}` : ""}`;
+  const adresse = current ? `#feuille=${encodeURIComponent(current)}${seance}` : "";
+  const accueil = accueilCentrale();
+  if (accueil) { accueil.retour(adresse); return; }   // ouvert par-dessus l'accueil : rien à recharger
+  location.href = `${centraleAdmin}${adresse}`;
 }
 
 /** Enregistre l'avancement d'une classe pour le document ouvert (Centrale ou navigateur). */

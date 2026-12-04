@@ -16,6 +16,14 @@ export const centraleApi: string | null = m ? `${m[1]}/api/fichestudio.php` : nu
 /** Espace enseignant de la Centrale (retour à la feuille d'appel), ou null hors Centrale. */
 export const centraleAdmin: string | null = m ? `${m[1]}/admin/` : null;
 
+/** Accueil de la Centrale qui a ouvert FicheStudio dans un cadre (Correction) : « Feuille d'appel » le lui rend sans
+ *  recharger de page. null hors de ce cadre (FicheStudio ouvert seul, ou Centrale plus ancienne). */
+export function accueilCentrale(): { retour(adresse: string): void } | null {
+  if (!centraleApi || window.parent === window) return null;
+  try { return (window.parent as unknown as { centraleFicheStudio?: { retour(adresse: string): void } }).centraleFicheStudio ?? null; }
+  catch { return null; }
+}
+
 export async function chargerCentrale(): Promise<CentraleDonnees> {
   const r = await fetch(centraleApi!, { cache: "no-store", credentials: "same-origin" });
   const d = await r.json().catch(() => null);
@@ -91,7 +99,8 @@ export function marquerSurCentrale(nom: string) {
 
 /** Le document, sous forme de fichier .fstudio (à passer à l'ouverture habituelle). */
 export async function chargerDocument(nom: string): Promise<File> {
-  const r = await fetch(urlDoc(nom), { cache: "no-store", credentials: "same-origin" });
+  // « no-cache » : le navigateur garde le document (plusieurs Mo) et demande seulement à la Centrale s'il a changé
+  const r = await fetch(urlDoc(nom), { cache: "no-cache", credentials: "same-origin" });
   if (!r.ok) await lireJson(r);
   marquerSurCentrale(nom);
   return new File([await r.blob()], `${nom}.fstudio`, { type: "application/json" });

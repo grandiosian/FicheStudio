@@ -163,7 +163,9 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   s'était arrêtée (et au repère 📍) ; sans avancement, depuis la première feuille. `#classe=<cible>` seul ouvre l'espace
   sur la classe. Marche aussi quand FicheStudio est déjà ouvert dans l'onglet (la présentation en cours est quittée).
   **↩ Feuille d'appel** (barre de présentation et espace Présentation) envoie l'avancement puis revient à la feuille de
-  séance de la classe sur la Centrale.
+  séance de la classe sur la Centrale. Ouvert par-dessus l'accueil de la Centrale (bouton « Correction »), il rend la
+  main à l'accueil sans recharger aucune page. Le document est gardé par le navigateur et seulement revalidé auprès de
+  la Centrale (pas de nouveau téléchargement s'il n'a pas changé).
 - **Œil et cadenas** : zones cliquables de 24 px ; appuyer puis glisser sur d'autres lignes masque,
   affiche ou verrouille plusieurs calques d'un coup (une seule annulation).
 - **Couleurs en direct** : la page suit le sélecteur de couleur pendant qu'on le fait glisser ;

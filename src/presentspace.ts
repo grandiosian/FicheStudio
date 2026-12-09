@@ -5,7 +5,7 @@ import { SHEET_KINDS, uid, type Page } from "./model";
 import { countSteps, startPresentation, pinDefaultLabel, type PresPin } from "./present";
 import { docBrowser } from "./docbrowser";
 import { DEFAULT_LEVEL_COLORS } from "./model";
-import { centraleApi, centraleAdmin, accueilCentrale, toutEnvoyer, chargerCentrale, envoyerAvancement, etatEnvoi, suivreEnvoi, type CentraleCours,
+import { centraleApi, centraleAdmin, accueilCentrale, toutEnvoyer, chargerCentrale, envoyerAvancement, avecEnAttente, etatEnvoi, suivreEnvoi, type CentraleCours,
   listerDocuments, chargerDocument, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
 import { assetBytes } from "./assets";
 
@@ -69,7 +69,7 @@ async function chargerDepuisCentrale() {
       { id: c.id, name: c.court || c.nom, level: c.niveau, etab: c.etablissement || "Sans établissement" },
       ...c.groupes.map((g) => ({ id: g.id, name: `${c.court || c.nom} · ${g.nom}`, level: c.niveau, sub: true, etab: c.etablissement || "Sans établissement" })),
     ]);
-    progress = d.avancement as Progress;
+    progress = avecEnAttente(d.avancement) as Progress;   // + ce qui n'a pas encore été reçu par la Centrale
     centrale = { etat: "ok", cours: d.cours };
     // le cours en cours est choisi d'office (on peut en changer)
     if (classeImposee && classes.some((c) => c.id === classeImposee)) { current = classeImposee; save(K_CUR_, current); }
@@ -142,7 +142,8 @@ function syncBadge(): string {
   const e = etatEnvoi();
   return e === "ok" ? `<span class="ps-sync ok" title="Classes et avancement de la Centrale">☁ Centrale · enregistré</span>`
     : e === "attente" ? `<span class="ps-sync wait">☁ Centrale · envoi…</span>`
-    : `<span class="ps-sync err" title="Nouvel essai toutes les 10 s ; vérifiez la connexion à l'espace enseignant">⚠ Avancement non enregistré</span>`;
+    : e === "session" ? `<span class="ps-sync err" title="Gardé sur ce poste ; reconnectez-vous à l'espace enseignant, l'envoi reprendra seul">⚠ Session expirée · non enregistré</span>`
+    : `<span class="ps-sync err" title="Gardé sur ce poste ; nouvel essai toutes les 10 s">⚠ Avancement non enregistré</span>`;
 }
 
 function render(root: HTMLElement, close: () => void, redraw: () => void) {

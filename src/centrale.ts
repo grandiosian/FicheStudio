@@ -32,48 +32,127 @@ export async function chargerCentrale(): Promise<CentraleDonnees> {
 }
 
 // --- Envoi regroupé : une seule requête par (classe, document) toutes les 1,5 s au plus, nouvel essai si échec ---
-export type EtatEnvoi = "ok" | "attente" | "erreur";
-const enAttente = new Map<string, { cible: string; doc: string; avancement: unknown }>();
+// Tant que la Centrale n'a pas confirmé, l'avancement est AUSSI gardé dans ce navigateur (localStorage) : un onglet
+// fermé, une session expirée ou une coupure réseau ne perdent plus les repères de fin de cours ; ils repartent à la
+// prochaine ouverture de FicheStudio sur ce poste. (Le 9/12/2026, la session avait expiré à 8 h 32 : tout ce qui a
+// suivi était refusé, gardé seulement en mémoire, et perdu à la fermeture de l'onglet.)
+export type EtatEnvoi = "ok" | "attente" | "erreur" | "session";
+interface Envoi { cible: string; doc: string; avancement: unknown; t: number }
+const K_ATTENTE = "fichestudio.centrale.enAttente";
+const enAttente = new Map<string, Envoi>();
 let minuteur: number | undefined;
 let etat: EtatEnvoi = "ok";
 let surEtat: (e: EtatEnvoi) => void = () => {};
 export const etatEnvoi = () => etat;
 export function suivreEnvoi(f: (e: EtatEnvoi) => void) { surEtat = f; }
-const changer = (e: EtatEnvoi) => { if (e !== etat) { etat = e; surEtat(e); } };
+const changer = (e: EtatEnvoi) => { if (e !== etat) { etat = e; surEtat(e); alerte(); } };
+
+function garder() {
+  try {
+    if (enAttente.size) localStorage.setItem(K_ATTENTE, JSON.stringify([...enAttente.values()]));
+    else localStorage.removeItem(K_ATTENTE);
+  } catch { /* stockage indisponible : il reste la mémoire */ }
+}
+if (centraleApi) {
+  try {
+    for (const e of JSON.parse(localStorage.getItem(K_ATTENTE) ?? "[]") as Envoi[]) {
+      if (e && typeof e.cible === "string" && typeof e.doc === "string") enAttente.set(`${e.cible}\n${e.doc}`, { ...e, t: e.t || Date.now() });
+    }
+  } catch { /* illisible : ignoré */ }
+}
+
+/** Avancement chargé depuis la Centrale + ce qui attend encore d'y être envoyé depuis ce poste (plus récent), puis
+ *  nouvel essai d'envoi. À appeler sur les données de chargerCentrale(). */
+export function avecEnAttente(avancement: Record<string, Record<string, unknown>>) {
+  for (const e of enAttente.values()) {
+    const c = (avancement[e.cible] ??= {});
+    if (e.avancement == null) delete c[e.doc]; else c[e.doc] = JSON.parse(JSON.stringify(e.avancement));
+  }
+  if (enAttente.size) { changer("attente"); clearTimeout(minuteur); minuteur = window.setTimeout(vider, 500); }
+  return avancement;
+}
 
 export function envoyerAvancement(cible: string, doc: string, avancement: unknown) {
   // copie : l'objet continue d'évoluer pendant la présentation
-  enAttente.set(`${cible}\n${doc}`, { cible, doc, avancement: avancement == null ? null : JSON.parse(JSON.stringify(avancement)) });
-  changer(etat === "erreur" ? "erreur" : "attente");
+  enAttente.set(`${cible}\n${doc}`, { cible, doc, avancement: avancement == null ? null : JSON.parse(JSON.stringify(avancement)), t: Date.now() });
+  garder();
+  changer(etat === "erreur" || etat === "session" ? etat : "attente");
   clearTimeout(minuteur);
   minuteur = window.setTimeout(vider, 1500);
 }
 
+let enCours = false;
 async function vider(keepalive = false) {
   clearTimeout(minuteur);
-  for (const [k, corps] of [...enAttente]) {
-    try {
-      const r = await fetch(centraleApi!, {
-        method: "POST", credentials: "same-origin", keepalive,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps),
-      });
-      if (!r.ok) throw new Error(String(r.status));
+  if (enCours && !keepalive) return;
+  enCours = true;
+  try {
+    for (const [k, corps] of [...enAttente]) {
+      let r: Response;
+      try {
+        r = await fetch(centraleApi!, {
+          method: "POST", credentials: "same-origin", keepalive,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cible: corps.cible, doc: corps.doc, avancement: corps.avancement, age: Date.now() - corps.t }),
+        });
+      } catch {
+        changer("erreur");
+        minuteur = window.setTimeout(vider, 10000);
+        return;
+      }
+      if (r.status === 401) {   // session enseignant expirée : rien ne passera avant une nouvelle connexion
+        changer("session");
+        minuteur = window.setTimeout(vider, 15000);
+        return;
+      }
+      // 409 : la Centrale a déjà une version plus récente (enregistrée depuis un autre poste) : on la garde
+      if (!r.ok && r.status !== 409) {
+        changer("erreur");
+        minuteur = window.setTimeout(vider, 10000);
+        return;
+      }
       // une version plus récente a pu arriver pendant l'envoi : on ne retire que celle envoyée
-      if (enAttente.get(k) === corps) enAttente.delete(k);
-    } catch {
-      changer("erreur");
-      minuteur = window.setTimeout(vider, 10000);
-      return;
+      if (enAttente.get(k) === corps) { enAttente.delete(k); garder(); }
     }
+    changer(enAttente.size ? "attente" : "ok");
+    if (enAttente.size) minuteur = window.setTimeout(vider, 1500);
+  } finally {
+    enCours = false;
   }
-  changer(enAttente.size ? "attente" : "ok");
 }
 
 /** Envoie tout de suite l'avancement en attente (avant de quitter FicheStudio pour la Centrale). */
 export async function toutEnvoyer() { if (enAttente.size) await vider(); }
 
-// fermeture de l'onglet : dernier envoi (keepalive survit à la page)
-if (centraleApi) window.addEventListener("pagehide", () => { if (enAttente.size) void vider(true); });
+// --- Alerte visible même en présentation plein écran : avancement non enregistré sur la Centrale ---
+function alerte() {
+  if (!centraleApi) return;
+  let el = document.getElementById("fs-alerte-centrale");
+  if (etat !== "session" && etat !== "erreur") { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "fs-alerte-centrale";
+    el.setAttribute("role", "alert");
+    el.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;gap:10px;align-items:center;"
+      + "padding:8px 12px;border-radius:10px;background:#b3261e;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35)";
+  }
+  const n = enAttente.size;
+  const quoi = `${n > 1 ? `${n} avancements gardés` : "Avancement gardé"} sur ce poste`;
+  el.innerHTML = etat === "session"
+    ? `<span>⚠ Session enseignant expirée : repères NON enregistrés sur la Centrale (${quoi}).</span>`
+      + `<button type="button" style="font:inherit;padding:4px 10px;border-radius:7px;border:0;background:#fff;color:#b3261e;cursor:pointer">Se reconnecter</button>`
+    : `<span>⚠ Centrale injoignable : repères pas encore enregistrés (${quoi}, nouvel essai toutes les 10 s).</span>`;
+  el.querySelector("button")?.addEventListener("click", () => { window.open(centraleAdmin!, "_blank"); });
+  (document.fullscreenElement ?? document.body).appendChild(el);
+}
+if (centraleApi) {
+  document.addEventListener("fullscreenchange", alerte);   // l'alerte suit l'élément plein écran
+  // retour sur l'onglet (après s'être reconnecté dans un autre) : nouvel essai tout de suite
+  window.addEventListener("focus", () => { if (enAttente.size && (etat === "session" || etat === "erreur")) void vider(); });
+  // fermeture de l'onglet : dernier envoi (keepalive survit à la page) ; le reste est de toute façon gardé sur le poste
+  window.addEventListener("pagehide", () => { if (enAttente.size) void vider(true); });
+  if (enAttente.size) window.setTimeout(vider, 2000);
+}
 
 // --- Documents de l'enseignant rangés sur la Centrale (.fstudio, images intégrées), ouverts depuis tout poste ---
 export interface CentraleDocument { nom: string; taille: number; maj: number }

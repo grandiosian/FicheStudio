@@ -248,7 +248,8 @@ const ACTIONS: Record<string, () => void | Promise<void>> = {
     status("Préparation du script Affinity…");
     const js = await buildAffinityScript(store.doc, previewVars());
     download(`${store.doc.name.replace(/[\\/:*?"<>|]+/g, "_")}.affinity.js`, js, "text/javascript");
-    status("Script Affinity téléchargé : exécutez-le dans Affinity pour obtenir un .af natif.");
+    const lost = (js.match(/"name":"Image manquante : /g) ?? []).length;
+    status(`Script Affinity téléchargé : exécutez-le dans Affinity pour obtenir un .af natif.${lost ? ` ${lost} image(s) introuvable(s) remplacée(s) par un aplat gris : reliez-les dans « Images… ».` : ""}`, !!lost);
   },
   present: () => { closeTextEditor(); store.editingMaster = null; startPresentation(); },
   presentmenu: () => { closeTextEditor(); store.editingMaster = null; openPresentSpace(); },

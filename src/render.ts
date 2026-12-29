@@ -75,6 +75,7 @@ function text(c: Ctx, n: TextNode, editable: boolean): string {
   const out: string[] = [];
   for (const l of lines) {
     if (!l.spans.length) continue;
+    const raised = l.spans.some((s) => s.run.rise); // exposant ou indice : chaque fragment porte sa ligne de base
     const spans = l.spans.map((s) => {
       const r = s.run;
       const st = [`font-family:'${r.font}',sans-serif`, `font-size:${fmt(r.size)}px`, `font-weight:${r.weight}`, `fill:${r.color}`];
@@ -82,7 +83,7 @@ function text(c: Ctx, n: TextNode, editable: boolean): string {
       if (r.underline) st.push("text-decoration:underline");
       if (r.tracking) st.push(`letter-spacing:${fmt(r.tracking * r.size)}px`);
       if (r.opacity < 1) st.push(`fill-opacity:${fmt(r.opacity)}`);
-      return `<tspan x="${fmt(s.x)}" style="${st.join(";")}">${esc(s.text)}</tspan>`;
+      return `<tspan x="${fmt(s.x)}"${raised ? ` y="${fmt(l.y - (r.rise ?? 0))}"` : ""} style="${st.join(";")}">${esc(s.text)}</tspan>`;
     }).join("");
     out.push(`<text xml:space="preserve" y="${fmt(l.y)}"${l.wordSpacing ? ` word-spacing="${fmt(l.wordSpacing)}"` : ""}>${spans}</text>`);
   }

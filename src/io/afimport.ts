@@ -339,6 +339,8 @@ class Importer {
         // PAtt.Doub = [interligne relatif, interligne absolu, retrait gauche, retrait droit, retrait 1re ligne, espace avant, espace après, pas de tabulation…]
         const d = (att?.Doub as number[] | undefined) ?? [];
         const lead = ((att?.Ints as number[] | undefined) ?? [])[1] ?? 0;
+        // Ints[22] : interligne « moderne » (idéal de la police) ; éteint, l'interligne relatif se compte sur le corps
+        const classic = lead === 0 && ((att?.Ints as number[] | undefined) ?? [])[22] === 0;
         // taquets explicites (TabS.Stop[].Posn)
         const tabS = ((att?.Objs as KsValue[] | undefined) ?? []).map((o) => this.res(o)).find((o) => o?.$class === "TabS");
         const tabs = ((tabS?.Stop as KsValue[] | undefined) ?? []).map((t) => this.res(t)?.Posn as number | undefined)
@@ -348,7 +350,7 @@ class Importer {
           align: (["left", "center", "right", "justify"] as const)[align] ?? "left",
           lineHeight: d[0] > 0 && d[0] < 10 ? d[0] : 1,
           // PAtt.Ints[1] : type d'interligne (0 relatif à l'idéal, 1 relatif au corps, 2 exact, 3 au moins)
-          ...(lead === 1 ? { leadingOf: "size" as const } : {}),
+          ...(lead === 1 || classic ? { leadingOf: "size" as const } : {}),
           ...(lead === 2 && d[1] > 0 ? { leading: d[1] * ts } : {}),
           // Affinity : la 1re ligne commence au « retrait de 1re ligne » compté depuis le bord du cadre,
           // les suivantes au retrait gauche (ici, retrait de 1re ligne relatif au retrait gauche)
@@ -386,15 +388,19 @@ class Importer {
     const objs = (g?.Objs as KsValue[] | undefined) ?? [];
     const p = objs.length ? this.paint(objs[0]) : null;
     const col = p && p.type === "solid" ? p : { color: "#000000", opacity: 1 };
+    const size = (((g?.Doub as number[] | undefined) ?? [50])[0] || 50) * scale;
+    const sup = ((g?.Ints as number[] | undefined) ?? [])[2] ?? 0;
     return {
       text: "",
       font: (font?.Famy as string) || "Arial",
-      size: (((g?.Doub as number[] | undefined) ?? [50])[0] || 50) * scale,
+      size: sup ? size * 0.583 : size,
       weight: (font?.Wegt as number) || 400,
       italic: !!font?.Ital,
       underline: (((g?.Ints as number[] | undefined) ?? [0])[0] ?? 0) > 0, // GAtt.Ints[0] : soulignement
       color: col.color,
       opacity: col.opacity,
+      // GAtt.Ints[2] : exposant (1) ou indice (2), dessinés à 58,3 % du corps et décalés d'un tiers (mesuré dans Affinity)
+      ...(sup ? { rise: (sup === 1 ? 0.333 : -0.333) * size } : {}),
       // GAtt.Doub[4] : interlettrage (fraction du corps)
       ...(Math.abs(((g?.Doub as number[] | undefined) ?? [])[4] ?? 0) > 1e-4 ? { tracking: (g!.Doub as number[])[4] } : {}),
       // GAtt.Ints[4] = 1 : interligne des caractères (« au moins », Doub[13]) qui remplace celui du paragraphe
@@ -441,7 +447,7 @@ const BLND: Record<number, BlendMode> = {
 
 const sameStyle = (a: Run, b: Run) =>
   a.font === b.font && a.size === b.size && a.weight === b.weight && a.italic === b.italic && a.color === b.color && a.opacity === b.opacity
-  && a.underline === b.underline && a.leading === b.leading && a.tracking === b.tracking;
+  && a.underline === b.underline && a.leading === b.leading && a.tracking === b.tracking && a.rise === b.rise;
 
 function hsl(h: number, s: number, l: number): [number, number, number] {
   if (!s) return [l, l, l];

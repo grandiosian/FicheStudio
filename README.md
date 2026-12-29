@@ -269,7 +269,8 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
   (puce + retrait suspendu) ; coins des rectangles selon leur type (aucun, arrondi, coupé).
 - Paragraphes : interligne exact, relatif à l'interligne idéal de la police ou relatif au corps, interligne
   propre à certains caractères, retrait de 1re ligne compté depuis le bord du cadre (négatif : retrait
-  suspendu, compté depuis le retrait gauche), taquets de tabulation, interlettrage ; colonnes
+  suspendu, compté depuis le retrait gauche), espace entre deux paragraphes (le plus grand des deux, pas leur
+  somme), taquets de tabulation, interlettrage, exposants et indices ; colonnes
   (largeur et gouttière) ; texte qui déborde du cadre masqué ; texte artistique jamais coupé.
 - Coupure des lignes : après un trait d'union, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
   fin de ligne ne décale pas les textes centrés ou à droite ; texte justifié aux espaces resserrés (80 %).
@@ -278,9 +279,9 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
 
 La composition du texte reprend celle d'Affinity (mesures faites dans Affinity 3.3) : capitales
 alignées sur le haut du cadre, interligne idéal de la police × interligne relatif, retraits,
-tabulations, espaces avant/après. Mesure sur 24 feuilles comparées à leur PDF exporté d'Affinity : 96 % des
-mots à moins de 0,3 mm. Écarts restants : crénage autour des espaces (« 5 A est »), caractères absents de la
-police (⇒, ✘…).
+tabulations, espaces avant/après. Mesure sur les 36 feuilles de l'atelier « Réseau et impact du numérique »
+(5e et 4e), comparées à leur PDF exporté d'Affinity : 97 % des mots à moins de 0,3 mm. Écarts restants :
+crénage autour des espaces (« 5 A est »), caractères absents de la police (⇒, ✔…).
 
 ## Retour vers Affinity
 
@@ -288,7 +289,8 @@ police (⇒, ✘…).
 (panneau Scripts, ou par Claude via la passerelle Affinity), il crée un **nouveau document
 .af natif** : calques, formes, courbes, textes riches, images et masques sont recréés avec
 les objets d'Affinity, puis Fichier › Enregistrer sous… Les rectangles à coins arrondis
-arrivent en courbes (le SDK d'Affinity ignore les rayons de coins à la création).
+arrivent en courbes (le SDK d'Affinity ignore les rayons de coins à la création). Une image liée introuvable
+laisse un aplat gris nommé « Image manquante : … » et n'empêche plus l'export.
 
 ## Organisation
 

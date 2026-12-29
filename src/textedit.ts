@@ -2,7 +2,7 @@
 import { store } from "./store";
 import { screenMatrixOf, stageEl, render, drawOverlay } from "./canvas";
 import { defaultRun, newParagraph, type Paragraph, type Run, type TextNode } from "./model";
-import { fontMetrics, layoutText, lineLeading, textHeight } from "./textlayout";
+import { fontMetrics, layoutText, lineLeading, paraGap, textHeight } from "./textlayout";
 import { prepareText, varsFor } from "./templates";
 import { fmt } from "./geom";
 import { setClipboard } from "./ops";
@@ -21,7 +21,7 @@ document.addEventListener("view", () => {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function runCss(r: Run) {
-  return `font-family:'${r.font}',sans-serif;font-size:${fmt(r.size)}px;font-weight:${r.weight};font-style:${r.italic ? "italic" : "normal"};color:${r.color};text-decoration:${r.underline ? "underline" : "none"}${r.tracking ? `;letter-spacing:${fmt(r.tracking * r.size)}px` : ""}`;
+  return `font-family:'${r.font}',sans-serif;font-size:${fmt(r.size)}px;font-weight:${r.weight};font-style:${r.italic ? "italic" : "normal"};color:${r.color};text-decoration:${r.underline ? "underline" : "none"}${r.tracking ? `;letter-spacing:${fmt(r.tracking * r.size)}px` : ""}${r.rise ? `;vertical-align:${fmt(r.rise)}px` : ""}`;
 }
 
 export function openTextEditor(id: string) {
@@ -63,7 +63,7 @@ export function openTextEditor(id: string) {
     let mt = 0;
     if (i > 0) {
       const q = n.paragraphs[i - 1];
-      mt = q.spaceAfter + p.spaceBefore + lh - (lhOf(q) - cssBase(q) + cssBase(p));
+      mt = paraGap(q.spaceAfter, p.spaceBefore) + lh - (lhOf(q) - cssBase(q) + cssBase(p));
     }
     const inner = p.runs.filter((r) => r.text).map((r) => `<span${r.leading ? ` data-lead="${fmt(r.leading)}"` : ""} style="${runCss(r)}">${esc(r.text).replace(/\n/g, "<br>")}</span>`).join("");
     return `<div data-level="${p.level ?? 0}" style="font:${s.r.italic ? "italic " : ""}${s.r.weight} ${fmt(s.r.size)}px '${s.r.font}',sans-serif;text-align:${p.align};line-height:${fmt(lh)}px;margin:${fmt(mt)}px 0 0;padding-left:${fmt(p.leftIndent ?? 0)}px;padding-right:${fmt(p.rightIndent ?? 0)}px;text-indent:${fmt(p.firstIndent ?? 0)}px;tab-size:${fmt(p.tabStop || 50)}px">${inner || `<span style="${runCss(p.runs[0] ?? first)}"><br></span>`}</div>`;
@@ -169,10 +169,12 @@ function readEditor(div: HTMLDivElement, old: TextNode): Paragraph[] {
       // interligne propre aux caractères (importé d'Affinity) : conservé par un attribut du span
       const lead = parseFloat(el.closest("[data-lead]")?.getAttribute("data-lead") ?? "");
       if (lead > 0) r.leading = lead;
+      const rise = parseFloat(cs.verticalAlign); // exposant, indice
+      if (rise) r.rise = rise;
       const ls = parseFloat(cs.letterSpacing);
       if (ls && r.size) r.tracking = ls / r.size;
       const last = runs[runs.length - 1];
-      if (last && last.font === r.font && last.size === r.size && last.weight === r.weight && last.italic === r.italic && last.underline === r.underline && last.color === r.color && last.leading === r.leading && last.tracking === r.tracking) last.text += text;
+      if (last && last.font === r.font && last.size === r.size && last.weight === r.weight && last.italic === r.italic && last.underline === r.underline && last.color === r.color && last.leading === r.leading && last.tracking === r.tracking && last.rise === r.rise) last.text += text;
       else runs.push(r);
     };
     const visit = (node: Node) => {

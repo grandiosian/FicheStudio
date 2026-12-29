@@ -37,6 +37,9 @@ export function lineLeading(p: Paragraph, runs: Run[]): number {
   return runs.some((r) => r.leading) ? Math.max(...runs.map((r) => r.leading ?? base)) : base;
 }
 
+/** Écart entre deux paragraphes : le plus grand des deux espaces, pas leur somme (réglage par défaut d'Affinity). */
+export const paraGap = (after: number, before: number) => Math.max(after, before);
+
 const FIT = 0.1; // px de dépassement toléré avant de couper la ligne
 
 function measure(r: Run, s: string): number {
@@ -56,7 +59,7 @@ function tokens(p: Paragraph): Token[] {
   for (const r of p.runs)
     for (const part of r.text.split(/(\t|\n| +)/)) {
       if (!part) continue;
-      if (part.trim()) part.split(/(?<=[\p{L}\p{N}]-)(?=\p{L})/u).forEach((text, i) => out.push({ run: r, text, kind: "word", cut: i > 0 }));
+      if (part.trim()) part.split(/(?<=[\p{L}\p{N}]-)(?=[\p{L}\p{N}])/u).forEach((text, i) => out.push({ run: r, text, kind: "word", cut: i > 0 }));
       else out.push({ run: r, text: part, kind: part === "\t" ? "tab" : part === "\n" ? "break" : "space" });
     }
   return out;
@@ -93,7 +96,7 @@ export function layoutText(t: TextNode): Line[] {
       const lh = lineLeading(p, runs);
       // comme Affinity : l'espace avant du 1er paragraphe est ignoré en haut du cadre
       if (firstLine) baseline += (frame ? cap : 0);
-      else baseline += (paraFirst ? prevAfter + p.spaceBefore : 0) + lh;
+      else baseline += (paraFirst ? paraGap(prevAfter, p.spaceBefore) : 0) + lh;
       firstLine = false;
       paraFirst = false;
       const end = cur.length ? cur[cur.length - 1].x + cur[cur.length - 1].width : start;
@@ -178,10 +181,10 @@ export function layoutText(t: TextNode): Line[] {
     for (const s of l.spans) s.x += x0;
     l.spans = l.spans.filter((s) => s.text !== "\t");
   }
-  // alignement vertical dans le cadre (le texte qui déborde reste calé en haut)
+  // alignement vertical dans le cadre : du haut des capitales à la dernière ligne de base (le texte qui déborde reste calé en haut)
   if (frame && lines.length && t.valign && t.valign !== "top") {
     const last = lines[lines.length - 1];
-    const free = frame.h - (last.y + last.height * 0.25 - frame.y);
+    const free = frame.h - (last.y - frame.y);
     const dy = free > 0 ? (t.valign === "middle" ? free / 2 : free) : 0;
     if (dy) for (const l of lines) l.y += dy;
   }

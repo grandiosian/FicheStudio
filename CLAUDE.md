@@ -71,9 +71,9 @@ recherche d'images par nom) et `/__samples`. Le site publié n'en dépend pas.
 
 - Champs utiles (vérifiés avec le SDK Affinity) : `Xfrm` (transformation), `TxtH.FrmB/ColW/GutW/Algn`
   (cadre, colonnes, alignement vertical), `PAtt.Ints[0]` alignement, `Ints[1]` type d'interligne
-  (0 = relatif à l'idéal, 1 = relatif au corps, 2 = exact, 3 = au moins), `PAtt.Doub` = [interligne relatif, absolu, retrait gauche, droit, 1re ligne, espace
+  (0 = relatif à l'idéal, ou au corps si `Ints[22]` = 0 ; 1 = relatif au corps, 2 = exact, 3 = au moins), `PAtt.Doub` = [interligne relatif, absolu, retrait gauche, droit, 1re ligne, espace
   avant, après, pas de tabulation…], `TabS` taquets, `LisA` listes, `GAtt.Doub[0]` corps, `Doub[4]`
-  interlettrage, `Ints[0]` soulignement, `LSty.Data` = [onglet, [extrémité, jointure, type]],
+  interlettrage, `Ints[0]` soulignement, `Ints[2]` exposant (1) ou indice (2), `LSty.Data` = [onglet, [extrémité, jointure, type]],
   `LBAh` pointe de flèche, `ShCR`/`CTyp` coins, `Blnd` mode de fusion (numérotation propre au fichier,
   table `BLND` dans `afimport.ts`), `Flow.HOvr` texte en trop masqué.
 - Les énumérations sont des **entiers bruts** dans le lecteur TS (pas `{ $enum }`).

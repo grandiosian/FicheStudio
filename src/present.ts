@@ -5,7 +5,8 @@ import { Projector } from "./projector";
 import { fitText, stepsHtml } from "./textfs";
 import { store } from "./store";
 import { renderPage } from "./render";
-import { findNode, walk, type GroupNode, type Page, type SceneNode } from "./model";
+import { findNode, IDENTITY, walk, type GroupNode, type Mat, type Page, type SceneNode, type Vec } from "./model";
+import { apply, boxOfPoints, mul, shapeToSubpaths, subpathsBox, transformBox } from "./geom";
 import { findRefs, resourceIndex, type RefTarget } from "./reflinks";
 
 type Tool = "pointer" | "hand" | "pen" | "marker" | "arrow" | "eraser" | "pin";
@@ -32,6 +33,41 @@ const hasText = (node: SceneNode | undefined) => {
   return ok;
 };
 const isCorrection = (n: SceneNode) => n.type === "group" && /(_|\s|^)corr(ig[ée])?(_|\s|$)/i.test(n.name);
+
+/** Fonds d'un corrigé (« Masque pointilles », « Fond correction »…) : une forme pleine posée sous une réponse, pour
+ *  cacher les pointillés ou l'énoncé. Révélée seule, elle effacerait l'énoncé sans rien montrer : elle apparaît donc en
+ *  même temps que le premier texte (ordre de lecture) posé dessus. Renvoie fond → texte. */
+function correctionBacks(children: SceneNode[]): Map<string, string> {
+  const boxes = children.map((n) => {
+    const pts: Vec[] = [];
+    const visit = (k: SceneNode, m: Mat) => {
+      const c = mul(m, k.transform);
+      if (k.type === "group") k.children.forEach((q) => visit(q, c));
+      else if (k.type === "text" && hasText(k)) {
+        const f = k.frame ?? { x: 0, y: 0, w: 0, h: 0 };
+        for (const [x, y] of [[f.x, f.y], [f.x + f.w, f.y], [f.x, f.y + f.h], [f.x + f.w, f.y + f.h]]) pts.push(apply(c, { x, y }));
+      }
+    };
+    visit(n, IDENTITY);
+    return pts.length ? boxOfPoints(pts) : null;
+  });
+  const out = new Map<string, string>();
+  children.forEach((n, i) => {
+    if ((n.type !== "shape" && n.type !== "path") || n.fill.type === "none") return;
+    const b = transformBox(n.transform, subpathsBox(n.type === "shape" ? shapeToSubpaths(n) : n.subpaths));
+    let best = -1;
+    for (let k = i + 1; k < children.length; k++) {
+      const t = boxes[k];
+      if (!t) continue;
+      const cx = t.x + t.w / 2, cy = t.y + t.h / 2;
+      if (cx < b.x || cx > b.x + b.w || cy < b.y || cy > b.y + b.h) continue;
+      const o = best < 0 ? null : boxes[best]!;
+      if (!o || t.y < o.y - 20 || (t.y < o.y + 20 && t.x < o.x)) best = k;
+    }
+    if (best >= 0) out.set(n.id, children[best].id);
+  });
+  return out;
+}
 
 /** Format du rectangle de zoom : celui de l'écran, un format de vidéoprojecteur, ou libre. */
 const RATIOS: Record<string, { label: string; r: number | null }> = {
@@ -108,6 +144,8 @@ class Presenter {
   backEl: HTMLButtonElement | null = null;
   refs = resourceIndex(store.doc);
   steps: string[] = [];
+  /** Fonds de corrigé → étape (texte) avec laquelle ils apparaissent. */
+  backs = new Map<string, string>();
   shown = 0;
   tool: Tool = "pointer";
   color = COLORS[0];
@@ -185,15 +223,18 @@ class Presenter {
       // les corrigés (calques « _Corr », objets marqués « étape ») sont rendus puis masqués un par un
       const shownGroups: SceneNode[] = [];
       const stepIds: string[] = [];
+      this.backs.clear();
       const visit = (nodes: SceneNode[], inCorr: boolean) => {
         for (const n of nodes) {
           // un calque « _Corr » est souvent masqué dans le document : il faut le prendre quand même
           if (!inCorr && !n.visible && !isCorrection(n)) continue;
           if (isCorrection(n)) {
             if (!n.visible) { n.visible = true; shownGroups.push(n); }
+            const backs = correctionBacks((n as GroupNode).children);
+            for (const [k, v] of backs) this.backs.set(k, v);
             for (const c of (n as GroupNode).children) {
               if (!c.visible) { c.visible = true; shownGroups.push(c); }
-              stepIds.push(c.id);
+              if (!backs.has(c.id)) stepIds.push(c.id);
             }
             continue;
           }
@@ -236,16 +277,22 @@ class Presenter {
     this.blocks = null;
     // double vue : le professeur voit les corrigés à venir en transparence, la prochaine étape surlignée
     const preview = !!this.proj?.alive;
-    this.steps.forEach((id, i) => {
+    this.stepParts().forEach(([id, i]) => {
       const el = this.sheet.querySelector<SVGElement>(`[data-id="${id}"]`);
       if (!el) return;
       el.style.display = i < this.shown || preview ? "" : "none";
       el.style.opacity = !preview || i < this.shown ? "" : "0.25";
       el.style.filter = preview && i === this.shown ? "drop-shadow(0 0 10px rgba(245,165,30,.95))" : "";
     });
-    this.proj?.setSteps(this.steps, this.shown);
+    this.proj?.setSteps(this.stepParts(), this.shown);
     this.renderPanel();
     if (this.textMode) this.renderText();
+  }
+
+  /** Éléments à révéler : [id, rang de l'étape], fonds compris. */
+  stepParts(): [string, number][] {
+    const rank = new Map(this.steps.map((id, i) => [id, i]));
+    return [...rank, ...[...this.backs].filter(([, t]) => rank.has(t)).map(([b, t]): [string, number] => [b, rank.get(t)!])];
   }
 
   // ------------------------------------------------------------ corrigé en plein écran
@@ -651,7 +698,7 @@ class Presenter {
   syncAll() {
     if (!this.proj?.alive) return;
     this.proj.setSheet(this.svg.querySelector("defs")!.innerHTML, this.sheet.innerHTML);
-    this.proj.setSteps(this.steps, this.shown);
+    this.proj.setSteps(this.stepParts(), this.shown);
     this.proj.setInk(this.inkHtml());
     this.syncView();
     if (this.textMode) this.renderText(); else this.proj.setText(null);
@@ -999,7 +1046,7 @@ class Presenter {
   blockBoxAt(x: number, y: number): Rect | null {
     if (!this.blocks) {
       const page = this.page;
-      const ids = new Set(this.steps.slice(0, this.shown));
+      const ids = new Set(this.stepParts().filter(([, i]) => i < this.shown).map(([id]) => id));
       for (const l of page?.layers ?? []) if (l.visible) for (const c of l.children) if (c.visible) ids.add(c.id);
       this.blocks = [...ids].map((id) => this.boxOf(id)).filter((b): b is Rect => !!b && b.w * b.h > 0);
     }
@@ -1035,7 +1082,7 @@ class Presenter {
     const chain: string[] = [];
     for (let el = t; el && el !== this.sheet; el = el.parentElement) {
       const id = el.getAttribute?.("data-id");
-      if (id) chain.unshift(id);
+      if (id) chain.unshift(this.backs.get(id) ?? id);
     }
     // seule une étape cliquée est prise telle quelle ; sinon on cherche le plus petit bloc sous le clic
     return [...chain].reverse().find((id) => this.steps.includes(id)) ?? null;
@@ -1046,7 +1093,7 @@ class Presenter {
     const chain: string[] = [];
     for (let el = t; el && el !== this.sheet; el = el.parentElement) {
       const id = el.getAttribute?.("data-id");
-      if (id) chain.push(id); // du plus profond au plus haut
+      if (id) chain.push(this.backs.get(id) ?? id); // du plus profond au plus haut
     }
     const k = chain.findIndex((id) => { const i = this.steps.indexOf(id); return i >= 0 && i < this.shown; });
     if (k < 0) return null;
@@ -1276,7 +1323,7 @@ export function countSteps(page: Page): number {
   const visit = (nodes: SceneNode[]) => {
     for (const c of nodes) {
       if (!c.visible && !isCorrection(c)) continue;
-      if (isCorrection(c)) { n += (c as GroupNode).children.length; continue; }
+      if (isCorrection(c)) { const k = (c as GroupNode).children; n += k.length - correctionBacks(k).size; continue; }
       if (c.step) n++;
       if (c.type === "group") visit(c.children);
     }

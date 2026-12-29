@@ -77,7 +77,7 @@ function text(c: Ctx, n: TextNode, editable: boolean): string {
     if (!l.spans.length) continue;
     const spans = l.spans.map((s) => {
       const r = s.run;
-      const st = [`font-family:'${r.font}'`, `font-size:${fmt(r.size)}px`, `font-weight:${r.weight}`, `fill:${r.color}`];
+      const st = [`font-family:'${r.font}',sans-serif`, `font-size:${fmt(r.size)}px`, `font-weight:${r.weight}`, `fill:${r.color}`];
       if (r.italic) st.push("font-style:italic");
       if (r.underline) st.push("text-decoration:underline");
       if (r.tracking) st.push(`letter-spacing:${fmt(r.tracking * r.size)}px`);

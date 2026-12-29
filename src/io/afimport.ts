@@ -348,10 +348,12 @@ class Importer {
           align: (["left", "center", "right", "justify"] as const)[align] ?? "left",
           lineHeight: d[0] > 0 && d[0] < 10 ? d[0] : 1,
           // PAtt.Ints[1] : type d'interligne (0 relatif à l'idéal, 1 relatif au corps, 2 exact, 3 au moins)
+          ...(lead === 1 ? { leadingOf: "size" as const } : {}),
           ...(lead === 2 && d[1] > 0 ? { leading: d[1] * ts } : {}),
           // Affinity : la 1re ligne commence au « retrait de 1re ligne » compté depuis le bord du cadre,
           // les suivantes au retrait gauche (ici, retrait de 1re ligne relatif au retrait gauche)
-          leftIndent: px(2), rightIndent: px(3), firstIndent: px(4) - px(2), spaceBefore: px(5), spaceAfter: px(6),
+          // (valeur négative : retrait suspendu, compté depuis le retrait gauche, sans sortir du cadre)
+          leftIndent: px(2), rightIndent: px(3), firstIndent: (px(4) < 0 ? Math.max(0, px(2) + px(4)) : px(4)) - px(2), spaceBefore: px(5), spaceAfter: px(6),
           tabStop: d[7] > 1 ? d[7] * ts : 50, level: 0, runs,
           ...(tabs.length ? { tabs } : {}),
         });

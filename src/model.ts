@@ -107,6 +107,7 @@ export interface Run {
 export interface Paragraph {
   align: "left" | "center" | "right" | "justify";
   lineHeight: number;   // interligne relatif à l'interligne idéal de la police (comme Affinity ; 1 = normal)
+  leadingOf?: "size"; // lineHeight compté sur le corps et non sur l'interligne idéal (« % de la hauteur » dans Affinity)
   leading?: number;     // interligne absolu exact (px) : prioritaire sur lineHeight (« Exactement » dans Affinity)
   spaceBefore: number;  // px
   spaceAfter: number;

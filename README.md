@@ -107,6 +107,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   pour déplacer la vue (aussi : **Espace maintenu** en glissant, bouton du milieu de la souris, H ;
   un appui bref sur Espace passe à l'étape suivante). Un rectangle tracé **vers la gauche** dézoome
   d'un cran à chaque fois.
+- **Fonds de correction** : un cadre opaque du calque « _Corr » (cache des pointillés, fond coloré) apparaît en même
+  temps que la réponse posée dessus, jamais avant : il ne cache pas la question sans montrer la réponse.
 - **Corrigé en grand** (bouton « Texte » de la barre, touche **T**) : le texte de l'étape révélée (calque
   « _Corr » ou objets « étape ») est remis en page sur tout l'écran, au plus grand corps qui tient,
   en gardant gras, couleurs et paragraphes. → / ← passent d'une étape à l'autre ; « Tout le corrigé »
@@ -265,15 +267,20 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
 - Texte artistique à l'échelle réelle (groupes × sa propre transformation) ; masques attachés aux
   images et groupes ; alignement vertical des cadres (haut / milieu / bas) ; soulignement ; listes à puces
   (puce + retrait suspendu) ; coins des rectangles selon leur type (aucun, arrondi, coupé).
-- Paragraphes : interligne exact ou relatif, interligne propre à certains caractères, retrait de 1re ligne
-  compté depuis le bord du cadre (comme Affinity), taquets de tabulation, interlettrage ; colonnes
+- Paragraphes : interligne exact, relatif à l'interligne idéal de la police ou relatif au corps, interligne
+  propre à certains caractères, retrait de 1re ligne compté depuis le bord du cadre (négatif : retrait
+  suspendu, compté depuis le retrait gauche), taquets de tabulation, interlettrage ; colonnes
   (largeur et gouttière) ; texte qui déborde du cadre masqué ; texte artistique jamais coupé.
+- Coupure des lignes : après un trait d'union, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
+  fin de ligne ne décale pas les textes centrés ou à droite ; texte justifié aux espaces resserrés (80 %).
 - Traits : extrémités et jointures, pointes de flèche (triangle, barbelée), épaisseur uniforme même sur une
   courbe étirée ; flèches (forme) avec longueur et décalage de pointe.
 
 La composition du texte reprend celle d'Affinity (mesures faites dans Affinity 3.3) : capitales
 alignées sur le haut du cadre, interligne idéal de la police × interligne relatif, retraits,
-tabulations, espaces avant/après. Écart mesuré entre les deux applications : moins de 0,15 mm.
+tabulations, espaces avant/après. Mesure sur 24 feuilles comparées à leur PDF exporté d'Affinity : 96 % des
+mots à moins de 0,3 mm. Écarts restants : crénage autour des espaces (« 5 A est »), caractères absents de la
+police (⇒, ✘…).
 
 ## Retour vers Affinity
 

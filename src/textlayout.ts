@@ -29,7 +29,15 @@ export function fontMetrics(r: Pick<Run, "italic" | "weight" | "font">): Metrics
   return m;
 }
 
-const FIT = 1; // px de dépassement toléré avant de couper la ligne
+/** Interligne d'une ligne formée de ces fragments (absolu, relatif au corps ou à l'interligne idéal ; un interligne
+ *  propre aux caractères l'emporte : la ligne prend le plus grand, les autres fragments gardent celui du paragraphe). */
+export function lineLeading(p: Paragraph, runs: Run[]): number {
+  const natural = runs.map((r) => (p.leadingOf === "size" ? 1 : fontMetrics(r).ideal) * r.size);
+  const base = p.leading ?? Math.max(0, ...natural) * (p.lineHeight || 1);
+  return runs.some((r) => r.leading) ? Math.max(...runs.map((r) => r.leading ?? base)) : base;
+}
+
+const FIT = 0.1; // px de dépassement toléré avant de couper la ligne
 
 function measure(r: Run, s: string): number {
   ctx.font = cssFont(r);
@@ -40,14 +48,16 @@ function measure(r: Run, s: string): number {
 export interface LineSpan { run: Run; text: string; x: number; width: number }
 export interface Line { y: number; spans: LineSpan[]; width: number; height: number; para: Paragraph; last: boolean; wordSpacing?: number }
 
-type Token = { run: Run; text: string; kind: "word" | "space" | "tab" | "break" };
+/** `cut` : la ligne peut se couper juste avant ce fragment de mot (après un trait d'union, comme Affinity). */
+type Token = { run: Run; text: string; kind: "word" | "space" | "tab" | "break"; cut?: boolean };
 
 function tokens(p: Paragraph): Token[] {
   const out: Token[] = [];
   for (const r of p.runs)
     for (const part of r.text.split(/(\t|\n| +)/)) {
       if (!part) continue;
-      out.push({ run: r, text: part, kind: part === "\t" ? "tab" : part === "\n" ? "break" : part.trim() ? "word" : "space" });
+      if (part.trim()) part.split(/(?<=[\p{L}\p{N}]-)(?=\p{L})/u).forEach((text, i) => out.push({ run: r, text, kind: "word", cut: i > 0 }));
+      else out.push({ run: r, text: part, kind: part === "\t" ? "tab" : part === "\n" ? "break" : "space" });
     }
   return out;
 }
@@ -69,13 +79,18 @@ export function layoutText(t: TextNode): Line[] {
     let start = left + first;
     let x = start;
     let paraFirst = true;
+    // texte justifié : Affinity resserre les espaces jusqu'à 80 % pour garder un mot de plus sur la ligne
+    const squeeze = () => (p.align !== "justify" || cur.some((s) => s.text === "\t") ? 0
+      : cur.reduce((n, s) => n + (s.text.match(/ /g)?.length ?? 0) * measure(s.run, " "), 0) * 0.2);
+    let whole = 0; // largeur du mot en cours, tous fragments réunis
     const flush = (last: boolean) => {
       while (cur.length && !cur[cur.length - 1].text.trim() && cur[cur.length - 1].text !== "\t") cur.pop();
+      // espace final de la ligne coupée : ne compte pas (sinon un texte centré ou à droite se décale)
+      const tail = cur[cur.length - 1];
+      if (tail && / $/.test(tail.text)) { tail.text = tail.text.replace(/ +$/, ""); tail.width = measure(tail.run, tail.text); }
       const runs = cur.length ? cur.map((s) => s.run) : fallback ? [fallback] : [];
       const cap = Math.max(0, ...runs.map((r) => fontMetrics(r).cap * r.size));
-      const base = p.leading ?? Math.max(0, ...runs.map((r) => fontMetrics(r).ideal * r.size)) * (p.lineHeight || 1);
-      // interligne propre aux caractères : la ligne prend le plus grand (les autres gardent celui du paragraphe)
-      const lh = runs.some((r) => r.leading) ? Math.max(...runs.map((r) => r.leading ?? base)) : base;
+      const lh = lineLeading(p, runs);
       // comme Affinity : l'espace avant du 1er paragraphe est ignoré en haut du cadre
       if (firstLine) baseline += (frame ? cap : 0);
       else baseline += (paraFirst ? prevAfter + p.spaceBefore : 0) + lh;
@@ -88,7 +103,8 @@ export function layoutText(t: TextNode): Line[] {
       start = left;
       x = start;
     };
-    for (const tk of toks) {
+    for (let ti = 0; ti < toks.length; ti++) {
+      const tk = toks[ti];
       if (tk.kind === "break") { flush(false); continue; }
       if (tk.kind === "tab") {
         // avant le retrait gauche (puce d'un retrait suspendu), la tabulation s'arrête sur le retrait
@@ -109,10 +125,17 @@ export function layoutText(t: TextNode): Line[] {
         x += w;
       };
       const w = measure(tk.run, tk.text);
-      // tolérance d'un pixel : les chasses du navigateur et d'Affinity diffèrent de quelques centièmes
-      if (tk.kind === "word" && frame && w > avail - left + FIT) {
+      // tolérance d'un dixième de pixel : les chasses du navigateur et d'Affinity diffèrent de quelques centièmes
+      // un mot peut réunir plusieurs fragments de styles différents (« (1) » avec le 1 en gras) : la ligne ne se
+      // coupe jamais entre eux, sinon une virgule ou une parenthèse passe seule à la ligne
+      const wordStart = tk.kind === "word" && (toks[ti - 1]?.kind !== "word" || !!tk.cut);
+      if (wordStart) {
+        whole = w;
+        for (let k = ti + 1; toks[k]?.kind === "word" && !toks[k].cut; k++) whole += measure(toks[k].run, toks[k].text);
+      }
+      if (tk.kind === "word" && frame && whole > avail - left + FIT) {
         // mot plus long que la ligne (ex. « ……… » sans espace) : coupé au bord du cadre, comme Affinity
-        if (cur.some((s) => s.text.trim())) flush(false);
+        if ((wordStart || x + measure(tk.run, tk.text[0]) > avail + FIT) && cur.some((s) => s.text.trim())) flush(false);
         let i = 0;
         while (i < tk.text.length) {
           let j = i + 1;
@@ -124,7 +147,7 @@ export function layoutText(t: TextNode): Line[] {
         }
         continue;
       }
-      if (tk.kind === "word" && x + w > avail + FIT && cur.some((s) => s.text.trim())) flush(false);
+      if (wordStart && x + whole - squeeze() > avail + FIT && cur.some((s) => s.text.trim())) flush(false);
       if (tk.kind === "space" && !cur.length && !paraFirst) continue; // espaces en début de ligne coupée
       put(tk.text, w);
     }
@@ -143,7 +166,7 @@ export function layoutText(t: TextNode): Line[] {
       else if (a === "right") shift = free;
       else if (a === "justify" && !l.last && !l.spans.some((s) => s.text === "\t")) {
         const gaps = l.spans.reduce((n, s) => n + (s.text.match(/ /g)?.length ?? 0), 0);
-        if (gaps && free > 0) {
+        if (gaps && free) {
           l.wordSpacing = free / gaps;
           let acc = 0;
           for (const s of l.spans) { s.x += acc; acc += (s.text.match(/ /g)?.length ?? 0) * l.wordSpacing; }

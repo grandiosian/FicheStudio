@@ -60,7 +60,7 @@ recherche d'images par nom) et `/__samples`. Le site publié n'en dépend pas.
   de la page. Les cadres de texte importés sont en coordonnées « page tournée », corps de police absolu.
 - **Paragraphes** : `firstIndent` est relatif au retrait gauche (dans Affinity, le retrait de 1re ligne
   est compté depuis le bord du cadre : convertir à l'import et à l'export). `leading` (exact) prime sur
-  `lineHeight` (relatif à l'interligne idéal de la police) ; `run.leading` impose l'interligne d'une ligne.
+  `lineHeight` (relatif à l'interligne idéal de la police, ou au corps si `leadingOf` vaut « size ») ; `run.leading` impose l'interligne d'une ligne.
 - **Rendu et éditeur doivent rester d'accord** : toute nouvelle propriété de texte se reporte dans
   `textlayout.ts`, `render.ts`, `textedit.ts` (lecture et écriture), `pdfexport.ts` et
   `affinityExport.ts`.
@@ -71,7 +71,7 @@ recherche d'images par nom) et `/__samples`. Le site publié n'en dépend pas.
 
 - Champs utiles (vérifiés avec le SDK Affinity) : `Xfrm` (transformation), `TxtH.FrmB/ColW/GutW/Algn`
   (cadre, colonnes, alignement vertical), `PAtt.Ints[0]` alignement, `Ints[1]` type d'interligne
-  (2 = exact), `PAtt.Doub` = [interligne relatif, absolu, retrait gauche, droit, 1re ligne, espace
+  (0 = relatif à l'idéal, 1 = relatif au corps, 2 = exact, 3 = au moins), `PAtt.Doub` = [interligne relatif, absolu, retrait gauche, droit, 1re ligne, espace
   avant, après, pas de tabulation…], `TabS` taquets, `LisA` listes, `GAtt.Doub[0]` corps, `Doub[4]`
   interlettrage, `Ints[0]` soulignement, `LSty.Data` = [onglet, [extrémité, jointure, type]],
   `LBAh` pointe de flèche, `ShCR`/`CTyp` coins, `Blnd` mode de fusion (numérotation propre au fichier,

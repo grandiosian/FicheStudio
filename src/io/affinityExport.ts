@@ -116,7 +116,7 @@ async function flatten(doc: Doc, n: SceneNode, parent: Mat, cx: Ctx): Promise<It
         paras: t.paragraphs.map((p) => ({
           align: { left: 0, center: 1, right: 2, justify: 3 }[p.align],
           // retrait de 1re ligne : compté depuis le bord du cadre dans Affinity, depuis le retrait gauche ici
-          lh: p.lineHeight || 1, la: r2((p.leading ?? 0) * g), li: r2((p.leftIndent ?? 0) * g), ri: r2((p.rightIndent ?? 0) * g), fi: r2(((p.leftIndent ?? 0) + (p.firstIndent ?? 0)) * g),
+          lh: p.lineHeight || 1, lt: p.leadingOf === "size" ? 1 : 0, la: r2((p.leading ?? 0) * g), li: r2((p.leftIndent ?? 0) * g), ri: r2((p.rightIndent ?? 0) * g), fi: r2(((p.leftIndent ?? 0) + (p.firstIndent ?? 0)) * g),
           sb: r2(p.spaceBefore * g), sa: r2(p.spaceAfter * g), tab: r2((p.tabStop || 50) * g),
           runs: p.runs.filter((r) => r.text).map((r) => ({ t: r.text.replace(/\n/g, " "), font: r.font, size: r2(r.size * g), weight: r.weight, italic: r.italic, color: hex(r.color, r.opacity) })),
         })),
@@ -275,7 +275,7 @@ function add(it, parent) {
       const pa = sb.paragraphAtts; pa.alignXType = ALIGN[p.align] || ParagraphAlignXType.Left;
       pa.relativeLeading = p.lh;
       if (p.la) { pa.leadingType = ParagraphLeadingType.ExactlyAbsolute; pa.absoluteLeading = p.la; }
-      else pa.leadingType = ParagraphLeadingType.RelativeToIdeal;
+      else pa.leadingType = p.lt ? ParagraphLeadingType.RelativeToHeight : ParagraphLeadingType.RelativeToIdeal;
       pa.leftIndent = p.li; pa.rightIndent = p.ri; pa.firstLineIndent = p.fi;
       pa.spaceBefore = p.sb; pa.spaceAfter = p.sa; pa.defaultTabStops = p.tab;
       sb.setParagraphAtts(pa);

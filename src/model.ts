@@ -224,8 +224,9 @@ export interface Doc {
   numbering: Numbering;
   /** Variante de disposition de la charte (numérotation et titres). */
   charte?: string;
-  /** Fichier Affinity d'origine (pour le réimporter) : nom, dossier sur le Mac s'il est connu, date d'import. */
-  source?: { name: string; dir?: string; importedAt: number };
+  /** Fichier Affinity d'origine (pour le réimporter) : nom, dossier sur le Mac s'il est connu, date d'import, empreinte de
+   *  chaque fiche telle qu'Affinity l'a donnée (`fiches.ts`) : une fiche qui n'a plus la sienne a été retouchée ici ; version du lecteur. */
+  source?: { name: string; dir?: string; importedAt: number; fiches?: Record<string, string>; lecteur?: number };
   /** Vue de l'atelier : ce que l'enseignant a corrigé ou relié (les étapes, elles, sont relues sur les feuilles). */
   atelier?: { supports?: Record<string, string>; numerique?: AtelierNumerique };
 }

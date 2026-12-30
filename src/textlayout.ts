@@ -50,7 +50,7 @@ export function lineLeading(p: Paragraph, runs: Run[]): number {
 /** Écart entre deux paragraphes : le plus grand des deux espaces, pas leur somme (réglage par défaut d'Affinity). */
 export const paraGap = (after: number, before: number) => Math.max(after, before);
 
-const FIT = 0.1; // px de dépassement toléré avant de couper la ligne
+const FIT = 0.03; // px de dépassement toléré avant de couper la ligne
 
 const kernCache = new Map<string, number>();
 let probe: HTMLSpanElement | null = null;
@@ -171,7 +171,7 @@ export function layoutText(t: TextNode): Line[] {
         x += w + k;
       };
       const w = measure(tk.run, tk.text);
-      // tolérance d'un dixième de pixel : les chasses du navigateur et d'Affinity diffèrent de quelques centièmes
+      // tolérance infime : les chasses du navigateur et d'Affinity diffèrent de quelques centièmes
       // un mot peut réunir plusieurs fragments de styles différents (« (1) » avec le 1 en gras) : la ligne ne se
       // coupe jamais entre eux, sinon une virgule ou une parenthèse passe seule à la ligne
       const wordStart = tk.kind === "word" && (toks[ti - 1]?.kind !== "word" || !!tk.cut);

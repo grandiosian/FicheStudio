@@ -67,12 +67,12 @@ class Store {
   }
 
   private snap(): Snapshot {
-    const { pages, data, name, dpi, masters, fields, levelColors, numbering } = this.doc;
-    return JSON.stringify({ pages, data, name, dpi, masters, fields, levelColors, numbering, pageIndex: this.pageIndex, assetKeys: Object.keys(this.doc.assets) });
+    const { pages, data, name, dpi, masters, fields, levelColors, numbering, atelier } = this.doc;
+    return JSON.stringify({ pages, data, name, dpi, masters, fields, levelColors, numbering, atelier, pageIndex: this.pageIndex, assetKeys: Object.keys(this.doc.assets) });
   }
   private restore(s: Snapshot) {
     const o = JSON.parse(s);
-    Object.assign(this.doc, { pages: o.pages, data: o.data, name: o.name, dpi: o.dpi, masters: o.masters, fields: o.fields, levelColors: o.levelColors, numbering: o.numbering });
+    Object.assign(this.doc, { pages: o.pages, data: o.data, name: o.name, dpi: o.dpi, masters: o.masters, fields: o.fields, levelColors: o.levelColors, numbering: o.numbering, atelier: o.atelier });
     // images retirées depuis : on les remet (les données ne sont pas dans l'historique)
     if (Array.isArray(o.assetKeys)) {
       const keep = new Set<string>(o.assetKeys);

@@ -138,6 +138,25 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   affiche la ressource : sa feuille, cadrée sur l'encadré titré « Ressource 9 » quand il existe (R04 contient les
   ressources 8 et 9). Le bouton **↩ Revenir à la correction** (ou →, ←, Échap, R) ramène à la feuille, à l'étape et
   au zoom d'où l'on venait ; pendant le détour, l'avancement de la classe ne bouge pas et 🏁 marque la correction.
+- **Mes ateliers** (bouton « ☷ Mes ateliers ») : tous les ateliers de 5e et de 4e sur un écran, dans l'ordre de l'année. Chaque
+  carte donne les séances, la part papier / PC, les logiciels, la version SEGPA et l'atelier TechnoStudio correspondant ; un
+  clic ouvre la vue de l'atelier. **Ordre** : le calendrier d'une classe (ouvert depuis la Centrale ; les ateliers absents sont
+  listés à part), sinon **un seul atelier par séquence**, à la suite : l'ordre proposé part du numéro écrit sur les feuilles
+  (« AT SEQ 02 ») et marque « ordre à confirmer » quand plusieurs ateliers ont le même. On le change en glissant une carte ou avec
+  son menu, les autres se décalent (gardé sur ce poste, le fichier n'est pas modifié). **Ajouter un dossier…** lit tous les `AT_….af` et `.fstudio` qu'il
+  contient, sauf les dossiers OLD, SAUVEGARDE, ARCHIVE et ÉLÈVES (mais les
+  premiers ateliers de 2025-2026, en PDF, diaporama ou dessin, y sont reconnus par leur nom : `src/ateliers-anciens.json`) ; plusieurs fichiers du même atelier sont réunis, le plus récent
+  d'abord. Le dossier est mémorisé (Chrome, Edge) et rien n'est envoyé. Avant cela, les cartes viennent d'un répertoire de
+  départ (`src/ateliers-base.json` : titres et nombres d'étapes, sans contenu).
+- **Vue de l'atelier** (bouton « ▦ Atelier ») : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
+  miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes
+  « ORDI » / « PAPIER » de la charte (les deux sur la même ligne : PC + papier) ; une étape sans étiquette est « Papier »,
+  ou « PC + papier » si sa consigne cite un logiciel. On le corrige dans la liste devant l'étape : le choix est enregistré dans le
+  document, pas sur la feuille. Quand la feuille indique « Binôme A : minutes 9 à 22 », une frise montre quand chaque binôme
+  passe du papier à l'écran. Filtre Papier / PC ; un clic sur une étape ou une miniature ouvre la feuille. Fonctionne avec un
+  fichier Affinity (une fiche par calque) comme avec des feuilles séparées.
+  **Version numérique…** met un atelier TechnoStudio (liste de la Centrale, ou fichier `.json`) en face des étapes papier de
+  même numéro : on voit ce qui est déjà en ligne et ce qui reste à convertir.
 - **Espace Présentation** (bouton « ▶ Présentation ») : document à présenter (onglets ouverts ou
   explorateur de documents), feuilles à projeter, et **classes** (ex. 5eA, 4eB) avec leur niveau.
   L'avancement de la correction est enregistré pour chaque classe et chaque document : barre

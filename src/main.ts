@@ -5,6 +5,8 @@ import { initCanvas, setTool, zoomBy, zoomToFit, zoomToWidth, view, cancelIntera
 import { loadCharteInit, prefsDialog } from "./prefs";
 import { hasCharteMasters, updateCharteMasters } from "./charte";
 import { openPresentSpace, initPresentSpace, demandeCentrale, enregistrerSurCentrale } from "./presentspace";
+import { initVueAtelier, openVueAtelier } from "./vueatelier";
+import { initGestionnaire, openGestionnaire } from "./gestionnaire";
 import { docBrowser } from "./docbrowser";
 import { centraleApi, chargerDocument, nomDocumentCentrale } from "./centrale";
 import { reimportAffinity } from "./reimport";
@@ -253,6 +255,8 @@ const ACTIONS: Record<string, () => void | Promise<void>> = {
   },
   present: () => { closeTextEditor(); store.editingMaster = null; startPresentation(); },
   presentmenu: () => { closeTextEditor(); store.editingMaster = null; openPresentSpace(); },
+  atelier: () => { closeTextEditor(); store.editingMaster = null; openVueAtelier(); },
+  ateliers: () => { closeTextEditor(); store.editingMaster = null; openGestionnaire(); },
   docs: () => docBrowser(openFile),
   images: () => imageManager((msg, err) => { status(msg, !!err); checkLinks(); }),
   reimport: async () => {
@@ -584,6 +588,8 @@ async function start() {
   buildToolbar();
   buildTopbar();
   initPresentSpace(openFile);
+  initVueAtelier(openFile);
+  initGestionnaire(openFile);
   await loadCharteInit(); // préférences de la charte avant de créer ou restaurer les documents
   const saved = await loadLocal();
   const docs = (saved?.docs ?? []).filter((d) => d?.format === "fichestudio" && d.pages?.length);
@@ -607,6 +613,7 @@ async function start() {
   window.addEventListener("beforeunload", () => closeTextEditor());
   initResizers();
   document.addEventListener("pdf-dialog", (e) => pdfDialog(!!(e as CustomEvent).detail?.series));
+  document.addEventListener("cadrer", () => zoomToFit());
   document.addEventListener("status", (e) => status(String((e as CustomEvent).detail)));
   // onglets Calques / Compétences (la bibliothèque est dans la fenêtre Modèles)
   document.querySelectorAll<HTMLElement>("#left .tabs button").forEach((b) => (b.onclick = () => {

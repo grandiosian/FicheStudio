@@ -226,6 +226,14 @@ export interface Doc {
   charte?: string;
   /** Fichier Affinity d'origine (pour le réimporter) : nom, dossier sur le Mac s'il est connu, date d'import. */
   source?: { name: string; dir?: string; importedAt: number };
+  /** Vue de l'atelier : ce que l'enseignant a corrigé ou relié (les étapes, elles, sont relues sur les feuilles). */
+  atelier?: { supports?: Record<string, string>; numerique?: AtelierNumerique };
+}
+
+/** Version numérique reliée au document : copie du plan de l'atelier, pour le montrer même hors connexion. */
+export interface AtelierNumerique {
+  app: "technostudio"; id: string; titre: string; version: number; lu: number;
+  feuilles: { code: string; titre: string; kind: string; segpa: boolean; seance: number | null; etapes: { num: string; titre: string; type: string; ordi: boolean }[] }[];
 }
 
 // ------------------------------------------------------------------ fabriques

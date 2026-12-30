@@ -21,18 +21,18 @@ export function layerKind(name: string): LayerKind {
   if (/FICHE\s*_?PEDA|FICHEPEDA/.test(n)) return "peda";
   if (tok("PROF")) return "prof";
   if (tok("S\\d{1,3}") || /SYNTH/.test(n)) return "synthese";
-  if (tok("ER\\d{1,3}") || /EVAL\w*[_\s-]*(R\d|RES)/.test(n)) return "evalres";
-  if (tok("E\\d{1,3}") || /EVAL/.test(n)) return "eval";
-  if (tok("P\\d{1,3}")) return "page";
+  if (tok("ER\\d{1,3}") || /(?<![A-Z])EVAL\w*[_\s-]*(R\d|RES)/.test(n)) return "evalres";
+  if (tok("E\\d{1,3}") || /(?<![A-Z])EVAL/.test(n)) return "eval"; // mais pas « CHEVAL »
+  if (tok("[PF]\\d{1,3}")) return "page"; // F1 : « feuille 1 »
   if (tok("R\\d{1,3}") || /RESSOURCE/.test(n)) return "ressource";
   return "autre";
 }
-const SHEET_OF: Record<LayerKind, SheetKind> = { peda: "peda", prof: "prof", page: "fiche", ressource: "ressource", synthese: "synthese", eval: "eval", evalres: "evalres", autre: "fiche" };
+export const SHEET_OF: Record<LayerKind, SheetKind> = { peda: "peda", prof: "prof", page: "fiche", ressource: "ressource", synthese: "synthese", eval: "eval", evalres: "evalres", autre: "fiche" };
 
 const isCorrection = (n: SceneNode) => n.type === "group" && /(_|\s|^)corr(ig[ée])?(_|\s|$)/i.test(n.name);
 
 /** Nom court de la feuille : « AT_Radar_P03 » -> « P03 » quand un préfixe commun existe. */
-function shortNames(names: string[]): string[] {
+export function shortNames(names: string[]): string[] {
   if (names.length < 2) return names;
   let pre = names[0];
   for (const n of names) while (!n.startsWith(pre)) pre = pre.slice(0, -1);

@@ -291,10 +291,13 @@ export function pairesCentrale(): Paire[] {
   });
 }
 
+/** Le modèle de la charte (« AT_Exemple_… ») n'est pas un atelier de l'année : il décalerait les séquences. */
+const estExemple = (fichier: string) => /^AT[-_ ]Exemple/i.test(fichier);
 /** Un atelier par titre et niveau : la version la plus récente d'abord, sauf un extrait (moitié moins d'étapes que la plus complète). */
 export function listerAteliers(): Atelier[] {
   const parCle = new Map<string, Version[]>();
   for (const v of versions.values()) {
+    if (estExemple(v.fichier)) continue;
     const c = cleDe(v.resume);
     parCle.set(c, [...(parCle.get(c) ?? []), v]);
   }
@@ -304,7 +307,7 @@ export function listerAteliers(): Atelier[] {
     return { ...l[0].resume, cle, versions: l };
   });
   // résumés sans fichier accessible : lus à une visite précédente, puis le répertoire de départ
-  const sans = [...Object.values(gardes).sort((a, b) => b.modifie - a.modifie).flatMap((g) => (g.resume ? [g.resume] : [])), ...(base as Resume[])];
+  const sans = [...Object.values(gardes).sort((a, b) => b.modifie - a.modifie).flatMap((g) => (g.resume && !estExemple(g.resume.fichier) ? [g.resume] : [])), ...(base as Resume[])];
   for (const r of sans) { const cle = cleDe(r); if (!out.some((a) => a.cle === cle)) out.push({ ...r, cle, versions: [] }); }
   for (const r of PREMIERS) { const cle = cleDe(r), v = fichiersAnciens.get(cle); out.push({ ...r, cle, versions: v ? [v] : [] }); }
   return out;

@@ -8,8 +8,7 @@ import type { Paragraph, Run, TextNode } from "./model";
 
 const ctx = document.createElement("canvas").getContext("2d")!;
 
-/** Police CSS et ses remplaçantes : sans elles, une police absente du poste (Helvetica Neue hors du Mac…) est rendue par
- *  la police par défaut du navigateur, souvent plus large, et le texte déborde de son cadre. */
+/** Police CSS et ses remplaçantes, les mêmes partout (composition, affichage, édition) si la police manque sur le poste. */
 export const fontFamily = (font: string, q = "'") => {
   const near = /^Helvetica/i.test(font) ? ["Helvetica Neue", "Helvetica", "Arial"] : /^Arial Narrow$/i.test(font) ? ["Liberation Sans Narrow", "Arial"] : ["Arial"];
   return [font, ...near.filter((f) => f !== font)].map((f) => q + f + q).join(",") + ",sans-serif";

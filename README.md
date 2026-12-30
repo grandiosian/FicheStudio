@@ -140,7 +140,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   clic ouvre la vue de l'atelier. **Ordre** : le calendrier d'une classe (ouvert depuis la Centrale ; les ateliers absents sont
   listés à part), sinon la séquence écrite sur les feuilles (« AT SEQ 02 »), que l'on change en glissant une carte ou avec son
   menu (gardé sur ce poste, le fichier n'est pas modifié). **Ajouter un dossier…** lit tous les `AT_….af` et `.fstudio` qu'il
-  contient, sauf les dossiers OLD, SAUVEGARDE, ARCHIVE et ÉLÈVES ; plusieurs fichiers du même atelier sont réunis, le plus récent
+  contient, sauf les dossiers OLD, SAUVEGARDE, ARCHIVE et ÉLÈVES (mais les
+  premiers ateliers de 2025-2026, en PDF, diaporama ou dessin, y sont reconnus par leur nom : `src/ateliers-anciens.json`) ; plusieurs fichiers du même atelier sont réunis, le plus récent
   d'abord. Le dossier est mémorisé (Chrome, Edge) et rien n'est envoyé. Avant cela, les cartes viennent d'un répertoire de
   départ (`src/ateliers-base.json` : titres et nombres d'étapes, sans contenu).
 - **Vue de l'atelier** (bouton « ▦ Atelier ») : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa

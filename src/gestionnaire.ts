@@ -78,6 +78,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const pris = new Set<string>();   // ateliers TechnoStudio déjà en face d'un atelier papier
 
   const numeriqueDe = (a: Atelier) => {
+    if (a.ancien) return null;
     const m = numeriques.filter((x) => !x.niveau || chiffre(x.niveau) === a.niveau).map((x) => ({ x, s: ressemblance(a.titre, x.titre) })).sort((u, v) => v.s - u.s)[0];
     if (!m?.s) return null;
     pris.add(m.x.id);
@@ -85,13 +86,15 @@ function rendre(root: HTMLElement, cx: Contexte) {
   };
   const carte = (a: Atelier, triable: boolean, max: number) => {
     const n = pleins(compteDe(a)), num = numeriqueDe(a);
-    return `<article class="ga-carte ${a.versions.length ? "" : "sans"}" data-cle="${esc(a.cle)}" ${triable ? `draggable="true"` : ""}>
+    // premiers ateliers : pas d'étapes lues, on montre le format et l'atelier actuel sur le même sujet
+    const format = a.fichier.split(".").pop()!.toUpperCase().replace("AFDESIGN", "Affinity").replace("PPTX", "Diaporama");
+    return `<article class="ga-carte ${a.ancien ? "ancien" : ""} ${a.versions.length ? "" : "sans"}" data-cle="${esc(a.cle)}" ${triable ? `draggable="true"` : ""}>
       <button class="ga-ouvrir" data-ouvrir title="${esc(a.versions.length ? `Ouvrir la vue de l'atelier (${a.versions[0].chemin}${a.versions[0].fichier})` : "Voir le résumé : le fichier n'est pas encore relié")}">
-        <span class="ga-mini" data-mini="${esc(a.cle)}"></span>
+        <span class="ga-mini" data-mini="${esc(a.cle)}">${a.ancien ? esc(format) : ""}</span>
         <span class="ga-corps"><b>${esc(a.titre)}</b>
-          <small>${nb(a.seances, "séance")} · ${nb(total(n), "étape")}</small>
+          <small>${a.ancien ? `2025-2026 · ${a.seances ? nb(a.seances, "séance") : "durée non indiquée"}` : `${nb(a.seances, "séance")} · ${nb(total(n), "étape")}`}</small>
           ${bande(n)}
-          <span class="ga-tags">${num ? `<span class="ga-tag num" title="${esc(num.titre)}">TechnoStudio</span>` : ""}${a.outils.filter((o) => !num || o !== "TechnoStudio").map((o) => `<span class="ga-tag outil">${esc(o)}</span>`).join("")}${a.segpa ? `<span class="ga-tag">SEGPA</span>` : ""}${a.evaluation ? "" : `<span class="ga-tag alerte">Sans évaluation</span>`}</span></span>
+          ${a.suite ? `<small>Nouvelle version : ${esc(a.suite)}</small>` : ""}<span class="ga-tags">${num ? `<span class="ga-tag num" title="${esc(num.titre)}">TechnoStudio</span>` : ""}${a.outils.filter((o) => !num || o !== "TechnoStudio").map((o) => `<span class="ga-tag outil">${esc(o)}</span>`).join("")}${a.segpa ? `<span class="ga-tag">SEGPA</span>` : ""}${a.evaluation ? "" : `<span class="ga-tag alerte">Sans évaluation</span>`}</span></span>
       </button>
       <span class="ga-pied">${triable ? `<select data-seq aria-label="Séquence de « ${esc(a.titre)} »" title="${deplace(a) ? "Séquence choisie par vous" : "Séquence écrite sur les feuilles"}">${Array.from({ length: Math.max(max + 1, 10) }, (_, i) => `<option value="${i}" ${i === sequenceDe(a) ? "selected" : ""}>${i ? `Séquence ${i}` : "À placer"}</option>`).join("")}</select>${deplace(a) ? `<small title="Les feuilles disent autre chose">feuilles : ${a.sequence ? `SEQ ${a.sequence}` : "aucune"}</small>` : ""}` : a.sequence ? `<small>feuilles : SEQ ${a.sequence}</small>` : ""}
         <span class="spacer"></span>${a.versions.length > 1 ? `<button data-detail>${nb(a.versions.length, "version")}</button>` : a.versions.length ? "" : `<small>fichier à relier</small>`}</span></article>`;
@@ -106,16 +109,19 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const niveau = (n: string) => {
     const l = tous.filter((a) => a.niveau === n), cl = classesDe(n);
     const voulu = vue.ordre[n], classe = voulu === "feuilles" ? undefined : cl.find((c) => c.id === voulu) ?? cl[0];
-    const { etapes, reste } = classe ? selonCalendrier(l, calendriers[classe.id]) : selonSequences(l);
+    const range = classe ? selonCalendrier(l, calendriers[classe.id]) : selonSequences(l), etapes = range.etapes;
+    const reste = range.reste.filter((a) => !a.ancien), premiers = range.reste.filter((a) => a.ancien);
+    const prevus = l.filter((a) => !premiers.includes(a));   // un premier atelier compte une fois placé dans l'année
     const corps = etapes.map((e) => etape(e, etapes.length)).join("");
     const aPlacer = reste.map((a) => carte(a, !classe, etapes.length)).join("");
     const seuls = numeriques.filter((x) => chiffre(x.niveau ?? "") === n && /^[3-6]e/.test(x.niveau ?? "") && !pris.has(x.id));
     return `<section class="ga-niveau" data-niveau="${n}"><header><span class="va-niv" style="background:${couleur(n)}">${n}e</span>
-        <span class="muted">${nb(l.length, "atelier")} · ${nb(l.reduce((t, a) => t + a.seances, 0), "séance")}</span><span class="spacer"></span>
+        <span class="muted">${nb(prevus.length, "atelier")} · ${nb(prevus.reduce((t, a) => t + a.seances, 0), "séance")}</span><span class="spacer"></span>
         <label>Ordre <select data-ordre>${cl.map((c) => `<option value="${esc(c.id)}" ${c === classe ? "selected" : ""}>Calendrier ${esc(c.court || c.nom)}</option>`).join("")}<option value="feuilles" ${classe ? "" : "selected"}>Séquences des feuilles</option></select></label></header>
       ${classe && centraleAdmin ? `<p class="hint">L'ordre et les dates se changent dans <a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>.</p>` : ""}
       ${l.length || etapes.length ? `<ol class="ga-frise">${corps}</ol>` : `<p class="hint">Aucun atelier de ce niveau pour l'instant.</p>`}
       ${reste.length || (!classe && l.length) ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>${classe ? "Pas dans ce calendrier" : "À placer"}</h4><div class="ga-cartes">${aPlacer || `<p class="hint">Glissez ici un atelier pas encore placé dans l'année.</p>`}</div></div>` : ""}
+      ${premiers.length ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>Premiers ateliers (2025-2026)</h4>${classe ? "" : `<p class="hint">Pour en refaire un cette année, glissez-le dans une séquence.</p>`}<div class="ga-cartes">${premiers.map((a) => carte(a, !classe, etapes.length)).join("")}</div></div>` : ""}
       ${seuls.length ? `<p class="hint">Seulement dans TechnoStudio : ${seuls.map((x) => esc(x.titre)).join(", ")}.</p>` : ""}</section>`;
   };
 
@@ -146,6 +152,15 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const dire = (m: string) => { root.querySelector(".ga-etat")!.textContent = m; };
   const ouvrir = async (v: Version) => {
     dire(`Ouverture de ${v.fichier}…`);
+    if (/\.(pdf|pptx)$/i.test(v.fichier)) {   // FicheStudio ne les lit pas : le PDF s'affiche dans un onglet, le diaporama est téléchargé
+      const lien = document.createElement("a");
+      try { lien.href = URL.createObjectURL(await v.lire()); } catch (e) { dire(`${v.fichier} : ${(e as Error).message}`); return; }
+      if (/\.pdf$/i.test(v.fichier)) lien.target = "_blank"; else lien.download = v.fichier;
+      lien.click();
+      setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
+      dire("");
+      return;
+    }
     const nom = v.fichier.replace(/\.[^.]+$/, "");
     const i = store.tabs.findIndex((t, k) => (k === store.activeTab ? store.doc : t.doc).name === nom);
     if (i >= 0) store.switchTab(i);
@@ -155,7 +170,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
       if (store.doc === avant) { dire(`Impossible d'ouvrir ${v.fichier}.`); return; }
     }
     cx.close();
-    openVueAtelier();
+    if (!v.resume.ancien) openVueAtelier();   // un ancien dessin s'ouvre dans l'éditeur
   };
   clic('[data-k="close"]', cx.close);
   clic('[data-k="dossier"]', () => void cx.agir(() => ajouterDossier(dire)));
@@ -208,8 +223,8 @@ function detail(a: Atelier, ouvrir: (v: Version) => Promise<void>) {
   box.className = "modal";
   box.innerHTML = `<div class="modal-card ga-detail"><h3>${esc(a.titre)} <small>${esc(a.niveau)}e</small></h3>
     ${a.objectif ? `<p>${esc(a.objectif)}</p>` : ""}
-    <ul>${a.parties.map((p) => `<li><b>${esc(p.titre)}</b>${bande(pleins(p.n))}</li>`).join("")}</ul>
-    ${a.versions.length ? `<h4>Fichiers</h4><ul class="va-liste">${a.versions.map((v, i) => `<li><button data-v="${i}">${esc(v.fichier)}<small>${esc(v.chemin)} · ${new Date(v.modifie).toLocaleDateString("fr-FR")} · ${nb(v.etapes, "étape")}</small></button></li>`).join("")}</ul>`
+    ${a.suite ? `<p>Nouvelle version : ${esc(a.suite)}.</p>` : ""}<ul>${a.parties.map((p) => `<li><b>${esc(p.titre)}</b>${bande(pleins(p.n))}</li>`).join("")}</ul>
+    ${a.versions.length ? `<h4>Fichiers</h4><ul class="va-liste">${a.versions.map((v, i) => `<li><button data-v="${i}">${esc(v.fichier)}<small>${esc(v.chemin)} · ${new Date(v.modifie).toLocaleDateString("fr-FR")}${v.resume.ancien ? "" : ` · ${nb(v.etapes, "étape")}`}</small></button></li>`).join("")}</ul>`
       : `<p class="hint">Fichier : ${esc(a.fichier)}. Pour l'ouvrir d'ici, ajoutez son dossier dans « Mes ateliers ».</p>`}
     <div class="btnrow end"><button data-k="fermer">Fermer</button></div></div>`;
   document.body.appendChild(box);

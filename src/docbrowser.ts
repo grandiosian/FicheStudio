@@ -60,12 +60,12 @@ export async function kvSet(k: string, v: unknown) {
 
 export const canPickDir = () => "showDirectoryPicker" in window;
 
-export async function scanDir(dir: DirHandle, prefix = "", depth = 0, out: DocEntry[] = []): Promise<DocEntry[]> {
+export async function scanDir(dir: DirHandle, prefix = "", depth = 0, out: DocEntry[] = [], voulu: (chemin: string) => boolean = isDoc): Promise<DocEntry[]> {
   if (depth > 5) return out;
   for await (const h of dir.values()) {
     if (h.name.startsWith(".") || h.name === "node_modules") continue;
-    if (h.kind === "directory") await scanDir(h as DirHandle, `${prefix}${h.name}/`, depth + 1, out);
-    else if (isDoc(h.name)) {
+    if (h.kind === "directory") await scanDir(h as DirHandle, `${prefix}${h.name}/`, depth + 1, out, voulu);
+    else if (voulu(prefix + h.name)) {
       const fh = h as FileSystemFileHandle;
       const f = await fh.getFile();
       out.push({ name: h.name, path: prefix, size: f.size, modified: f.lastModified, get: () => fh.getFile() });

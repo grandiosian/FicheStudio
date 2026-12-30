@@ -6,6 +6,7 @@ import { fines, lireAtelier, type Support } from "./etapes";
 import { afThumbnail, kvGet, kvSet, scanDir, type DirHandle, type DocEntry } from "./docbrowser";
 import { centraleApi, chargerDocument, listerDocuments, type CalendrierLigne } from "./centrale";
 import base from "./ateliers-base.json";
+import anciens from "./ateliers-anciens.json";
 
 export type Compte = Partial<Record<Support, number>>;
 export interface Resume {
@@ -15,6 +16,9 @@ export interface Resume {
   parties: { titre: string; segpa: boolean; n: Compte }[];
   segpa: boolean; evaluation: boolean;
   outils: string[];
+  /** Premiers ateliers (2025-2026), avant la charte : PDF, diaporama ou dessin, dont les étapes ne sont pas lisibles. */
+  ancien?: boolean;
+  suite?: string;                        // atelier actuel sur le même sujet
 }
 export interface Version { fichier: string; chemin: string; modifie: number; etapes: number; resume: Resume; lire: () => Promise<File>; centrale: boolean }
 export interface Atelier extends Resume { cle: string; versions: Version[] }   // versions vides : fichier pas encore relié
@@ -77,6 +81,19 @@ const versions = new Map<string, Version>();
 const estAtelier = (e: DocEntry) => (/^AT[-_ ].*\.af$/i.test(e.name) || /\.fstudio$/i.test(e.name))
   && !/(^|[\/_ -])(OLD|SAUVEGARDES?|ARCHIVES?|[ÉE]L[ÈE]VES?)[\/_ -]/i.test(e.path.normalize("NFC"));
 
+/** Premiers ateliers : reconnus par leur dossier et leur nom (répertoire `ateliers-anciens.json`), dossier OLD compris. */
+const fin2 = (s: string) => s.split("/").slice(-2).join("/");
+const PREMIERS: Resume[] = anciens.map((a) => ({ ...a, sequence: null, fichier: a.chemin.split("/").pop()!, parties: [], segpa: false, evaluation: true, outils: [], ancien: true }));
+const parFichier = new Map(anciens.map((a, i) => [fin2(a.chemin), PREMIERS[i]]));
+const estAncien = (chemin: string) => parFichier.has(fin2(chemin));
+const fichiersAnciens = new Map<string, Version>();   // clé de l'atelier → fichier relié
+function relierAnciens(l: DocEntry[], prefixe: string) {
+  for (const e of l) {
+    const r = parFichier.get(fin2(prefixe + e.path + e.name));
+    if (r) fichiersAnciens.set(cleDe(r), { fichier: e.name, chemin: prefixe + e.path, modifie: e.modified, etapes: 0, resume: r, lire: e.get, centrale: false });
+  }
+}
+
 export type Progres = (m: string) => void;
 const souffle = () => new Promise((r) => setTimeout(r, 0));   // laisse l'écran se redessiner entre deux fichiers
 
@@ -101,7 +118,12 @@ async function lireListe(l: DocEntry[], prefixe: string, centrale: boolean, prog
 }
 
 async function lireSource(s: Source, progres: Progres) {
-  if (s.kind === "directory") return lireListe((await scanDir(s as DirHandle)).filter(estAtelier), `${s.name}/`, false, progres);
+  if (s.kind === "directory") {
+    // le nom du dossier choisi compte aussi : on peut relier directement « 07_AT_JEUDECARTE »
+    const l = await scanDir(s as DirHandle, "", 0, [], (c) => /\.(af|fstudio)$/i.test(c) || estAncien(`${s.name}/${c}`));
+    relierAnciens(l, `${s.name}/`);
+    return lireListe(l.filter(estAtelier), `${s.name}/`, false, progres);
+  }
   const f = await (s as FileSystemFileHandle).getFile();
   return lireListe([{ name: f.name, path: "", size: f.size, modified: f.lastModified, get: () => (s as FileSystemFileHandle).getFile() }], `= ${f.name}/`, false, progres);
 }
@@ -137,8 +159,10 @@ export async function ajouterListe(files: File[], progres: Progres) {
   const l = files.map((f): DocEntry => {
     const parts = (f.webkitRelativePath || f.name).split("/");
     return { name: f.name, path: parts.slice(1, -1).map((p) => `${p}/`).join(""), size: f.size, modified: f.lastModified, get: async () => f };
-  }).filter(estAtelier);
-  await lireListe(l, `${files[0]?.webkitRelativePath.split("/")[0] || "Fichiers"}/`, false, progres);
+  });
+  const prefixe = `${files[0]?.webkitRelativePath.split("/")[0] || "Fichiers"}/`;
+  relierAnciens(l, prefixe);
+  await lireListe(l.filter(estAtelier), prefixe, false, progres);
 }
 
 /** Documents de l'enseignant rangés sur la Centrale. */
@@ -151,7 +175,7 @@ export async function chargerDocumentsCentrale(progres: Progres) {
 const minis = new Map<string, string>();
 /** Miniature enregistrée par Affinity dans le fichier. */
 export async function miniatureDe(a: Atelier): Promise<string | null> {
-  const v = a.versions.find((x) => /\.af$/i.test(x.fichier));
+  const v = a.versions.find((x) => /\.af(design)?$/i.test(x.fichier));
   if (!v) return null;
   const id = `${v.chemin}${v.fichier}:${v.modifie}`;
   if (!minis.has(id)) {
@@ -177,6 +201,7 @@ export function listerAteliers(): Atelier[] {
   // résumés sans fichier accessible : lus à une visite précédente, puis le répertoire de départ
   const sans = [...Object.values(gardes).sort((a, b) => b.modifie - a.modifie).flatMap((g) => (g.resume ? [g.resume] : [])), ...(base as Resume[])];
   for (const r of sans) { const cle = cleDe(r); if (!out.some((a) => a.cle === cle)) out.push({ ...r, cle, versions: [] }); }
+  for (const r of PREMIERS) { const cle = cleDe(r), v = fichiersAnciens.get(cle); out.push({ ...r, cle, versions: v ? [v] : [] }); }
   return out;
 }
 
@@ -230,7 +255,7 @@ export function placer(a: Atelier, seq: number, voisins: Atelier[], avant?: stri
 /** Ordre des séquences écrites sur les feuilles (« AT SEQ 02 »), trous compris. */
 export function selonSequences(l: Atelier[]): { etapes: Etape[]; reste: Atelier[] } {
   const p = places(), rang = (a: Atelier) => { const i = p.ordre.indexOf(a.cle); return i < 0 ? 1e6 : i; };
-  const tri = (s: number) => l.filter((a) => sequenceDe(a) === s).sort((a, b) => rang(a) - rang(b) || a.titre.localeCompare(b.titre, "fr"));
+  const tri = (s: number) => l.filter((a) => sequenceDe(a) === s).sort((a, b) => rang(a) - rang(b) || (a.ancien && b.ancien ? 0 : a.titre.localeCompare(b.titre, "fr")));   // premiers ateliers : dans l'ordre où ils ont été faits
   const max = Math.max(0, ...l.map(sequenceDe));
   return { etapes: Array.from({ length: max }, (_, i) => ({ cle: `s${i + 1}`, sequence: i + 1, ligne: null, ateliers: tri(i + 1) })), reste: tri(0) };
 }

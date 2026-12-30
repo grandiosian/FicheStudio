@@ -13,7 +13,7 @@ import { zipSync } from "fflate";
 import type { BlendMode, Doc, Mat, Paint, Paragraph, Run, SceneNode, SubPath } from "../model";
 import { BLEND_MODES, masterAreas, sectionRects } from "../model";
 import { apply, shapeToSubpaths } from "../geom";
-import { layoutText } from "../textlayout";
+import { cssFont, layoutText } from "../textlayout";
 import { boundColor, computeNumbering, fileName, prepareText, varsFor } from "../templates";
 import { cutLines, masterLayerMatrix } from "../render";
 import { CUT } from "../charte";
@@ -335,7 +335,7 @@ class Painter {
 
 const mctx = document.createElement("canvas").getContext("2d")!;
 function measureCtx(r: Run) {
-  mctx.font = `${r.italic ? "italic " : ""}${r.weight} ${r.size}px "${r.font}", sans-serif`;
+  mctx.font = cssFont(r);
   return mctx;
 }
 

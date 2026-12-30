@@ -6,6 +6,10 @@ import {
   type SceneNode, type ShapeKind, type Stroke, type SubPath, type TextNode,
 } from "../model";
 import { apply, inv, mul, scaleOf } from "../geom";
+import { lineLeading } from "../textlayout";
+
+/** Rapport largeur / hauteur (racine) d'une transformation : 1 si les échelles sont égales, quel que soit l'angle. */
+const stretchOf = (m: Mat) => Math.hypot(m[0], m[1]) / scaleOf(m);
 
 const isObj = (v: unknown): v is KsObj => !!v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Uint8Array);
 const nums = (v: KsValue | undefined) => (Array.isArray(v) ? (v as number[]) : null);
@@ -24,6 +28,8 @@ class Importer {
   assetBySrc = new Map<string, string>();
   warnings: Record<string, number> = {};
   groupTextScale = 1;
+  /** étirement cumulé du texte encadré (FTxS inégaux en largeur et en hauteur) */
+  groupTextStretch = 1;
   /** échelle cumulée des groupes (Xfrm) : le texte artistique suit l'échelle réelle, pas FTxS */
   groupScale = 1;
   constructor(public arc: AfArchive, public root: KsObj) {
@@ -172,11 +178,11 @@ class Importer {
     }
     else if (cls === "ImgN") out = this.image(n);
     else if (kids.length || ["LogN", "Scop", "Grup", "Node", "SymN", "SymI"].includes(cls)) {
-      const saved = this.groupTextScale, savedG = this.groupScale;
-      if (n.FTxS) this.groupTextScale *= scaleOf(mat(n.FTxS));
+      const saved = this.groupTextScale, savedS = this.groupTextStretch, savedG = this.groupScale;
+      if (n.FTxS) { this.groupTextScale *= scaleOf(mat(n.FTxS)); this.groupTextStretch *= stretchOf(mat(n.FTxS)); }
       this.groupScale *= scaleOf(own);
       const children = kids.map((k) => this.node(k, cum)).filter(Boolean) as SceneNode[];
-      this.groupTextScale = saved; this.groupScale = savedG;
+      this.groupTextScale = saved; this.groupTextStretch = savedS; this.groupScale = savedG;
       out = { ...this.base(n, cls === "Grup" ? "Groupe" : "Calque"), type: "group", children, mask: null };
     } else this.note(`objet ${cls} non pris en charge`);
     // masque attaché (« AdCh ») : une forme rangée dans l'image ou le groupe qui le découpe
@@ -281,7 +287,11 @@ class Importer {
     // tailles de police absolues : on compose dans le repère de la planche, tourné comme le cadre
     const m = mul(parentCum, mat(n.Xfrm));
     const th = Math.atan2(m[1], m[0]);
-    const rot: Mat = [Math.cos(th), Math.sin(th), -Math.sin(th), Math.cos(th), 0, 0];
+    // … et déformé comme lui : lettres étirées (échelles inégales) ou penchées (textes en perspective), à surface égale
+    const stretch = n.$class === "TxtA" ? stretchOf(m) : this.groupTextStretch * (n.FTxS ? stretchOf(mat(n.FTxS)) : 1);
+    const det = m[0] * m[3] - m[1] * m[2], lean = det > 0 ? (m[0] * m[2] + m[1] * m[3]) / det : 0;
+    const bent = Math.abs(stretch - 1) > 0.003 || Math.abs(lean) > 0.003;
+    const rot = mul([Math.cos(th), Math.sin(th), -Math.sin(th), Math.cos(th), 0, 0], bent ? [stretch, 0, lean / stretch, 1 / stretch, 0, 0] : [1, 0, 0, 1, 0, 0]);
     const toRot = mul(inv(rot), m);
     const fb = nums(this.res(n.TxtH)?.FrmB);
     let frame: TextNode["frame"] = null;
@@ -366,6 +376,11 @@ class Importer {
     // TxtH.Algn : alignement vertical du cadre (0 haut, 1 milieu, 2 bas)
     const va = (this.res(n.TxtH)?.Algn as number | undefined) ?? 0;
     // texte artistique : ni retour à la ligne automatique, ni retraits, ni espaces avant/après (seul l'interligne compte)
+    // (l'espace après ne s'ajoute pas : il sert d'interligne minimal entre deux paragraphes, mesuré dans Affinity)
+    if (n.$class === "TxtA") paragraphs.forEach((p, i) => {
+      const gap = paragraphs[i - 1]?.spaceAfter ?? 0;
+      if (gap > lineLeading(p, p.runs)) p.leading = gap;
+    });
     if (n.$class === "TxtA") for (const p of paragraphs) { p.leftIndent = 0; p.firstIndent = 0; p.rightIndent = 0; p.spaceBefore = 0; p.spaceAfter = 0; }
     const t: TextNode = {
       ...(n.$class === "TxtA" && frame ? { noWrap: true } : {}),

@@ -3,6 +3,7 @@
 import { store } from "./store";
 import { findNode, walk, type SceneNode, type TextNode } from "./model";
 import { computeNumbering, prepareText, varsFor } from "./templates";
+import { fontFamily } from "./textlayout";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
@@ -34,7 +35,7 @@ export function stepsHtml(ids: string[], pageIndex: number): string {
     const paras = texts.flatMap((t) => prepareText(t, numbers, doc.numbering, vars).paragraphs).map((p) => {
       const runs = p.runs.filter((r) => r.text).map((r) => {
         const em = Math.max(0.75, Math.min(1.6, r.size / base));
-        const style = `font-family:'${r.font}',Arial,sans-serif;font-weight:${r.weight};${r.italic ? "font-style:italic;" : ""}${r.underline ? "text-decoration:underline;" : ""}color:${readable(r.color)};font-size:${em.toFixed(2)}em${r.rise ? `;vertical-align:${r.rise > 0 ? "super" : "sub"}` : ""}`;
+        const style = `font-family:${fontFamily(r.font)};font-weight:${r.weight};${r.italic ? "font-style:italic;" : ""}${r.underline ? "text-decoration:underline;" : ""}color:${readable(r.color)};font-size:${em.toFixed(2)}em${r.rise ? `;vertical-align:${r.rise > 0 ? "super" : "sub"}` : ""}`;
         return `<span style="${style}">${esc(r.text.replace(/\t/g, "  ")).replace(/\n/g, "<br>")}</span>`;
       }).join("");
       return `<p style="text-align:${p.align === "justify" ? "left" : p.align}">${runs || "&nbsp;"}</p>`;

@@ -250,7 +250,9 @@ utilisation (feuille et calque) et état ; filtres (introuvables, liées, intég
 recherche. Par image : Voir (sélection dans la feuille), Relier…, Intégrer. **Relocaliser** : pour les
 images cochées (par défaut les introuvables), cherche dans un dossier et ses sous-dossiers un fichier du
 même nom — à défaut du même nom avec une autre extension — et y relie l'image ; en local (`npm run dev`)
-par un chemin de dossier du Mac (lien durable), sinon par le choix d'un dossier (Chrome / Edge). Intégrer
+par un chemin de dossier du Mac (lien durable), sinon par le choix d'un dossier (Chrome / Edge). Si deux
+images du document portent le même nom dans deux dossiers (« Image_5.png » de deux ateliers), chacune ne se
+relie qu'au fichier de son dossier ; l'autre reste cochée, à chercher ailleurs. Intégrer
 les cochées, retirer les inutilisées.
 
 **Réimporter depuis Affinity** (menu FicheStudio) : quand le lecteur .af progresse, un document déjà
@@ -265,6 +267,9 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
   TIFF / PSD en PNG (sips). Sur le site publié, ces images apparaissent comme liens à relier.
 - Formes avec texte (« TxtS ») importées ; mots plus longs que la ligne coupés au bord du cadre et
   espace avant du premier paragraphe ignoré en haut du cadre, comme Affinity.
+- Textes penchés (perspective) ou étirés : lettres déformées comme dans Affinity (l'export vers Affinity ne
+  garde que leur rotation et leur taille).
+- Police absente du poste (Helvetica Neue hors du Mac, Arial Narrow…) : remplacée par une police proche (Arial).
 - Texte artistique à l'échelle réelle (groupes × sa propre transformation) ; masques attachés aux
   images et groupes ; alignement vertical des cadres (haut / milieu / bas) ; soulignement ; listes à puces
   (puce + retrait suspendu) ; coins des rectangles selon leur type (aucun, arrondi, coupé).
@@ -273,7 +278,7 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
   suspendu, compté depuis le retrait gauche), espace entre deux paragraphes (le plus grand des deux, pas leur
   somme), taquets de tabulation, interlettrage, exposants et indices ; colonnes
   (largeur et gouttière) ; texte qui déborde du cadre masqué ; texte artistique jamais coupé.
-- Coupure des lignes : après un trait d'union, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
+- Coupure des lignes : après un trait d'union ou une barre oblique suivie d'une lettre, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
   fin de ligne ne décale pas les textes centrés ou à droite ; texte justifié aux espaces resserrés (80 %).
 - Traits : extrémités et jointures, pointes de flèche (triangle, barbelée), épaisseur uniforme même sur une
   courbe étirée ; flèches (forme) avec longueur et décalage de pointe.

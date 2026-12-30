@@ -8,8 +8,14 @@ import type { Paragraph, Run, TextNode } from "./model";
 
 const ctx = document.createElement("canvas").getContext("2d")!;
 
+/** Police CSS et ses remplaçantes : sans elles, une police absente du poste (Helvetica Neue hors du Mac…) est rendue par
+ *  la police par défaut du navigateur, souvent plus large, et le texte déborde de son cadre. */
+export const fontFamily = (font: string, q = "'") => {
+  const near = /^Helvetica/i.test(font) ? ["Helvetica Neue", "Helvetica", "Arial"] : /^Arial Narrow$/i.test(font) ? ["Liberation Sans Narrow", "Arial"] : ["Arial"];
+  return [font, ...near.filter((f) => f !== font)].map((f) => q + f + q).join(",") + ",sans-serif";
+};
 export const cssFont = (r: Pick<Run, "italic" | "weight" | "size" | "font">) =>
-  `${r.italic ? "italic " : ""}${r.weight} ${r.size}px "${r.font}", sans-serif`;
+  `${r.italic ? "italic " : ""}${r.weight} ${r.size}px ${fontFamily(r.font, '"')}`;
 
 // Interligne idéal mesuré dans Affinity (em) : le canevas ne donne pas l'interligne typographique (lineGap).
 const IDEAL: Record<string, number> = { Arial: 1.15, "Arial Narrow": 1.1475, "Arial Black": 1.41, Helvetica: 1.15 };
@@ -51,7 +57,7 @@ function measure(r: Run, s: string): number {
 export interface LineSpan { run: Run; text: string; x: number; width: number }
 export interface Line { y: number; spans: LineSpan[]; width: number; height: number; para: Paragraph; last: boolean; wordSpacing?: number }
 
-/** `cut` : la ligne peut se couper juste avant ce fragment de mot (après un trait d'union, comme Affinity). */
+/** `cut` : la ligne peut se couper juste avant ce fragment de mot (après un trait d'union ou une barre oblique, comme Affinity). */
 type Token = { run: Run; text: string; kind: "word" | "space" | "tab" | "break"; cut?: boolean };
 
 function tokens(p: Paragraph): Token[] {
@@ -59,7 +65,7 @@ function tokens(p: Paragraph): Token[] {
   for (const r of p.runs)
     for (const part of r.text.split(/(\t|\n| +)/)) {
       if (!part) continue;
-      if (part.trim()) part.split(/(?<=[\p{L}\p{N}]-)(?=[\p{L}\p{N}])/u).forEach((text, i) => out.push({ run: r, text, kind: "word", cut: i > 0 }));
+      if (part.trim()) part.split(/(?<=[\p{L}\p{N}]-)(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}]\/)(?=\p{L})/u).forEach((text, i) => out.push({ run: r, text, kind: "word", cut: i > 0 }));
       else out.push({ run: r, text: part, kind: part === "\t" ? "tab" : part === "\n" ? "break" : "space" });
     }
   return out;
@@ -136,7 +142,7 @@ export function layoutText(t: TextNode): Line[] {
         whole = w;
         for (let k = ti + 1; toks[k]?.kind === "word" && !toks[k].cut; k++) whole += measure(toks[k].run, toks[k].text);
       }
-      if (tk.kind === "word" && frame && whole > avail - left + FIT) {
+      if (tk.kind === "word" && frame && whole > avail - left + FIT && x + (wordStart ? whole : w) > avail + FIT) {
         // mot plus long que la ligne (ex. « ……… » sans espace) : coupé au bord du cadre, comme Affinity
         if ((wordStart || x + measure(tk.run, tk.text[0]) > avail + FIT) && cur.some((s) => s.text.trim())) flush(false);
         let i = 0;

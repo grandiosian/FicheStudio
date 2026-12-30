@@ -107,7 +107,8 @@ async function flatten(doc: Doc, n: SceneNode, parent: Mat, cx: Ctx): Promise<It
     }
     case "text": {
       const t = prepareText(n, cx.numbers, doc.numbering, cx.vars);
-      const sx = Math.hypot(M[0], M[1]), sy = Math.hypot(M[2], M[3]);
+      // texte penché ou étiré : le SDK ne rend que la rotation, le corps et le cadre gardent leur vraie taille
+      const sx = Math.hypot(M[0], M[1]), sy = Math.abs(M[0] * M[3] - M[1] * M[2]) / (sx || 1);
       const g = Math.sqrt(sx * sy);
       const angle = rotationOf(M);
       // le SDK ne règle pas l'alignement vertical d'un cadre : son haut descend jusqu'au texte (milieu, bas)

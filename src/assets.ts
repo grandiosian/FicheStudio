@@ -141,12 +141,30 @@ export function linkedPath(a: Asset): string | null {
   return null;
 }
 
+/** Longueur de la fin de chemin commune à deux fichiers (en dossiers ; l'extension ne compte pas). */
+function commonTail(a: string, b: string): number {
+  const parts = (p: string) => p.toLowerCase().replace(/\.[^./\\]+$/, "").split(/[\\/]/).reverse();
+  const x = parts(a), y = parts(b);
+  let k = 0;
+  while (k < x.length && k < y.length && x[k] === y[k]) k++;
+  return k;
+}
+
 /** Parmi plusieurs fichiers de même nom, celui dont le chemin ressemble le plus à l'ancien (fin de chemin commune). */
 function closest(paths: string[], old: string | null): string {
-  if (paths.length < 2 || !old) return paths[0];
-  const tail = old.split(/[\\/]/).reverse();
-  const score = (p: string) => { const s = p.split(/[\\/]/).reverse(); let k = 0; while (k < s.length && k < tail.length && s[k].toLowerCase() === tail[k].toLowerCase()) k++; return k; };
-  return [...paths].sort((a, b) => score(b) - score(a))[0];
+  return old ? [...paths].sort((a, b) => commonTail(b, old) - commonTail(a, old))[0] : paths[0];
+}
+
+/** Homonyme : le fichier trouvé est celui d'une autre image du document (même nom, dossier plus proche). Le relier ici
+ *  échangerait deux images (« Image_5.png » de deux ateliers) : on laisse l'image introuvable, à chercher dans son dossier. */
+function belongsToOther(doc: Doc, key: string, pick: string): boolean {
+  const old = linkedPath(doc.assets[key]);
+  if (!old) return false;
+  const mine = commonTail(pick, old);
+  return Object.entries(doc.assets).some(([k, o]) => {
+    const p = k === key ? null : linkedPath(o);
+    return !!p && stemOf(baseName(p)) === stemOf(baseName(old)) && commonTail(pick, p) > mine;
+  });
 }
 
 export interface RelocateResult { found: string[]; renamed: string[]; missing: string[] }
@@ -164,7 +182,7 @@ export async function relocateInFolder(doc: Doc, keys: string[], root: string): 
     const exact: string[] = res.exact?.[nm.toLowerCase()] ?? [];
     const same: string[] = res.same?.[stemOf(nm)] ?? [];
     const pick = exact.length ? closest(exact, linkedPath(a)) : same.length ? closest(same, linkedPath(a)) : null;
-    if (!pick) { out.missing.push(k); continue; }
+    if (!pick || belongsToOther(doc, k, pick)) { out.missing.push(k); continue; }
     (exact.length ? out.found : out.renamed).push(k);
     doc.assets[k] = { ...a, name: baseName(pick), mime: mimeOfName(pick) || a.mime, link: { kind: "url", url: `__localdocs/image?path=${encodeURIComponent(pick)}` }, data: undefined };
     urls.delete(k);
@@ -208,6 +226,7 @@ export async function relocateWithPicker(doc: Doc, keys: string[]): Promise<Relo
     const list = exact.length ? exact : same;
     if (!list.length) { out.missing.push(k); continue; }
     const best = list.find((e) => e.path === closest(list.map((x) => x.path), linkedPath(a))) ?? list[0];
+    if (belongsToOther(doc, k, best.path)) { out.missing.push(k); continue; }
     const f = await best.h.getFile();
     const hk = uid("h");
     await putHandle(hk, best.h);

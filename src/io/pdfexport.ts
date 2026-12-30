@@ -12,8 +12,8 @@ import fontkit from "@pdf-lib/fontkit";
 import { zipSync } from "fflate";
 import type { BlendMode, Doc, Mat, Paint, Paragraph, Run, SceneNode, SubPath } from "../model";
 import { BLEND_MODES, masterAreas, sectionRects } from "../model";
-import { apply, arrowHeadsD, boxOfPoints, shapeToSubpaths, subpathPoints, trimForArrows } from "../geom";
-import { cssFont, layoutText } from "../textlayout";
+import { apply, arrowHeadsD, boxOfPoints, dashOf, shapeToSubpaths, subpathPoints, trimForArrows } from "../geom";
+import { cssFont, isMono, layoutText } from "../textlayout";
 import { boundColor, computeNumbering, fileName, prepareText, varsFor } from "../templates";
 import { cutLines, masterLayerMatrix } from "../render";
 import { CUT } from "../charte";
@@ -144,7 +144,7 @@ class Fonts {
     if (!font) {
       this.missing.add(r.font);
       const b = r.weight >= 600, i = r.italic;
-      font = await this.pdf.embedFont(b && i ? StandardFonts.HelveticaBoldOblique : b ? StandardFonts.HelveticaBold : i ? StandardFonts.HelveticaOblique : StandardFonts.Helvetica);
+      font = await this.pdf.embedFont(isMono(r.font) ? (b && i ? StandardFonts.CourierBoldOblique : b ? StandardFonts.CourierBold : i ? StandardFonts.CourierOblique : StandardFonts.Courier) : b && i ? StandardFonts.HelveticaBoldOblique : b ? StandardFonts.HelveticaBold : i ? StandardFonts.HelveticaOblique : StandardFonts.Helvetica);
     }
     this.cache.set(key, font);
     return font;
@@ -266,7 +266,8 @@ class Painter {
       this.ops.push(setStrokingRgbColor(...rgbOf(st.c)), setLineWidth(n.stroke.width));
       this.ops.push(setLineCap({ butt: LineCapStyle.Butt, round: LineCapStyle.Round, square: LineCapStyle.Projecting }[n.stroke.cap]));
       this.ops.push(setLineJoin({ miter: LineJoinStyle.Miter, round: LineJoinStyle.Round, bevel: LineJoinStyle.Bevel }[n.stroke.join]));
-      if (n.stroke.dash?.length) this.ops.push(setDashPattern(n.stroke.dash.map((d) => Math.max(d, 0.01) * n.stroke.width), 0));
+      const dash = dashOf(n.stroke, sps);
+      if (dash) this.ops.push(setDashPattern(dash.array, dash.offset));
     }
     this.path(sps, m);
     this.ops.push(f && st ? fillAndStroke() : f ? fill() : stroke());

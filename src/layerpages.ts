@@ -49,7 +49,7 @@ export function pruneAssets(doc: Doc): number {
   return removed;
 }
 
-function buildPages(src: Page, layers: GroupNode[], opts: LayerPagesOptions): Page[] {
+export function buildPages(src: Page, layers: GroupNode[], opts: LayerPagesOptions): Page[] {
   const names = shortNames(layers.map((l) => l.name));
   return layers.map((l, i) => {
     const layer = cloneNode(l);

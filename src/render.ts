@@ -1,8 +1,8 @@
 // Modèle -> SVG (affichage dans l'éditeur et exports).
 import { CUT } from "./charte";
-import type { Doc, Master, Page, Paint, Paragraph, SceneNode, Stroke, TextNode } from "./model";
+import type { Doc, Master, Page, Paint, Paragraph, SceneNode, Stroke, SubPath, TextNode } from "./model";
 import { masterAreas, sectionRects } from "./model";
-import { arrowHeadsD, fmt, isIdentity, shapeToD, subpathsToD, svgMatrix, trimForArrows } from "./geom";
+import { dashOf, arrowHeadsD, fmt, isIdentity, shapeToD, subpathsToD, svgMatrix, trimForArrows } from "./geom";
 import { fontFamily, layoutText } from "./textlayout";
 import { boundColor, computeNumbering, prepareText, varsFor } from "./templates";
 import { assetUrl } from "./assets";
@@ -39,7 +39,7 @@ function paint(c: Ctx, p: Paint, bound?: string | null): { v: string; o: number 
   return { v: `url(#${id})`, o: 1 };
 }
 
-function styleOf(c: Ctx, n: { fill: Paint; stroke: Stroke; bind?: { fill?: string; stroke?: string } }): string {
+function styleOf(c: Ctx, n: { fill: Paint; stroke: Stroke; bind?: { fill?: string; stroke?: string }; subpaths?: SubPath[] }): string {
   const f = paint(c, n.fill, boundColor(n.bind?.fill, c.vars));
   const parts = [`fill:${f.v}`];
   if (f.o < 1) parts.push(`fill-opacity:${fmt(f.o)}`);
@@ -48,7 +48,8 @@ function styleOf(c: Ctx, n: { fill: Paint; stroke: Stroke; bind?: { fill?: strin
   if (stroke.width > 0 && s.v !== "none") {
     parts.push(`stroke:${s.v}`, `stroke-width:${fmt(stroke.width)}`, `stroke-linecap:${stroke.cap}`, `stroke-linejoin:${stroke.join}`);
     if (s.o < 1) parts.push(`stroke-opacity:${fmt(s.o)}`);
-    if (stroke.dash?.length) parts.push(`stroke-dasharray:${stroke.dash.map((d) => fmt(Math.max(d, 0.01) * stroke.width)).join(",")}`);
+    const dash = dashOf(stroke, n.subpaths);
+    if (dash) parts.push(`stroke-dasharray:${dash.array.map(fmt).join(",")}`, ...(dash.offset ? [`stroke-dashoffset:${fmt(dash.offset)}`] : []));
   } else parts.push("stroke:none");
   return parts.join(";");
 }
@@ -78,7 +79,7 @@ function text(c: Ctx, n: TextNode, editable: boolean): string {
     const raised = l.spans.some((s) => s.run.rise); // exposant ou indice : chaque fragment porte sa ligne de base
     const spans = l.spans.map((s) => {
       const r = s.run;
-      const st = [`font-family:${fontFamily(r.font)}`, `font-size:${fmt(r.size)}px`, `font-weight:${r.weight}`, `fill:${r.color}`];
+      const st = [`font-family:${fontFamily(r.font, "'", r.glyphFont)}`, `font-size:${fmt(r.size)}px`, `font-weight:${r.weight}`, `fill:${r.color}`];
       if (r.italic) st.push("font-style:italic");
       if (r.underline) st.push("text-decoration:underline");
       if (r.tracking) st.push(`letter-spacing:${fmt(r.tracking * r.size)}px`);

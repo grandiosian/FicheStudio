@@ -87,6 +87,7 @@ export interface ShapeNode extends Base {
   corner?: "round" | "chamfer";              // forme des coins (rect) : arrondis par défaut, ou coupés
   param: number;                            // triangle/losange : position du sommet ; flèche : épaisseur
   head?: [number, number];                  // flèche : longueur de la pointe et décalage de sa base (× hauteur, comme Affinity)
+  headLeft?: [number, number];              // flèche : pointe de gauche ; `head` absent = flèche vers la gauche, présent = double flèche
   fill: Paint;
   stroke: Stroke;
   bind?: Binding;
@@ -103,6 +104,7 @@ export interface Run {
   opacity: number;
   leading?: number;  // interligne imposé par ces caractères (px) : la ligne prend le plus grand
   tracking?: number; // interlettrage, en fraction du corps (comme Affinity : -0,05 = resserré)
+  glyphFont?: string; // police de remplacement choisie par Affinity pour des caractères absents de la police (①, ✘, ↻)
   rise?: number;     // élévation au-dessus de la ligne de base (px) : exposant ; négatif : indice
 }
 export interface Paragraph {
@@ -224,8 +226,9 @@ export interface Doc {
   numbering: Numbering;
   /** Variante de disposition de la charte (numérotation et titres). */
   charte?: string;
-  /** Fichier Affinity d'origine (pour le réimporter) : nom, dossier sur le Mac s'il est connu, date d'import. */
-  source?: { name: string; dir?: string; importedAt: number };
+  /** Fichier Affinity d'origine (pour le réimporter) : nom, dossier sur le Mac s'il est connu, date d'import, empreinte de
+   *  chaque fiche telle qu'Affinity l'a donnée (`fiches.ts`) : une fiche qui n'a plus la sienne a été retouchée ici ; version du lecteur. */
+  source?: { name: string; dir?: string; importedAt: number; fiches?: Record<string, string>; lecteur?: number };
   /** Vue de l'atelier : ce que l'enseignant a corrigé ou relié (les étapes, elles, sont relues sur les feuilles). */
   atelier?: { supports?: Record<string, string>; numerique?: AtelierNumerique };
 }

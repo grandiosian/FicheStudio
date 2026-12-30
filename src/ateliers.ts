@@ -5,7 +5,7 @@ import { parseNative } from "./io/export";
 import { pageToSvg } from "./render";
 import { fines, lireAtelier, type Support } from "./etapes";
 import { afThumbnail, kvGet, kvSet, scanDir, type DirHandle, type DocEntry } from "./docbrowser";
-import { centraleApi, chargerDocument, chargerPiece, chargerResumes, enregistrerResume, listerDocuments, listerPieces, nomDocumentCentrale, type CalendrierLigne } from "./centrale";
+import { centraleApi, chargerDocument, chargerPiece, chargerResumes, enregistrerResume, listerDocuments, listerPieces, nomDocumentCentrale, type CalendrierLigne, type CentraleDocument } from "./centrale";
 import type { FichierImage } from "./assets";
 import type { Doc } from "./model";
 import base from "./ateliers-base.json";
@@ -22,6 +22,9 @@ export interface Resume {
   /** Premiers ateliers (2025-2026), avant la charte : PDF, diaporama ou dessin, dont les étapes ne sont pas lisibles. */
   ancien?: boolean;
   suite?: string;                        // atelier actuel sur le même sujet
+  importe?: number;                      // document FicheStudio : date de lecture du fichier Affinity dont il vient
+  source?: string;                       // nom de ce fichier (il a pu être renommé après l'envoi)
+  lecteur?: number;                      // et version du lecteur (LECTEUR_AF)
 }
 export interface Version { fichier: string; chemin: string; modifie: number; etapes: number; resume: Resume; lire: () => Promise<File>; centrale: boolean }
 export interface Atelier extends Resume { cle: string; versions: Version[] }   // versions vides : fichier pas encore relié
@@ -66,7 +69,7 @@ function resumerDoc(doc: Doc, fichier: string, chemin: string): Resume | null {
       for (const e of fines(s.feuilles.flatMap((x) => x.etapes))) n[e.support] = (n[e.support] ?? 0) + 1;
       return { titre: s.titre, segpa: s.feuilles.some((x) => x.segpa), n };
     }),
-    segpa: feuilles.some((x) => x.segpa), evaluation: feuilles.some((x) => x.kind === "eval"), outils: [...outils],
+    segpa: feuilles.some((x) => x.segpa), evaluation: feuilles.some((x) => x.kind === "eval"), outils: [...outils], ...(/\.fstudio$/i.test(fichier) && doc.source ? { importe: doc.source.importedAt, source: doc.source.name, lecteur: doc.source.lecteur } : {}),
   };
 }
 
@@ -99,6 +102,8 @@ function relierAnciens(l: DocEntry[], prefixe: string) {
   }
 }
 
+/** Dossiers à relire avant une synchronisation : reliés et gardés (Chrome, Edge). */
+export const aDesSources = () => sources.length > 0;
 export type Progres = (m: string) => void;
 const souffle = () => new Promise((r) => setTimeout(r, 0));   // laisse l'écran se redessiner entre deux fichiers
 
@@ -167,7 +172,9 @@ export async function ajouterListe(files: File[], progres: Progres) {
     return { name: f.name, path: parts.slice(1, -1).map((p) => `${p}/`).join(""), size: f.size, modified: f.lastModified, get: async () => f };
   });
   const prefixe = `${files[0]?.webkitRelativePath.split("/")[0] || "Fichiers"}/`;
-  fichiersChoisis = files;
+  // plusieurs dossiers peuvent être choisis l'un après l'autre (4EME et 5EME, puis le Bureau)
+  const racine = (f: File) => f.webkitRelativePath.split("/")[0], ici = new Set(files.map(racine));
+  fichiersChoisis = [...fichiersChoisis.filter((f) => !ici.has(racine(f))), ...files];
   relierAnciens(l, prefixe);
   await lireListe(l.filter(estAtelier), prefixe, false, progres);
 }
@@ -176,11 +183,14 @@ export async function ajouterListe(files: File[], progres: Progres) {
 export const nomPiece = (f: string) => `${nomDocumentCentrale(f.replace(/\.[^.]+$/, ""))}.${f.split(".").pop()!.toLowerCase()}`;
 /** Noms des documents et des pièces (« nom.pdf ») déjà sur la Centrale, y compris ceux qui ne sont pas des ateliers. */
 export let nomsCentrale = new Set<string>();
+let docsCentrale: CentraleDocument[] = [];
+export const versionGardee = (a: Atelier) => a.versions.flatMap((v) => (v.centrale && docsCentrale.find((d) => d.avant && `${d.nom}.fstudio` === v.fichier)) || [])[0] ?? null;
 /** Documents de l'enseignant rangés sur la Centrale. */
 export async function chargerDocumentsCentrale(progres: Progres) {
   if (!centraleApi) return;
   // une Centrale plus ancienne ne connaît ni les résumés ni les pièces : elle répond autre chose, on lit alors les documents
   const [docs, resumes, pieces] = await Promise.all([listerDocuments(), chargerResumes().catch(() => ({}) as Awaited<ReturnType<typeof chargerResumes>>), listerPieces().catch(() => [])]);
+  docsCentrale = docs;
   nomsCentrale = new Set([...docs.map((d) => d.nom), ...pieces.map((p) => p.nom)]);
   const idDe = (nom: string) => `Centrale/${nom}.fstudio`, connus = new Set<string>();
   for (const d of docs) {
@@ -265,13 +275,38 @@ export async function imagesDesDossiers(): Promise<FichierImage[]> {
   }
   return out;
 }
-/** Résumé et miniature envoyés avec le document. */
-export const carteCentrale = async (v: Version) => ({ lecture: LECTURE, resume: v.resume, mini: await dessinerMini(v).catch(() => null) });
+/** Résumé et miniature envoyés avec le document (`doc` : tout juste lu du fichier Affinity `v`). */
+export const carteCentrale = async (v: Version, doc?: Doc) => ({
+  lecture: LECTURE, mini: await dessinerMini(v).catch(() => null),
+  resume: { ...(doc ? resumerDoc(doc, v.fichier, v.chemin) ?? v.resume : v.resume), ...(doc?.source ? { importe: doc.source.importedAt, source: doc.source.name, lecteur: doc.source.lecteur } : {}) },
+});
 
+/** Un document de la Centrale et son fichier Affinity dans les dossiers reliés : même nom, ou `renomme` = même atelier sous un
+ *  autre nom, l'ancien fichier n'étant plus là (le document garde son nom, qui repère l'avancement). `autre` : fichier plus récent
+ *  du même atelier alors que le premier existe toujours (jamais mis à la place du document). `depuis` : date de la version de la Centrale. */
+export interface Paire { doc: CentraleDocument; resume: Resume; titre: string; niveau: string; depuis: number; af: Version | null; renomme: boolean; autre: Version | null }
+export function pairesCentrale(): Paire[] {
+  const nomDe = (v: Version) => nomDocumentCentrale(v.fichier.replace(/\.[^.]+$/, ""));
+  const af = [...versions.values()].filter((v) => !v.centrale && /\.af$/i.test(v.fichier)).sort((a, b) => b.modifie - a.modifie);
+  // même titre, ou mêmes séances et mêmes étapes (atelier dont le titre aussi a changé)
+  const memeAtelier = (a: Resume, b: Resume) => cleDe(a) === cleDe(b) || (a.niveau === b.niveau && JSON.stringify(a.parties) === JSON.stringify(b.parties));
+  return docsCentrale.flatMap((doc): Paire[] => {
+    const v = versions.get(`Centrale/${doc.nom}.fstudio`);
+    if (!v) return [];
+    const depuis = v.resume.importe ?? doc.maj * 1000, relie = af.find((x) => nomDe(x) === doc.nom) ?? af.find((x) => x.fichier === v.resume.source) ?? null;
+    const autre = af.find((x) => nomDe(x) !== doc.nom && !docsCentrale.some((d) => d.nom === nomDe(x)) && memeAtelier(x.resume, v.resume)
+      && (!relie || (x !== relie && x.modifie > depuis && x.modifie > relie.modifie)) && x.etapes * 2 >= v.etapes) ?? null;
+    return [{ doc, resume: v.resume, titre: v.resume.titre, niveau: v.resume.niveau, depuis, af: relie ?? autre, renomme: !relie && !!autre, autre: relie ? autre : null }];
+  });
+}
+
+/** Le modèle de la charte (« AT_Exemple_… ») n'est pas un atelier de l'année : il décalerait les séquences. */
+const estExemple = (fichier: string) => /^AT[-_ ]Exemple/i.test(fichier);
 /** Un atelier par titre et niveau : la version la plus récente d'abord, sauf un extrait (moitié moins d'étapes que la plus complète). */
 export function listerAteliers(): Atelier[] {
   const parCle = new Map<string, Version[]>();
   for (const v of versions.values()) {
+    if (estExemple(v.fichier)) continue;
     const c = cleDe(v.resume);
     parCle.set(c, [...(parCle.get(c) ?? []), v]);
   }
@@ -281,7 +316,7 @@ export function listerAteliers(): Atelier[] {
     return { ...l[0].resume, cle, versions: l };
   });
   // résumés sans fichier accessible : lus à une visite précédente, puis le répertoire de départ
-  const sans = [...Object.values(gardes).sort((a, b) => b.modifie - a.modifie).flatMap((g) => (g.resume ? [g.resume] : [])), ...(base as Resume[])];
+  const sans = [...Object.values(gardes).sort((a, b) => b.modifie - a.modifie).flatMap((g) => (g.resume && !estExemple(g.resume.fichier) ? [g.resume] : [])), ...(base as Resume[])];
   for (const r of sans) { const cle = cleDe(r); if (!out.some((a) => a.cle === cle)) out.push({ ...r, cle, versions: [] }); }
   for (const r of PREMIERS) { const cle = cleDe(r), v = fichiersAnciens.get(cle); out.push({ ...r, cle, versions: v ? [v] : [] }); }
   return out;

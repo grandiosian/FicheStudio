@@ -183,6 +183,12 @@ class Store {
     this.unstash(t);
     this.emit("doc");
   }
+  /** Met à jour le document d'un onglet, sans changer d'onglet. */
+  remplacer(i: number, doc: Doc) {
+    if (i === this.activeTab) { this.load(doc); this.stash(); return; }
+    this.tabs[i] = { ...this.blankSession(upgradeDoc(doc)), id: this.tabs[i].id };
+    this.emit("doc");
+  }
   switchTab(i: number) {
     if (i === this.activeTab || !this.tabs[i]) return;
     this.stash();

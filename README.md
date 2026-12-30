@@ -151,10 +151,16 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   contient, sauf les dossiers OLD, SAUVEGARDE, ARCHIVE et ÉLÈVES (mais les
   premiers ateliers de 2025-2026, en PDF, diaporama ou dessin, y sont reconnus par leur nom : `src/ateliers-anciens.json`) ; plusieurs fichiers du même atelier sont réunis, le plus récent
   d'abord. Le dossier est mémorisé (Chrome, Edge) et rien n'est envoyé. Les
-  miniatures déjà vues restent affichées sur ce poste, dans tous les navigateurs, même sans rouvrir le dossier. Depuis la Centrale, **☁ Tout envoyer sur la
-  Centrale** y copie les ateliers absents, images comprises (photos de plus de 600 Ko réduites à 1 800 px) ; les anciens PDF,
-  diaporamas et dessins y sont copiés tels quels. Rien n'est remplacé. Réservé au compte enseignant ; sur tout ordinateur, les
-  cartes s'affichent alors sans choisir de dossier. Avant cela, les cartes viennent d'un répertoire de
+  miniatures déjà vues restent affichées sur ce poste, dans tous les navigateurs, même sans rouvrir le dossier. Depuis la Centrale, un seul bouton,
+  **⇅ Synchroniser**, met FicheStudio à jour d'après les fichiers du Mac, jamais l'inverse : il relit les dossiers reliés, montre ce
+  qui est nouveau, modifié, renommé ou sans fichier, puis applique ce qui reste coché après une seule confirmation. Les ateliers nouveaux sont copiés
+  images comprises (photos de plus de 600 Ko réduites à 1 800 px), les anciens PDF, diaporamas et dessins tels quels ; réservé au
+  compte enseignant, ils s'ouvrent ensuite sur tout ordinateur sans choisir de dossier. Rien n'est supprimé, et l'avancement des
+  classes n'est pas touché. Une fiche retouchée dans FicheStudio est gardée ; si elle a changé aussi dans Affinity, on choisit la version
+  (celle de FicheStudio par défaut). Un atelier créé dans FicheStudio n'est ni comparé ni remplacé. Un atelier dont la
+  correction est commencée et dont les étapes changeraient est signalé et n'est pas coché. Un fichier renommé reste relié à son
+  document, qui garde son nom. La version remplacée reste sur la Centrale (« versions » de la carte : « Remettre la version
+  d'avant »). Chrome et Edge refusent de relier le Bureau entier : y choisir les fichiers eux-mêmes. Avant l'envoi, les cartes viennent d'un répertoire de
   départ (`src/ateliers-base.json` : titres et nombres d'étapes, sans contenu).
 - **Vue de l'atelier** (bouton « ▦ Atelier ») : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
   miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes
@@ -316,16 +322,19 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
   suspendu, compté depuis le retrait gauche), espace entre deux paragraphes (le plus grand des deux, pas leur
   somme), taquets de tabulation, interlettrage, exposants et indices ; colonnes
   (largeur et gouttière) ; texte qui déborde du cadre masqué ; texte artistique jamais coupé.
-- Coupure des lignes : après un trait d'union ou une barre oblique suivie d'une lettre, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
+- Coupure des lignes : après un trait d'union, un tiret bas ou une barre oblique suivis d'une lettre, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
   fin de ligne ne décale pas les textes centrés ou à droite ; texte justifié aux espaces resserrés (80 %).
 - Traits : extrémités et jointures, pointes de flèche (triangle, barbelée), épaisseur uniforme même sur une
-  courbe étirée ; flèches (forme) avec longueur et décalage de pointe.
+  courbe étirée ; flèches (forme) avec longueur et décalage de chaque pointe (à droite, à gauche, double) ;
+  plusieurs contours sur un même tracé (trait foncé bordé de blanc) ; tirets équilibrés sur une ligne droite
+  (nombre entier de motifs, un demi-tiret à chaque bout).
+- Images enregistrées en pixels dans le .af (collées, sans fichier d'origine) ; QR codes redessinés d'après leur adresse.
+- Caractères absents de la police (✘, ↻, ①…) : dessinés avec la police de remplacement notée par Affinity, si le
+  poste l'a. Police de code absente (Menlo sous Windows) : remplacée par une police à chasse fixe.
 
 La composition du texte reprend celle d'Affinity (mesures faites dans Affinity 3.3) : capitales
 alignées sur le haut du cadre, interligne idéal de la police × interligne relatif, retraits,
-tabulations, espaces avant/après. Mesure sur les 36 feuilles de l'atelier « Réseau et impact du numérique »
-(5e et 4e), comparées à leur PDF exporté d'Affinity : 97 % des mots à moins de 0,3 mm. Écarts restants :
-crénage autour des espaces (« 5 A est »), caractères absents de la police (⇒, ✔…).
+tabulations, espaces avant/après, crénage autour des espaces.
 
 ## Retour vers Affinity
 

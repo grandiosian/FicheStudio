@@ -5,6 +5,22 @@ export const fmt = (v: number) => {
   return s === "-0" ? "0" : s;
 };
 
+/** Tirets d'un contour, en unités de la page. Affinity les équilibre : sur une ligne droite, un nombre entier de motifs,
+ *  avec un demi-tiret à chaque bout. */
+export function dashOf(stroke: Stroke, subpaths?: SubPath[]): { array: number[]; offset: number } | null {
+  if (!stroke.dash?.length) return null;
+  const array = stroke.dash.map((d) => Math.max(d, 0.01) * stroke.width);
+  const sp = subpaths?.length === 1 ? subpaths[0] : null, [a, b] = sp?.points ?? [];
+  if (!sp || sp.closed || sp.points.length !== 2) return { array, offset: 0 };
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  // une ligne importée garde des poignées, posées sur elle-même : seule une vraie courbe est laissée telle quelle
+  const bends = (h?: Vec) => !!h && Math.abs((h.x - a.x) * (b.y - a.y) - (h.y - a.y) * (b.x - a.x)) > 0.5 * len;
+  if (!len || bends(a.out) || bends(b.in)) return { array, offset: 0 };
+  const period = array.reduce((x, y) => x + y, 0) * (array.length % 2 ? 2 : 1);
+  const k = len / period / Math.max(1, Math.round(len / period));
+  return { array: array.map((d) => d * k), offset: (array[0] * k) / 2 };
+}
+
 export function mul(m: Mat, n: Mat): Mat {
   // m ∘ n : applique n puis m
   const [a, b, c, d, e, f] = m;
@@ -96,9 +112,15 @@ export function shapeToSubpaths(s: ShapeNode): SubPath[] {
       // pointe : longueur et décalage de la base au ras du corps (proportionnels à la hauteur, comme Affinity)
       const head = s.head ? Math.min(w, s.head[0] * h) : Math.min(h, w / 2);
       const rx = x1 - head, ix = s.head ? Math.min(x1, Math.max(x, x1 - head - s.head[1] * h)) : rx;
-      return [{ closed: true, points: [
-        { x, y: cy - t }, { x: ix, y: cy - t }, { x: rx, y }, { x: x1, y: cy }, { x: rx, y: y1 }, { x: ix, y: cy + t }, { x, y: cy + t },
-      ] }];
+      const right = s.head || !s.headLeft
+        ? [{ x: ix, y: cy - t }, { x: rx, y }, { x: x1, y: cy }, { x: rx, y: y1 }, { x: ix, y: cy + t }]
+        : [{ x: x1, y: cy - t }, { x: x1, y: cy + t }];
+      let left = [{ x, y: cy + t }, { x, y: cy - t }];
+      if (s.headLeft) {
+        const lx = x + Math.min(w, s.headLeft[0] * h), jx = Math.max(x, Math.min(x1, lx + s.headLeft[1] * h));
+        left = [{ x: jx, y: cy + t }, { x: lx, y: y1 }, { x, y: cy }, { x: lx, y }, { x: jx, y: cy - t }];
+      }
+      return [{ closed: true, points: [...right, ...left] }];
     }
     default: {
       const lim = Math.min(w, h) / 2;

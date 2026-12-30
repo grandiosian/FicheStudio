@@ -968,7 +968,8 @@ button.va-txt:hover { text-decoration: underline; }
 .ga-reste { margin-top: 6px; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; } .ga-reste h4 { margin-bottom: 8px; }
 .ga-etape.depot, .ga-reste.depot { background: var(--accent-2); border-radius: 10px; }
 .ga-fichier { padding: 7px 12px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.ga-maj { list-style: none; margin: 0 0 12px; padding: 0; font-size: 13px; } .ga-maj li { padding: 8px 0; border-top: 1px solid rgba(128,140,165,.35); } .ga-maj label { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .ga-maj .ligne { display: block; margin: 3px 0 0 24px; } .ga-maj .alerte { color: #ffb86b; font-weight: 600; }
 .ga-bilan { margin: 0 0 12px; padding-left: 18px; font-size: 13px; }
 .modal-card.ga-detail { width: 560px; max-height: 85vh; overflow: auto; --papier: #a9c1f5; --ordi: #02c731; --deux: #3fd0c9; --tablette: #9be15d; --materiel: #f5a51e; }
-.ga-detail > ul:not(.va-liste, .ga-bilan) { list-style: none; margin: 0 0 12px; padding: 0; } .ga-detail > ul:not(.va-liste, .ga-bilan) li { display: grid; grid-template-columns: 220px 1fr; gap: 10px; align-items: center; }
+.ga-detail > ul:not(.va-liste, .ga-bilan, .ga-maj) { list-style: none; margin: 0 0 12px; padding: 0; } .ga-detail > ul:not(.va-liste, .ga-bilan, .ga-maj) li { display: grid; grid-template-columns: 220px 1fr; gap: 10px; align-items: center; }
 @media (max-width: 1100px) { .ga-niveaux.deux { grid-template-columns: minmax(0, 1fr); } }

@@ -168,7 +168,7 @@ if (centraleApi) {
 }
 
 // --- Documents de l'enseignant rangés sur la Centrale (.fstudio, images intégrées), ouverts depuis tout poste ---
-/** avant : date de la version gardée lors de la dernière mise à jour (« Mettre à jour les ateliers modifiés »), s'il y en a une. */
+/** avant : date de la version gardée lors de la dernière mise à jour (« Synchroniser »), s'il y en a une. */
 export interface CentraleDocument { nom: string; taille: number; maj: number; avant?: number | null }
 const urlDoc = (nom: string, extra = "") => `${centraleApi}?document=${encodeURIComponent(nom)}${extra}`;
 async function lireJson(r: Response) {

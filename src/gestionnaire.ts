@@ -2,11 +2,11 @@
 // Centrale, sinon un atelier par séquence). Un clic ouvre la vue de l'atelier.
 import { store } from "./store";
 import {
-  ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, listerAteliers, miniatureDe, placer,
-  pairesCentrale, ressemblance, rouvrirSources, selonCalendrier, selonSequences, versionGardee, type Atelier, type Etape, type Version,
+  aDesSources, ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, listerAteliers, miniatureDe, placer,
+  ressemblance, rouvrirSources, selonCalendrier, selonSequences, versionGardee, type Atelier, type Etape, type Version,
 } from "./ateliers";
-import { examiner, fichierChange, mettreAJour, type BilanMaj, type Examen, type MiseAJour } from "./miseajour";
-import { aEnvoyer, toutEnvoyerSurCentrale, type Bilan } from "./envoi";
+import { examiner, mettreAJour, relierRenommes, type Effet, type Examen, type MiseAJour } from "./miseajour";
+import { aEnvoyer, envoyerSurCentrale, type Bilan } from "./envoi";
 import { canPickDir } from "./docbrowser";
 import { centraleAdmin, centraleApi, centraleGarde, revenirDocument, chargerCalendriers, chargerCentrale, nomDocumentCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
 import { listerNumeriques, type NumeriqueListe } from "./numerique";
@@ -132,7 +132,8 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const affiches = tous.filter((a) => montres.includes(a.niveau));
   const sommes = affiches.reduce((t, a) => { for (const [k, v] of Object.entries(compteDe(a))) t[k as Support] = (t[k as Support] ?? 0) + (v ?? 0); return t; }, {} as Record<Support, number>);
   const sansNiveau = tous.filter((a) => !/^[3-6]$/.test(a.niveau)), aRelier = affiches.filter((a) => !a.versions.length).length;
-  const nEnvoi = aEnvoyer(tous).length, paires = centraleApi && centraleGarde ? pairesCentrale() : [], change = paires.some(fichierChange);
+  // une Centrale plus ancienne ne sait pas garder la version remplacée : seul l'envoi des nouveaux ateliers est proposé
+  const synchro = !!centraleApi && centraleGarde, nEnvoi = centraleApi && !synchro ? aEnvoyer(tous).length : 0;
   const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
   const choisir = canPickDir();
   root.innerHTML = `
@@ -140,14 +141,14 @@ function rendre(root: HTMLElement, cx: Contexte) {
       <span class="ps-doc ga-etat" role="status">${esc(cx.message)}</span>
       <span class="va-filtre" role="group" aria-label="Niveau affiché">${["", ...niveaux].map((n) => `<button data-niv="${n}" class="${vue.niveau === n ? "on" : ""}" aria-pressed="${vue.niveau === n}">${n ? `${n}e` : "5e et 4e"}</button>`).join("")}</span>
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
-      ${choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
-        : `<label class="ga-fichier">Choisir un dossier…<input type="file" webkitdirectory multiple hidden></label>`}
-      ${centraleApi && nEnvoi ? `<button data-k="envoyer" class="primary-inline" title="Copie sur votre Centrale, visible de vous seul, les ateliers qui n'y sont pas encore. Rien n'y est remplacé.">☁ Tout envoyer sur la Centrale (${nEnvoi})</button>` : ""}
-      ${paires.some((p) => p.af) ? `<button data-k="maj" ${change && !nEnvoi ? `class="primary-inline"` : ""} title="Compare vos fichiers Affinity et leurs images avec la Centrale, puis montre la liste avant de remplacer quoi que ce soit">↻ Mettre à jour les ateliers modifiés</button>` : ""}
+      ${synchro ? `<button data-k="synchro" class="primary-inline" title="Compare vos fichiers Affinity avec FicheStudio et montre la liste de ce qui a changé. Rien n'est envoyé ni remplacé avant votre accord.">⇅ Synchroniser</button>` : ""}
+      ${synchro && choisir ? "" : choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
+        : `<label class="ga-fichier" ${synchro ? "hidden" : ""}>Choisir un dossier…<input type="file" webkitdirectory multiple hidden></label>`}
+      ${nEnvoi ? `<button data-k="envoyer" class="primary-inline" title="Copie sur votre Centrale, visible de vous seul, les ateliers qui n'y sont pas encore. Rien n'y est remplacé.">☁ Tout envoyer sur la Centrale (${nEnvoi})</button>` : ""}
       <button data-k="close" title="Revenir à l'édition (Échap)">Édition</button></header>
     <main class="va-main">
       <div class="ga-tete"><span class="va-legende">${legende(sommes)}</span>
-        ${aRelier ? `<span class="muted">${aRelier === 1 ? "1 fichier à relier" : `${aRelier} fichiers à relier`} : « ${choisir ? "Ajouter un dossier" : "Choisir un dossier"} », puis le dossier qui contient 4EME et 5EME, pour voir les miniatures et ouvrir les feuilles.</span>` : ""}</div>
+        ${aRelier ? `<span class="muted">${aRelier === 1 ? "1 fichier à relier" : `${aRelier} fichiers à relier`} : « ${synchro ? "Synchroniser" : choisir ? "Ajouter un dossier" : "Choisir un dossier"} », puis le dossier qui contient 4EME et 5EME, pour voir les miniatures et ouvrir les feuilles.</span>` : ""}</div>
       <div class="ga-niveaux ${montres.length > 1 ? "deux" : ""}">${sections}</div>
       ${sansNiveau.length ? `<section class="ga-niveau"><header><h4>Niveau non lu sur les feuilles</h4></header><div class="ga-cartes">${sansNiveau.map((a) => carte(a, false, 0)).join("")}</div></section>` : ""}
     </main>`;
@@ -184,24 +185,34 @@ function rendre(root: HTMLElement, cx: Contexte) {
   clic('[data-k="envoyer"]', (el) => {
     (el as HTMLButtonElement).disabled = true;
     void cx.agir(async () => {
-      const b = await toutEnvoyerSurCentrale(tous, dire);
+      const b = await envoyerSurCentrale(aEnvoyer(tous), dire);
       await chargerDocumentsCentrale(dire);
       montrerBilan(b);
     });
   });
-  clic('[data-k="maj"]', (el) => {
-    (el as HTMLButtonElement).disabled = true;
-    void cx.agir(async () => choisirMaj(await examiner(dire), (l) => void cx.agir(async () => {
-      const b = await mettreAJour(l, dire);
-      await chargerDocumentsCentrale(dire);
-      montrerMaj(b);
-    })));
-  });
+  /** Compare après avoir relu les dossiers, montre la liste, puis applique ce que l'enseignant a coché. */
+  const comparer = async (relire: () => Promise<unknown>) => {
+    await relire();
+    await chargerDocumentsCentrale(dire);
+    montrerSynchro(await examiner(listerAteliers(), dire), {
+      dossier: () => choisirDossier(),
+      fichiers: choisir ? () => void cx.agir(() => comparer(() => ajouterFichiers(dire))) : null,
+      valider: (nouveaux, modifies, renommes) => void cx.agir(async () => {
+        const b = await envoyerSurCentrale(nouveaux, dire);
+        const m = await mettreAJour(modifies, dire);
+        await relierRenommes(renommes);
+        await chargerDocumentsCentrale(dire);
+        montrerBilan({ ...b, images: [...b.images, ...m.images], echecs: [...b.echecs, ...m.echecs] }, { maj: m.faits, renommes: renommes.map((p) => p.titre) });
+      }),
+    });
+  };
+  const champ = root.querySelector<HTMLInputElement>(".ga-fichier input");
+  const choisirDossier = () => { if (champ) champ.click(); else void cx.agir(() => comparer(() => ajouterDossier(dire))); };
+  clic('[data-k="synchro"]', () => { if (champ || !aDesSources()) choisirDossier(); else void cx.agir(() => comparer(() => rouvrirSources(dire))); });
   /** Remet la version gardée lors de la dernière mise à jour. */
   const revenir = (nom: string) => void cx.agir(async () => { await revenirDocument(nom); await chargerDocumentsCentrale(dire); });
   clic('[data-k="rouvrir"]', () => void cx.agir(() => rouvrirSources(dire)));
-  const champ = root.querySelector<HTMLInputElement>(".ga-fichier input");
-  if (champ) champ.onchange = () => { const l = [...(champ.files ?? [])]; if (l.length) void cx.agir(() => ajouterListe(l, dire)); };
+  if (champ) champ.onchange = () => { const l = [...(champ.files ?? [])], lire = () => ajouterListe(l, dire); if (l.length) void cx.agir(() => (synchro ? comparer(lire) : lire())); };
   clic("[data-niv]", (el) => { vue.niveau = el.dataset.niv!; garderVue(); cx.draw(); });
   clic("[data-ouvrir]", (el) => { const a = atelierDe(el); if (a.versions.length) void ouvrir(a.versions[0]); else detail(a, ouvrir, revenir); });
   clic("[data-detail]", (el) => detail(atelierDe(el), ouvrir, revenir));
@@ -235,65 +246,82 @@ function rendre(root: HTMLElement, cx: Contexte) {
   })();
 }
 
-/** Compte rendu de l'envoi : ce qui est parti, ce qui était déjà là, ce qui manque. */
-function montrerBilan(b: Bilan, titreMaj = "") {
+/** Fenêtre au-dessus de l'écran ; Échap la ferme. */
+function fenetre(html: string): HTMLElement {
   document.querySelector(".modal")?.remove();
   const box = document.createElement("div");
   box.className = "modal";
+  box.innerHTML = `<div class="modal-card ga-detail">${html}</div>`;
+  document.body.appendChild(box);
+  box.onkeydown = (e) => { if (e.key === "Escape") box.remove(); };
+  const fermer = box.querySelector<HTMLElement>('[data-k="fermer"]')!;
+  fermer.onclick = () => box.remove();
+  fermer.focus();
+  return box;
+}
+const s1 = (n: number) => (n > 1 ? "s" : "");
+const liste = (l: string[], n = 6) => `${l.slice(0, n).map(esc).join(", ")}${l.length > n ? ` et ${l.length - n} autre${s1(l.length - n)}` : ""}`;
+
+/** Compte rendu : ce qui est parti, ce qui a été mis à jour, ce qui manque. */
+function montrerBilan(b: Bilan, s?: { maj: string[]; renommes: string[] }) {
   const bloc = (titre: string, l: string[]) => (l.length ? `<h4>${titre}</h4><ul class="ga-bilan">${l.map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
-  box.innerHTML = `<div class="modal-card ga-detail"><h3>${titreMaj ? esc(titreMaj) : b.envoyes.length ? `${nb(b.envoyes.length, "atelier")} sur la Centrale <small>${(b.octets / 1048576).toFixed(0)} Mo</small>` : "Aucun nouvel atelier envoyé"}</h3>
-    ${bloc(titreMaj ? "Pas mis à jour" : "Pas envoyés", b.echecs.map((e) => `${esc(e.titre)} : ${esc(e.erreur)}`))}
-    ${bloc("Images introuvables dans vos dossiers", b.images.map((i) => `${esc(i.titre)} : ${i.noms.slice(0, 5).map(esc).join(", ")}${i.noms.length > 5 ? ` et ${i.noms.length - 5} autres` : ""}`))}
+  const faits = b.envoyes.length + (s ? s.maj.length + s.renommes.length : 0);
+  fenetre(`<h3>${faits ? `${nb(faits, "atelier")} ${s ? `synchronisé${s1(faits)}` : "sur la Centrale"}${b.octets ? ` <small>${Math.max(1, Math.round(b.octets / 1048576))} Mo envoyés</small>` : ""}` : s ? "Aucun atelier synchronisé" : "Aucun nouvel atelier envoyé"}</h3>
+    ${bloc("Échecs, rien n'a changé pour ces ateliers", b.echecs.map((e) => `${esc(e.titre)} : ${esc(e.erreur)}`))}
+    ${bloc("Images introuvables dans vos dossiers", b.images.map((i) => `${esc(i.titre)} : ${liste(i.noms, 5)}`))}
     ${b.images.length ? `<p class="hint">Pour les ajouter : ouvrez l'atelier, bouton « Images… », puis « Enregistrer ».</p>` : ""}
     ${bloc("Déjà sur la Centrale, gardés tels quels", b.gardes.map(esc))}
-    ${bloc(titreMaj ? "Mis à jour" : "Envoyés", b.envoyes.map(esc))}
-    <div class="btnrow end"><button data-k="fermer">Fermer</button></div></div>`;
-  document.body.appendChild(box);
-  box.onkeydown = (e) => { if (e.key === "Escape") box.remove(); };
-  const fermer = box.querySelector<HTMLElement>('[data-k="fermer"]')!;
-  fermer.onclick = () => box.remove();
-  fermer.focus();
+    ${bloc("Envoyés", b.envoyes.map(esc))}${s ? bloc("Mis à jour", s.maj.map(esc)) + bloc("Nouveau nom de fichier retenu", s.renommes.map(esc)) : ""}
+    <div class="btnrow end"><button data-k="fermer">Fermer</button></div>`);
 }
 
-/** Liste de ce qui a changé : rien n'est remplacé sans l'accord de l'enseignant. */
-function choisirMaj(x: Examen, valider: (l: MiseAJour[]) => void) {
-  document.querySelector(".modal")?.remove();
-  const box = document.createElement("div");
-  box.className = "modal";
+interface Actions { dossier: () => void; fichiers: (() => void) | null; valider: (n: Atelier[], m: MiseAJour[], r: Examen["renommes"]) => void }
+/** Tout ce qui diffère entre les dossiers et FicheStudio, avec une seule confirmation. */
+function montrerSynchro(x: Examen, act: Actions) {
   const quand = (t: number) => new Date(t).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const liste = (l: string[], n = 6) => `${l.slice(0, n).map(esc).join(", ")}${l.length > n ? ` et ${l.length - n} autres` : ""}`;
-  const ligne = (m: MiseAJour, i: number) => {
-    const non = m.erreur ? `Illisible : ${m.erreur}` : m.ouvert ? "Ouvert dans un onglet, avec un autre contenu que sur la Centrale : enregistrez-le ou fermez-le, puis recommencez." : "";
-    const quoi = [
-      m.feuilles.length ? `Feuilles changées : ${liste(m.feuilles)}` : "", m.images.length ? `Images changées : ${liste(m.images)}` : "",
-      m.fusion.nouvelles.length ? `Nouvelles feuilles : ${liste(m.fusion.nouvelles)}` : "", m.fusion.retirees.length ? `Feuilles retirées : ${liste(m.fusion.retirees)}` : "",
-      m.fusion.sansFeuille.length ? `Calques du fichier sans feuille ici : ${liste(m.fusion.sansFeuille)}` : "", m.fusion.kept ? `${nb(m.fusion.kept, "ajout")} fait${m.fusion.kept > 1 ? "s" : ""} dans FicheStudio : gardé${m.fusion.kept > 1 ? "s" : ""}` : "",
-    ].filter(Boolean);
-    const dec = m.decalages.map((d) => `${esc(d.classe)}, ${esc(d.feuille)}, étape ${d.fait} / ${d.total} : ${d.nouveau === null ? "la feuille n'existe plus" : d.nouveau === d.total ? "les étapes changent" : `${nb(d.nouveau, "étape")} maintenant`}`);
-    return `<li><label><input type="checkbox" data-i="${i}" ${non ? "disabled" : dec.length ? "" : "checked"}><b>${esc(m.paire.titre)}</b> <small>${esc(m.paire.niveau)}e · ${esc(m.paire.af!.fichier)}, enregistré le ${quand(m.paire.af!.modifie)}</small></label>
-      ${quoi.map((q) => `<small class="ligne">${q}</small>`).join("")}${non ? `<small class="ligne alerte">${esc(non)}</small>` : ""}
-      ${dec.length ? `<small class="ligne alerte">Correction commencée : la reprise se décalerait (${dec.slice(0, 4).join(" ; ")}${dec.length > 4 ? ` ; et ${dec.length - 4} autres` : ""}).</small>` : ""}</li>`;
+  const titre = (t: string, n: number) => `<h4>${t} <small>${n}</small></h4>`;
+  const effet = (m: MiseAJour, e: Effet) => {
+    const dec = e.decalages.map((d) => `${esc(d.classe)}, ${esc(d.feuille)}, étape ${d.fait} / ${d.total} : ${d.nouveau === null ? "la feuille n'existe plus" : d.nouveau === d.total ? "les étapes changent" : `${nb(d.nouveau, "étape")} maintenant`}`);
+    return [
+      e.feuilles.length ? `Feuilles changées : ${liste(e.feuilles)}` : "", m.images.length ? `Images changées : ${liste(m.images)}` : "", e.nouvelles.length ? `Nouvelles feuilles : ${liste(e.nouvelles)}` : "",
+      e.absentes.length ? `Plus dans le fichier Affinity, gardées ici : ${liste(e.absentes)}` : "", e.sansFeuille.length ? `Dans le fichier Affinity, sans feuille ici : ${liste(e.sansFeuille)}` : "",
+      e.kept ? `${nb(e.kept, "ajout")} fait${s1(e.kept)} dans FicheStudio : gardé${s1(e.kept)}` : "",
+    ].filter(Boolean).map((q) => `<small class="ligne">${q}</small>`).join("")
+      + (dec.length ? `<small class="ligne alerte">Correction commencée : la reprise se décalerait (${dec.slice(0, 4).join(" ; ")}${dec.length > 4 ? ` ; et ${dec.length - 4} autre${s1(dec.length - 4)}` : ""}).</small>` : "");
   };
-  const autres = x.autres.map((p) => `<li>${esc(p.titre)} : ${esc(p.autre!.fichier)} est plus récent que ${esc(p.doc.nom)}</li>`).join("");
-  box.innerHTML = `<div class="modal-card ga-detail"><h3>${x.modifies.length ? `${nb(x.modifies.length, "atelier")} modifié${x.modifies.length > 1 ? "s" : ""}` : "Aucun atelier modifié"}</h3>
-    ${x.modifies.length ? `<p class="hint">Le contenu venu d'Affinity est remplacé. Vos ajouts faits dans FicheStudio sont gardés, mais pas les retouches faites sur les éléments d'Affinity. L'avancement des classes n'est pas modifié, et la version remplacée reste sur la Centrale.</p><ul class="ga-maj">${x.modifies.map(ligne).join("")}</ul>` : `<p>Les ateliers de la Centrale correspondent à vos fichiers.</p>`}
-    ${autres ? `<h4>Fichier plus récent sous un autre nom</h4><ul class="ga-bilan">${autres}</ul><p class="hint">Non mis à jour : le nom du document sert à retrouver l'avancement des classes. Pour en faire la mise à jour, donnez au fichier Affinity le nom du document.</p>` : ""}
-    ${x.sansFichier.length ? `<p class="hint">Pas comparés, fichier Affinity absent des dossiers ouverts : ${liste(x.sansFichier.map((p) => p.titre))}.</p>` : ""}
-    <div class="btnrow end"><button data-k="fermer">${x.modifies.length ? "Annuler" : "Fermer"}</button>${x.modifies.length ? `<button data-k="valider" class="primary-inline"></button>` : ""}</div></div>`;
-  document.body.appendChild(box);
-  box.onkeydown = (e) => { if (e.key === "Escape") box.remove(); };
-  const cases = [...box.querySelectorAll<HTMLInputElement>("[data-i]")], ok = box.querySelector<HTMLButtonElement>('[data-k="valider"]');
-  const compter = () => { const n = cases.filter((c) => c.checked).length; if (ok) { ok.textContent = `Mettre à jour (${n})`; ok.disabled = !n; } };
-  cases.forEach((c) => (c.onchange = compter));
+  const modifie = (m: MiseAJour, i: number) => {
+    const non = m.erreur ? `Illisible : ${m.erreur}` : m.ouvert ? "Ouvert dans un onglet, avec un autre contenu que sur la Centrale : enregistrez-le ou fermez-le, puis recommencez." : "";
+    return `<li data-m="${i}"><label><input type="checkbox" ${non ? "disabled" : m.effets.fichestudio.decalages.length ? "" : "checked"}><b>${esc(m.paire.titre)}</b> <small>${esc(m.paire.niveau)}e · ${esc(m.paire.af!.fichier)}, enregistré le ${quand(m.paire.af!.modifie)}</small></label>
+      ${m.paire.renomme ? `<small class="ligne">Fichier renommé : le document garde le nom ${esc(m.paire.doc.nom)}</small>` : ""}${non ? `<small class="ligne alerte">${esc(non)}</small>` : ""}
+      ${m.conflits.length ? `<small class="ligne alerte">Retouché dans FicheStudio, et différent dans Affinity : ${liste(m.conflits)}</small>
+        <label class="ligne">Pour ${m.conflits.length > 1 ? "ces fiches" : "cette fiche"} <select><option value="fichestudio">garder celle${s1(m.conflits.length)} de FicheStudio</option><option value="affinity">prendre celle${s1(m.conflits.length)} d'Affinity</option></select></label>` : ""}
+      <div data-effet>${effet(m, m.effets.fichestudio)}</div></li>`;
+  };
+  const n = x.nouveaux.length + x.modifies.length + x.renommes.length;
+  const box = fenetre(`<h3>${n ? "Synchroniser" : "Tout est à jour"}</h3>
+    <p class="hint">Du Mac vers FicheStudio : vos fichiers Affinity ne sont jamais modifiés.${n ? " Rien n'est supprimé, l'avancement des classes n'est pas touché, et la version remplacée reste sur la Centrale." : ""}</p>
+    ${x.modifies.length ? titre("Modifiés", x.modifies.length) + `<ul class="ga-maj">${x.modifies.map(modifie).join("")}</ul>` : ""}
+    ${x.nouveaux.length ? titre("Nouveaux", x.nouveaux.length) + `<ul class="ga-maj">${x.nouveaux.map((a, i) => `<li data-n="${i}"><label><input type="checkbox" checked><b>${esc(a.titre)}</b> <small>${esc(a.niveau)}e · ${esc(a.versions[0].fichier)}</small></label></li>`).join("")}</ul>` : ""}
+    ${x.renommes.length ? titre("Fichiers renommés, contenu identique", x.renommes.length) + `<ul class="ga-maj">${x.renommes.map((p, i) => `<li data-r="${i}"><label><input type="checkbox" checked><b>${esc(p.titre)}</b> <small>${esc(p.doc.nom)} s'appelle maintenant ${esc(p.af!.fichier)}</small></label></li>`).join("")}</ul>` : ""}
+    ${x.autres.length ? titre("Fichier plus récent sous un autre nom", x.autres.length) + `<ul class="ga-bilan">${x.autres.map((p) => `<li>${esc(p.titre)} : ${esc(p.autre!.fichier)} est plus récent que ${esc(p.af!.fichier)}, qui est suivi. Pour changer, retirez l'ancien du dossier.</li>`).join("")}</ul>` : ""}
+    ${x.absents.length ? titre("Sans fichier dans les dossiers reliés, gardés tels quels", x.absents.length) + `<ul class="ga-bilan">${x.absents.map((p) => `<li>${esc(p.titre)} <small>${esc(p.niveau)}e · ${esc(p.doc.nom)}</small></li>`).join("")}</ul>` : ""}
+    ${x.crees.length ? titre("Créés dans FicheStudio, gardés tels quels", x.crees.length) + `<ul class="ga-bilan">${x.crees.map((p) => `<li>${esc(p.titre)} <small>${esc(p.niveau)}e</small></li>`).join("")}</ul>` : ""}
+    <p>${x.aJour ? `${nb(x.aJour, "atelier")} à jour.` : ""} <span class="muted">Un atelier manque ? Reliez son dossier${act.fichiers ? ", ou ses fichiers (le navigateur refuse le Bureau entier)" : ""}.</span></p>
+    <div class="btnrow end"><button data-k="dossier">Ajouter un dossier…</button>${act.fichiers ? `<button data-k="fichiers">Ajouter des fichiers…</button>` : ""}<span class="spacer"></span><button data-k="fermer">${n ? "Annuler" : "Fermer"}</button>${n ? `<button data-k="valider" class="primary-inline"></button>` : ""}</div>`);
+  const coches = (cle: string) => [...box.querySelectorAll<HTMLElement>(`[data-${cle}]`)].filter((li) => li.querySelector("input")!.checked).map((li) => +li.dataset[cle]!);
+  const ok = box.querySelector<HTMLButtonElement>('[data-k="valider"]');
+  const compter = () => { if (ok) { const t = box.querySelectorAll("li input:checked").length; ok.textContent = `Synchroniser (${t})`; ok.disabled = !t; } };
+  box.querySelectorAll<HTMLInputElement>("li input").forEach((c) => (c.onchange = compter));
+  box.querySelectorAll<HTMLSelectElement>("li select").forEach((s) => (s.onchange = () => {
+    const li = s.closest<HTMLElement>("li")!, m = x.modifies[+li.dataset.m!], e = m.effets[m.choix = s.value as MiseAJour["choix"]], c = li.querySelector("input")!;
+    li.querySelector("[data-effet]")!.innerHTML = effet(m, e);
+    if (e.decalages.length && c.checked) { c.checked = false; compter(); }   // à cocher en connaissance de cause
+  }));
   compter();
-  if (ok) ok.onclick = () => { box.remove(); valider(cases.filter((c) => c.checked).map((c) => x.modifies[+c.dataset.i!])); };
-  const fermer = box.querySelector<HTMLElement>('[data-k="fermer"]')!;
-  fermer.onclick = () => box.remove();
-  fermer.focus();
-}
-
-function montrerMaj(b: BilanMaj) {
-  montrerBilan({ envoyes: b.faits, gardes: [], images: b.images, echecs: b.echecs, octets: 0 }, `${nb(b.faits.length, "atelier")} mis à jour`);
+  const bouton = (k: string, f: () => void) => { const b = box.querySelector<HTMLElement>(`[data-k="${k}"]`); if (b) b.onclick = () => { box.remove(); f(); }; };
+  bouton("dossier", act.dossier);
+  if (act.fichiers) bouton("fichiers", act.fichiers);
+  if (ok) ok.onclick = () => { const v = [coches("n").map((i) => x.nouveaux[i]), coches("m").map((i) => x.modifies[i]), coches("r").map((i) => x.renommes[i])] as const; box.remove(); act.valider(...v); };
 }
 
 /** Résumé d'un atelier : objectif, parties, et ses versions à ouvrir. */

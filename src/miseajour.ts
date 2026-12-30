@@ -1,26 +1,36 @@
-// « Mettre à jour les ateliers modifiés » : les ateliers de la Centrale dont le fichier Affinity (ou une image) a changé depuis
-// l'envoi sont réimportés, comme « Réimporter depuis Affinity ». L'avancement des classes n'est jamais écrit ici : il est repéré
-// par rang d'étape, on signale donc les feuilles commencées dont les étapes de correction changent.
-import { carteCentrale, imagesDesDossiers, ouvrirDoc, pairesCentrale, type Paire, type Progres } from "./ateliers";
+// « Synchroniser » : du Mac vers FicheStudio, jamais l'inverse. Les ateliers absents de la Centrale y sont copiés (envoi.ts) ; ceux
+// dont le fichier Affinity (ou une image) a changé depuis sont réimportés. Rien n'est supprimé, et une fiche retouchée dans
+// FicheStudio n'est remplacée que si l'enseignant le demande. L'avancement des classes n'est jamais écrit ici : il est repéré par
+// rang d'étape, on signale donc les feuilles commencées dont les étapes de correction changent.
+import { carteCentrale, imagesDesDossiers, ouvrirDoc, pairesCentrale, type Atelier, type Paire, type Progres } from "./ateliers";
 import { linkedPath, rangerImages, trouverImage } from "./assets";
 import { chargerCentrale, chargerDocument, enregistrerResume, mettreAJourDocument, nomDocumentCentrale, type CentraleDonnees } from "./centrale";
-import { integrer } from "./envoi";
+import { kvGet, kvSet } from "./docbrowser";
+import { aEnvoyer, integrer } from "./envoi";
+import { LECTEUR_AF } from "./fiches";
 import { boxOfPoints, mul, shapeToSubpaths, subpathsBox, transformBox, unionBox, type Box } from "./geom";
 import { IDENTITY, type Doc, type Mat, type Page, type SceneNode } from "./model";
 import { etapesCorrection } from "./present";
-import { appliquer, mergeReimport, type Fusion } from "./reimport";
+import { appliquer, mergeReimport, type Fusion, type Synchro } from "./reimport";
 import { store } from "./store";
 
 export interface Decalage { classe: string; feuille: string; fait: number; total: number; nouveau: number | null }   // nouveau null : feuille retirée
+type Choix = Synchro["choix"];
+/** Ce qui changerait pour un atelier, selon la version gardée pour les fiches retouchées des deux côtés. */
+export interface Effet extends Pick<Fusion, "kept" | "nouvelles" | "absentes" | "sansFeuille"> { feuilles: string[]; decalages: Decalage[] }
 export interface MiseAJour {
   paire: Paire; images: string[];        // images changées
-  feuilles: string[];                    // feuilles dont le contenu change
-  fusion: Pick<Fusion, "kept" | "retirees" | "nouvelles" | "sansFeuille">;
-  decalages: Decalage[];
+  conflits: string[];                    // fiches retouchées des deux côtés
+  effets: Record<Choix, Effet>;
+  choix: Choix;
   ouvert: boolean;                       // dans un onglet dont le contenu n'est pas celui de la Centrale
   erreur?: string;
 }
-export interface Examen { modifies: MiseAJour[]; autres: Paire[]; sansFichier: Paire[] }
+export interface Examen {
+  nouveaux: Atelier[]; modifies: MiseAJour[]; renommes: Paire[];   // renommés sans autre changement
+  autres: Paire[]; absents: Paire[]; aJour: number;
+  crees: Paire[];                        // faits dans FicheStudio, sans fichier Affinity : jamais comparés ni remplacés
+}
 
 /** Le fichier Affinity a été enregistré après la version de la Centrale (sans l'ouvrir : il a pu l'être sans changement). */
 export const fichierChange = (p: Paire) => !!p.af && p.af.modifie > p.depuis;
@@ -65,17 +75,24 @@ const contenu = (d: Doc) => JSON.stringify([d.pages, d.masters, d.fields, d.atel
 /** Onglets où ce document est ouvert. */
 const onglets = (nom: string) => store.allDocs().docs.flatMap((d, i) => (nomDocumentCentrale(d.name) === nom ? [{ i, d }] : []));
 
-async function fusionner(p: Paire) {
-  const doc = await ouvrirDoc(await chargerDocument(p.doc.nom)), neuf = await ouvrirDoc(await p.af!.lire());
-  return { doc, neuf, fusion: mergeReimport(doc, neuf) };
-}
+/** Jamais réenregistré depuis son import (l'envoi suit la lecture ; on compte large, pour la copie des images). */
+const intact = (p: Paire, d: Doc) => !!d.source && Math.abs(p.doc.maj * 1000 - d.source.importedAt) < 3 * 60_000;
+const lire = async (p: Paire) => ({ doc: await ouvrirDoc(await chargerDocument(p.doc.nom)), neuf: await ouvrirDoc(await p.af!.lire()) });
 
-/** Ce qui a changé dans les dossiers reliés depuis l'envoi. Rien n'est modifié. */
-export async function examiner(progres: Progres): Promise<Examen> {
-  const paires = pairesCentrale(), out: Examen = { modifies: [], autres: paires.filter((p) => p.autre), sansFichier: paires.filter((p) => !p.af) };
+const K_COMPARES = "ateliers.compares";
+/** Compare les dossiers reliés et la Centrale. Rien n'est modifié. */
+export async function examiner(ateliers: Atelier[], progres: Progres): Promise<Examen> {
+  const paires = pairesCentrale();
+  const out: Examen = { nouveaux: aEnvoyer(ateliers).filter((a) => !paires.some((p) => p.renomme && a.versions.some((v) => v.fichier === p.af!.fichier))), modifies: [], renommes: [], autres: paires.filter((p) => p.autre), absents: [], crees: [], aJour: 0 };
   progres("Recherche des images…");
   const images = rangerImages(await imagesDesDossiers()), avecFichier = paires.filter((p) => p.af);
+  for (const p of paires) if (!p.af) {
+    // résumé d'une version plus ancienne : il ne dit pas d'où vient le document
+    const importe = p.resume.importe !== undefined || await chargerDocument(p.doc.nom).then(ouvrirDoc).then((d) => !!d.source, () => true);
+    (importe ? out.absents : out.crees).push(p);
+  }
   let centrale: CentraleDonnees | null = null;
+  const compares = (await kvGet<Record<string, string>>(K_COMPARES).catch(() => null)) ?? {};
   for (const [i, p] of avecFichier.entries()) {
     progres(`Comparaison ${i + 1} / ${avecFichier.length} : ${p.titre}`);
     try {
@@ -84,20 +101,41 @@ export async function examiner(progres: Progres): Promise<Examen> {
         const f = af.assets[k].data ? null : trouverImage(af, k, images);
         if (f && (await f.lire()).lastModified > p.depuis) changees.push(f.nom);
       }
-      if (!fichierChange(p) && !changees.length) continue;
-      const { doc, neuf, fusion } = await fusionner(p);
-      const noms = { ...doc, assets: { ...doc.assets, ...neuf.assets } }, avant = new Map(doc.pages.map((x) => [x.id, empreinte(x, doc)]));
-      const feuilles = fusion.pages.filter((x) => avant.has(x.id) && avant.get(x.id) !== empreinte(x, noms)).map((x) => x.name);
+      // déjà comparés sur ce poste, sans différence : inutile de relire le document
+      const vu = `${p.doc.maj}:${p.af!.modifie}:${LECTEUR_AF}`, sansChangement = () => { compares[p.doc.nom] = vu; if (p.renomme) out.renommes.push(p); else out.aJour++; };
+      const aComparer = (fichierChange(p) || (p.resume.lecteur ?? 0) < LECTEUR_AF) && compares[p.doc.nom] !== vu;
+      if (!aComparer && !p.renomme && !changees.length) { sansChangement(); continue; }
+      const { doc, neuf } = await lire(p);
+      if (!doc.source) { out.crees.push(p); continue; }   // un fichier du même nom peut être son export vers Affinity
+      const la = contenu(doc), noms = { ...doc, assets: { ...doc.assets, ...neuf.assets } };
+      const avant = new Map(doc.pages.map((x) => [x.id, empreinte(x, doc)]));
+      const donnees = centrale ??= await chargerCentrale();
+      let conflits: string[] = [];
+      const effet = (choix: Choix): Effet => {
+        const f = mergeReimport(doc, structuredClone(neuf), { choix, intact: intact(p, doc) });
+        conflits = f.conflits;
+        return { kept: f.kept, nouvelles: f.nouvelles, absentes: f.absentes, sansFeuille: f.sansFeuille,
+          feuilles: f.pages.filter((x) => avant.has(x.id) && avant.get(x.id) !== empreinte(x, noms)).map((x) => x.name), decalages: decalagesDe(doc.pages, f.pages, p.doc.nom, donnees) };
+      };
+      const effets = { fichestudio: effet("fichestudio"), affinity: effet("affinity") };
       // enregistré de nouveau sans changement (zoom, calque actif…)
-      if (!feuilles.length && !changees.length && !fusion.nouvelles.length && !fusion.retirees.length) continue;
-      centrale ??= await chargerCentrale();
-      const la = contenu(doc);
-      out.modifies.push({ paire: p, images: [...new Set(changees)], feuilles, fusion, decalages: decalagesDe(doc.pages, fusion.pages, p.doc.nom, centrale), ouvert: onglets(p.doc.nom).some(({ d }) => contenu(d) !== la) });
+      if (!conflits.length && !changees.length && !effets.affinity.feuilles.length && !effets.affinity.nouvelles.length) { sansChangement(); continue; }
+      out.modifies.push({ paire: p, images: [...new Set(changees)], conflits, effets, choix: "fichestudio", ouvert: onglets(p.doc.nom).some(({ d }) => contenu(d) !== la) });
     } catch (e) {
-      out.modifies.push({ paire: p, images: [], feuilles: [], fusion: { kept: 0, retirees: [], nouvelles: [], sansFeuille: [] }, decalages: [], ouvert: false, erreur: (e as Error).message });
+      const rien: Effet = { kept: 0, nouvelles: [], absentes: [], sansFeuille: [], feuilles: [], decalages: [] };
+      out.modifies.push({ paire: p, images: [], conflits: [], effets: { fichestudio: rien, affinity: rien }, choix: "fichestudio", ouvert: false, erreur: (e as Error).message });
     }
   }
+  await kvSet(K_COMPARES, compares).catch(() => {});
   return out;
+}
+
+/** Atelier dont seul le nom du fichier a changé : le nouveau nom est retenu avec son résumé, le document n'est pas réécrit. */
+export async function relierRenommes(l: Paire[]) {
+  for (const p of l) {
+    const c = await carteCentrale(p.af!);
+    await enregistrerResume(p.doc.nom, { ...c, resume: { ...p.resume, source: p.af!.fichier } });
+  }
 }
 
 export interface BilanMaj { faits: string[]; images: { titre: string; noms: string[] }[]; echecs: { titre: string; erreur: string }[] }
@@ -105,11 +143,12 @@ export async function mettreAJour(l: MiseAJour[], progres: Progres): Promise<Bil
   const bilan: BilanMaj = { faits: [], images: [], echecs: [] };
   progres("Recherche des images…");
   const images = rangerImages(await imagesDesDossiers());
-  for (const [i, { paire: p }] of l.entries()) {
+  for (const [i, { paire: p, choix }] of l.entries()) {
     const titre = `${p.titre} (${p.niveau}e)`;
     progres(`Mise à jour ${i + 1} / ${l.length} : ${p.titre}`);
     try {
-      const { doc, neuf, fusion } = await fusionner(p), la = contenu(doc), ouverts = onglets(p.doc.nom);
+      const { doc, neuf } = await lire(p), la = contenu(doc), ouverts = onglets(p.doc.nom);
+      const fusion = mergeReimport(doc, neuf, { choix, intact: intact(p, doc) });
       if (ouverts.some(({ d }) => contenu(d) !== la)) throw new Error("ouvert dans un onglet avec un autre contenu ; fermez l'onglet puis recommencez");
       const retirees: Doc["assets"] = {}, avant = { ...doc.assets };
       appliquer(doc, neuf, fusion.pages, retirees);

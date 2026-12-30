@@ -3,7 +3,8 @@
 // gardé — calques et éléments créés après l'import, compétences, étapes, étiquettes, visibilité,
 // gabarits et réglages du document.
 import { importAffinity } from "./io/afimport";
-import { layerKind } from "./layerpages";
+import { buildPages, layerKind, shortNames } from "./layerpages";
+import { empreinteFiche } from "./fiches";
 import { cloneNode } from "./ops";
 import { walk, type Doc, type GroupNode, type Page, type SceneNode } from "./model";
 import { assetTrash, store } from "./store";
@@ -91,15 +92,41 @@ function carry(from: SceneNode, to: SceneNode, lot: number): number {
   return kept;
 }
 
+const aAjout = (n: SceneNode, lot: number): boolean => n.type === "group" && n.children.some((c) => ajoute(c.id, lot) || aAjout(c, lot));
+
+/** Synchronisation : une fiche retouchée dans FicheStudio n'est pas écrasée. `choix` : version prise quand elle a changé des deux
+ *  côtés. `intact` : document jamais réenregistré depuis son import (utile aux documents d'avant les empreintes de fiches). */
+export interface Synchro { choix: "fichestudio" | "affinity"; intact: boolean }
+type Regle = Synchro & { old: Doc; fresh: Doc; r: Fusion };
+
+/** Garder la fiche `l` de FicheStudio plutôt que `n`, celle du fichier Affinity ? */
+function garderFiche(l: GroupNode, n: GroupNode, lot: number, nom: string, g: Regle): boolean {
+  const ici = empreinteFiche(l, g.old.assets), la = empreinteFiche(n, g.fresh.assets), base = g.old.source?.fiches?.[l.name];
+  if (ici === la) return true;
+  // sans empreinte : seuls un élément ajouté ou un autre texte montrent une retouche (le lecteur d'Affinity a changé depuis)
+  const retouchee = base ? ici !== base : !g.intact && (aAjout(l, lot) || texteDe(l) !== texteDe(n));
+  if (!retouchee) return false;
+  if (base === la) return true;   // Affinity n'a pas changé cette fiche
+  g.r.conflits.push(nom);
+  return g.choix === "fichestudio";
+}
+
 /** Calques d'une feuille : réimportés, appariés par nom ; ceux ajoutés à la main sont remis à leur place. */
-function reporter(op: Page, neufs: GroupNode[], lot: number): { layers: GroupNode[]; kept: number } {
+function reporter(op: Page, neufs: GroupNode[], lot: number, g?: Regle): { layers: GroupNode[]; kept: number } {
   const pool = [...neufs], layers = [...neufs];
   let kept = 0;
   op.layers.forEach((l, j) => {
     if (ajoute(l.id, lot)) { layers.splice(Math.min(j, layers.length), 0, l); kept++; return; }
     const k = pool.findIndex((o) => o.name === l.name);
-    if (k >= 0) { kept += carry(l, pool[k], lot); pool.splice(k, 1); }
+    if (k >= 0) {
+      const n = pool[k];
+      pool.splice(k, 1);
+      if (g && garderFiche(l, n, lot, op.kind ? op.name : l.name, g)) layers[layers.indexOf(n)] = l;
+      else kept += carry(l, n, lot);
+    } else if (g) { layers.splice(Math.min(j, layers.length), 0, l); g.r.absentes.push(l.name); }   // rien n'est supprimé
   });
+  // fiche retirée dans FicheStudio alors que le fichier Affinity l'avait déjà : elle ne revient pas
+  if (g) for (const n of pool) if (g.old.source?.fiches?.[n.name]) { layers.splice(layers.indexOf(n), 1); g.r.sansFeuille.push(n.name); }
   return { layers, kept };
 }
 
@@ -124,14 +151,17 @@ function apparier(vieilles: Page[], neuves: Page[]): Map<Page, Page> {
   return out;
 }
 
-export interface Fusion { pages: Page[]; kept: number; retirees: string[]; nouvelles: string[]; sansFeuille: string[] }
+/** `conflits` : fiches changées dans Affinity et retouchées dans FicheStudio ; `absentes` : fiches gardées bien qu'elles ne soient
+ *  plus dans le fichier Affinity (synchronisation seulement). */
+export interface Fusion { pages: Page[]; kept: number; retirees: string[]; nouvelles: string[]; sansFeuille: string[]; conflits: string[]; absentes: string[] }
 
 /** Fusion du document et d'un import neuf. Une feuille garde son nom : c'est par lui que l'avancement des classes est repéré.
  *  `retirees`, `nouvelles` : feuilles disparues ou apparues ; `sansFeuille` : fiches du fichier Affinity qui n'ont pas de feuille
  *  dans un document déjà passé par « Calques → feuilles ». */
-export function mergeReimport(old: Doc, fresh: Doc): Fusion {
+export function mergeReimport(old: Doc, fresh: Doc, synchro?: Synchro): Fusion {
   const lot = importTime(old);
-  const r: Fusion = { pages: [], kept: 0, retirees: [], nouvelles: [], sansFeuille: [] };
+  const r: Fusion = { pages: [], kept: 0, retirees: [], nouvelles: [], sansFeuille: [], conflits: [], absentes: [] };
+  const g = synchro && { ...synchro, old, fresh, r };
   // « Calques → feuilles » : la feuille vient d'un calque du fichier, retrouvé par son nom
   const fiches = new Map<string, { page: Page; layer: GroupNode }>();
   for (const page of fresh.pages) if (page.layers.length > 1) for (const layer of page.layers) if (layerKind(layer.name) !== "autre" && !fiches.has(layer.name)) fiches.set(layer.name, { page, layer });
@@ -148,21 +178,38 @@ export function mergeReimport(old: Doc, fresh: Doc): Fusion {
     if (l) {
       const f = fiches.get(l.name)!, neuf = cloneNode(f.layer);
       walk([neuf], (n) => { if (n.type === "group" && CORR.test(n.name)) n.visible = false; });   // corrigés masqués, comme au découpage
-      const x = reporter(op, [neuf], idTime(l.id));
+      const x = reporter(op, [neuf], idTime(l.id), g);
       r.kept += x.kept;
       r.pages.push(garder(op, f.page, x.layers));
     } else if (np) {
-      const x = reporter(op, np.layers, lot);
+      const x = reporter(op, np.layers, lot, g);
       r.kept += x.kept;
       const p = garder(op, np, x.layers);
       place.set(np, p);
       r.pages.push(p);
-    } else if (main(op)) { r.pages.push(op); r.kept++; } else r.retirees.push(op.name);
+    } else if (main(op)) { r.pages.push(op); r.kept++; } else if (g) { r.pages.push(op); r.absentes.push(op.name); } else r.retirees.push(op.name);
   }
   const noms = new Set(old.pages.map((p) => p.name)), faites = new Set([...decoupees.values()].map((l) => l.name));
   fresh.pages.forEach((np, i) => {
     if (place.has(np)) return;
-    if (eclatees.has(np)) { r.sansFeuille.push(...np.layers.filter((l) => fiches.get(l.name)?.layer === l && !faites.has(l.name)).map((l) => l.name)); return; }
+    if (eclatees.has(np)) {
+      const reste = np.layers.filter((l) => fiches.get(l.name)?.layer === l && !faites.has(l.name));
+      // déjà dans le fichier au dernier import : l'enseignant a choisi de ne pas en faire une feuille
+      const neuves = g ? reste.filter((l) => !old.source?.fiches?.[l.name]) : [];
+      r.sansFeuille.push(...reste.filter((l) => !neuves.includes(l)).map((l) => l.name));
+      const courts = shortNames(np.layers.filter((l) => fiches.get(l.name)?.layer === l).map((l) => l.name)), rangs = np.layers.filter((l) => fiches.get(l.name)?.layer === l);
+      for (const l of neuves) {
+        const [p] = buildPages(np, [l], { layerIds: [], corrections: "hidden", removeSource: false, pruneAssets: false, target: "this" });
+        p.name = courts[rangs.indexOf(l)];
+        for (let n = 2; noms.has(p.name); n++) p.name = `${courts[rangs.indexOf(l)]} (${n})`;
+        noms.add(p.name);
+        // à la suite de la fiche qui la précède dans le fichier Affinity
+        const avant = rangs.slice(0, rangs.indexOf(l)).reverse().map((x) => r.pages.findIndex((q) => q.layers.some((y) => y.name === x.name))).find((i) => i >= 0);
+        r.pages.splice(avant === undefined ? r.pages.length : avant + 1, 0, p);
+        r.nouvelles.push(p.name);
+      }
+      return;
+    }
     let name = np.name;   // jamais le nom d'une autre feuille, même retirée : elle en prendrait l'avancement
     for (let n = noms.size + 1; noms.has(name); n++) name = `Page ${n}`;
     noms.add(name);

@@ -5,6 +5,7 @@ import {
   type Anchor, type ArrowHead, type BlendMode, type Doc, type GroupNode, type Mat, type Page, type Paint, type Paragraph, type Run,
   type SceneNode, type ShapeKind, type Stroke, type SubPath, type TextNode,
 } from "../model";
+import { empreintes, LECTEUR_AF } from "../fiches";
 import { apply, inv, mul, scaleOf } from "../geom";
 import { lineLeading } from "../textlayout";
 
@@ -555,7 +556,7 @@ export async function importAffinity(buf: ArrayBuffer, name: string, opts: { dir
   const doc: Doc = {
     ...newDoc(name.replace(/\.(af|afdesign|afpub|afphoto)$/i, "")), dpi,
     pages, assets: im.assets,
-    source: { name, ...(opts.dir ? { dir: opts.dir } : {}), importedAt },
+    source: { name, ...(opts.dir ? { dir: opts.dir } : {}), importedAt, fiches: empreintes({ pages, assets: im.assets }), lecteur: LECTEUR_AF },
   };
   doc.fields.atelier = doc.name;
   return { doc, report: { warnings: im.warnings } };

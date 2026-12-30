@@ -1,4 +1,4 @@
-// « Tout envoyer sur la Centrale » : copie chaque atelier de « Mes ateliers » sur le serveur de l'enseignant, images comprises,
+// « Synchroniser », ateliers nouveaux : copie chaque atelier de « Mes ateliers » sur le serveur de l'enseignant, images comprises,
 // pour les retrouver sur tout ordinateur. Rien n'est remplacé : un document déjà présent est gardé, avec l'avancement des classes.
 import { carteCentrale, imagesDesDossiers, nomPiece, nomsCentrale, ouvrirDoc, type Atelier, type Progres } from "./ateliers";
 import { linkedPath, rangerImages, trouverImage } from "./assets";
@@ -70,9 +70,8 @@ export async function integrer(doc: Doc, images: ReturnType<typeof rangerImages>
   return [...new Set(manquantes)];
 }
 
-export async function toutEnvoyerSurCentrale(l: Atelier[], progres: Progres): Promise<Bilan> {
+export async function envoyerSurCentrale(liste: Atelier[], progres: Progres): Promise<Bilan> {
   const bilan: Bilan = { envoyes: [], gardes: [], images: [], echecs: [], octets: 0 };
-  const liste = aEnvoyer(l);
   progres("Recherche des images…");
   const images = rangerImages(await imagesDesDossiers());
   const presents = new Set((await listerDocuments()).map((d) => d.nom)), pieces = new Set((await listerPieces()).map((p) => p.nom));

@@ -314,8 +314,8 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
   TIFF / PSD en PNG (sips). Sur le site publié, ces images apparaissent comme liens à relier.
 - Formes avec texte (« TxtS ») importées ; mots plus longs que la ligne coupés au bord du cadre et
   espace avant du premier paragraphe ignoré en haut du cadre, comme Affinity.
-- Textes penchés (perspective) ou étirés : lettres déformées comme dans Affinity (l'export vers Affinity garde
-  la rotation, la taille et l'étirement, pas la perspective).
+- Textes penchés (perspective) ou étirés : lettres déformées comme dans Affinity (et rendues telles
+  quelles à Affinity par l'export).
 - Police absente du poste (Helvetica Neue hors du Mac, Arial Narrow…) : remplacée par une police proche (Arial).
 - Texte artistique à l'échelle réelle (groupes × sa propre transformation) ; masques attachés aux
   images et groupes ; alignement vertical des cadres (haut / milieu / bas) ; soulignement ; listes à puces
@@ -347,7 +347,7 @@ tabulations, espaces avant/après, crénage autour des espaces.
 les objets d'Affinity, puis Fichier › Enregistrer sous… Les rectangles à coins arrondis
 arrivent en courbes (le SDK d'Affinity ignore les rayons de coins à la création). Repris aussi : taille de chaque
 feuille, dégradés, pointes de flèche, soulignement, interlettrage, interligne propre à un mot, texte artistique,
-texte qui déborde masqué, calques verrouillés. Le SDK ne sait pas poser de taquets de tabulation : une tabulation
+texte qui déborde masqué, calques verrouillés. Un objet réduit à un point est ignoré. Le SDK ne sait pas poser de taquets de tabulation : une tabulation
 devient une espace de la largeur exacte. Une image liée introuvable
 laisse un aplat gris nommé « Image manquante : … » et n'empêche plus l'export.
 

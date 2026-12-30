@@ -179,7 +179,8 @@ class Importer {
           ? { ...this.base(n, one.name), transform: [...IDENTITY] as Mat, type: "group", children: layers, mask: null }
           : { ...one, stroke: (layers[0] ?? one).stroke };
       }
-    } else if (cls === "TxtF" || cls === "TxtA") out = this.text(n, parentCum);
+    } else if (cls === "Comp" && (this.res(n.crvs)?.Data as KsValue[] | undefined)?.[1]) out = this.curve(n, parentCum); // forme composée (union, soustraction…) : le résultat calculé par Affinity
+    else if (cls === "TxtF" || cls === "TxtA") out = this.text(n, parentCum);
     else if (cls === "TxtS") {
       // forme avec texte (« texte dans une forme ») : la forme, et son texte s'il y en a un
       const shape = this.shape(n, parentCum);
@@ -218,7 +219,7 @@ class Importer {
   curve(n: KsObj, parentCum: Mat): SceneNode {
     const own = mat(n.Xfrm);
     const P = (x: number, y: number) => apply(own, { x, y });
-    const data = (this.res(n.Crvs)?.Data as KsValue[] | undefined) ?? [];
+    const data = (this.res(n.Crvs ?? n.crvs)?.Data as KsValue[] | undefined) ?? [];
     const subpaths: SubPath[] = [];
     const count = (data[1] as number) ?? 0;
     for (let k = 0; k < count; k++) {

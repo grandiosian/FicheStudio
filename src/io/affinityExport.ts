@@ -3,7 +3,7 @@
 // Chaque appel du SDK utilisé ici a été validé dans Affinity 3.3.
 import type { ArrowHead, Doc, Mat, Paint, Paragraph, SceneNode, Stroke, TextNode } from "../model";
 import { BLEND_MODES, masterAreas } from "../model";
-import { apply, mul, rotationOf, shapeToSubpaths, subpathsBox } from "../geom";
+import { apply, mul, shapeToSubpaths, subpathsBox } from "../geom";
 import { boundColor, computeNumbering, prepareText, varsFor } from "../templates";
 import { cutLines, masterLayerMatrix } from "../render";
 import { CUT } from "../charte";
@@ -23,7 +23,7 @@ interface XPara { align: number; lh: number; lt: number; la: number; li: number;
 type Item = (
   | { k: "path"; name: string; sub: { closed: boolean; pts: number[][] }[]; fill: Fill; stroke: XStroke; opacity: number; hidden: boolean; children?: Item[] }
   | { k: "rect" | "ellipse"; name: string; box: number[]; fill: Fill; stroke: XStroke; opacity: number; hidden: boolean; children?: Item[] }
-  | { k: "text"; name: string; frame: number[] | null; clip?: boolean; angle: number; origin: number[]; paras: XPara[]; opacity: number; hidden: boolean }
+  | { k: "text"; name: string; frame: number[] | null; clip?: boolean; lean?: number[]; origin: number[]; paras: XPara[]; opacity: number; hidden: boolean }
   | { k: "image"; name: string; w: number; h: number; px: string; m: number[]; opacity: number; hidden: boolean }
   | { k: "group"; name: string; children: Item[]; opacity: number; hidden: boolean; tag?: Color | null }
 ) & { bm?: string; lock?: boolean }; // mode de fusion (nom du BlendMode d'Affinity), calque verrouillé
@@ -47,6 +47,7 @@ function fillOf(p: Paint, bound: string | null, n: SceneNode, M: Mat): Fill {
   return { g: p.type, stops: p.stops.map((st) => ({ p: st.offset, c: hex(st.color, st.opacity) })), m: mul(M, T).map((v) => +v.toFixed(4)) };
 }
 const r2 = (v: number) => Math.round(v * 100) / 100;
+const r4 = (v: number) => Math.round(v * 1e4) / 1e4; // corps et largeurs de texte : au centième près, une ligne pleine se couperait ailleurs
 
 const xarrow = (a: ArrowHead): XArrow => ({ s: a.style, x: a.sx, y: a.sy });
 function xstroke(s: Stroke, scale: number, color: Fill): XStroke {
@@ -67,10 +68,12 @@ function tabWidths(t: TextNode, p: Paragraph): number[] | null {
 function xruns(t: TextNode, p: Paragraph, g: number, sx: number): XRun[] {
   const tabs = tabWidths(t, p);
   let i = 0;
-  return p.runs.filter((r) => r.text).flatMap((r) => {
+  // paragraphe vide : son fragment sans texte garde la hauteur de la ligne
+  const runs = p.runs.some((r) => r.text) ? p.runs.filter((r) => r.text) : p.runs.slice(0, 1);
+  return runs.flatMap((r) => {
     const base: Omit<XRun, "t"> = {
-      font: r.font, size: r2((r.rise ? r.size / 0.583 : r.size) * g), sup: r.rise ? (r.rise > 0 ? 1 : 2) : 0, weight: r.weight, italic: r.italic, color: hex(r.color, r.opacity),
-      ...(r.underline ? { u: 1 as const } : {}), ...(r.tracking ? { cs: r.tracking } : {}), ...(r.leading ? { ld: r2(r.leading * g) } : {}), ...(Math.abs(sx - 1) > 0.005 ? { sx: +sx.toFixed(4) } : {}),
+      font: r.font, size: +((r.rise ? r.size / 0.583 : r.size) * g).toFixed(4), sup: r.rise ? (r.rise > 0 ? 1 : 2) : 0, weight: r.weight, italic: r.italic, color: hex(r.color, r.opacity),
+      ...(r.underline ? { u: 1 as const } : {}), ...(r.tracking ? { cs: r.tracking } : {}), ...(r.leading ? { ld: r4(r.leading * g) } : {}), ...(Math.abs(sx - 1) > 0.005 ? { sx: +sx.toFixed(4) } : {}),
     };
     const text = r.text.replace(/\n/g, "\u2028");
     if (!tabs) return [{ t: text, ...base }];
@@ -157,8 +160,9 @@ async function flatten(doc: Doc, n: SceneNode, parent: Mat, cx: Ctx): Promise<It
     }
     case "text": {
       const t = prepareText(n, cx.numbers, doc.numbering, cx.vars);
-      // texte étiré : corps à la hauteur, caractères élargis ; la rotation est appliquée au bloc (un texte penché est redressé)
+      // texte étiré : corps à la hauteur, caractères élargis ; la rotation est appliquée au bloc (`lean` : rotation et inclinaison d'un texte penché)
       const kx = Math.hypot(M[0], M[1]), g = Math.abs(M[0] * M[3] - M[1] * M[2]) / (kx || 1), sx = kx / (g || 1);
+      const lean = [M[0] / kx, M[1] / kx, M[2] / g, M[3] / g].map((v) => +v.toFixed(6));
       const lines = layoutText({ ...t, hideOverflow: false });
       // le SDK ne règle pas l'alignement vertical d'un cadre : son haut descend jusqu'au texte (milieu, bas)
       const dy = t.frame && t.valign && t.valign !== "top" ? (lines[0]?.y ?? 0) - (layoutText({ ...t, valign: undefined, hideOverflow: false })[0]?.y ?? 0) : 0;
@@ -169,12 +173,12 @@ async function flatten(doc: Doc, n: SceneNode, parent: Mat, cx: Ctx): Promise<It
       const w = t.frame ? t.frame.w + (t.overCol && t.hideOverflow && lines.length > 1 && lines.at(-1)!.spans[0]?.text.trim().length === 1 ? t.overCol - t.frame.w + lines.at(-1)!.width : 0) : 0;
       const frame = art || !t.frame ? null : [0, 0, w * kx, Math.max(1, (t.frame.h - dy) * g)];
       return {
-        k: "text", ...common, frame: frame?.map(r2) ?? null, ...(frame && t.hideOverflow ? { clip: true } : {}), angle: rotationOf(M), origin: [r2(o.x), r2(o.y)],
+        k: "text", ...common, frame: frame?.map(r4) ?? null, ...(frame && t.hideOverflow ? { clip: true } : {}), ...(lean.some((v, i) => Math.abs(v - [1, 0, 0, 1][i]) > 1e-4) ? { lean } : {}), origin: [r2(o.x), r2(o.y)],
         paras: t.paragraphs.map((p) => ({
           align: { left: 0, center: 1, right: 2, justify: 3 }[p.align],
           // retrait de 1re ligne : compté depuis le bord du cadre dans Affinity, depuis le retrait gauche ici
-          lh: p.lineHeight || 1, lt: p.leadingOf === "size" ? 1 : 0, la: r2((p.leading ?? 0) * g), li: r2((p.leftIndent ?? 0) * kx), ri: r2((p.rightIndent ?? 0) * kx), fi: r2(((p.leftIndent ?? 0) + (p.firstIndent ?? 0)) * kx),
-          sb: r2(p.spaceBefore * g), sa: r2(p.spaceAfter * g), tab: r2((p.tabStop || 50) * kx),
+          lh: p.lineHeight || 1, lt: p.leadingOf === "size" ? 1 : 0, la: r4((p.leading ?? 0) * g), li: r4((p.leftIndent ?? 0) * kx), ri: r4((p.rightIndent ?? 0) * kx), fi: r4(((p.leftIndent ?? 0) + (p.firstIndent ?? 0)) * kx),
+          sb: r4(p.spaceBefore * g), sa: r4(p.spaceAfter * g), tab: r4((p.tabStop || 50) * kx),
           runs: xruns(t, p, g, sx),
         })),
       };
@@ -253,7 +257,8 @@ const { StoryBuilder } = require('/storybuilder.js');
 const { Font, FontWeight, FontWidth } = require('/fonts.js');
 const { ParagraphAlignXType, ParagraphLeadingType } = require('/paragraphatts.js');
 const { SuperSubType, TypographicLineType, LeadingOverrideType } = require('/glyphatts.js');
-const { DocumentCommand } = require('/commands.js');
+const { AddChildNodesCommandBuilder, DocumentCommand } = require('/commands.js');
+const { Selection } = require('/selections.js');
 const { BlendMode } = require('affinity:common');
 
 const opts = NewDocumentOptions.createDefault();
@@ -282,7 +287,6 @@ function lineOf(s) {
   try { ls.cap = [LS.LineCap.Butt, LS.LineCap.Round, LS.LineCap.Square][s.cap]; ls.join = [LS.LineJoin.Miter, LS.LineJoin.Round, LS.LineJoin.Bevel][s.join]; } catch (e) {}
   return LS.LineStyleDescriptor.create(ls, { frontArrow: headOf(s.a0), backArrow: headOf(s.a1) });
 }
-const last = (parent) => { const k = [...parent.children]; return k[k.length - 1]; };
 const ALIGN = [ParagraphAlignXType.Left, ParagraphAlignXType.Centre, ParagraphAlignXType.Right, ParagraphAlignXType.JustifyLeft];
 const WEIGHTS = { 100: 'Thin', 200: 'ExtraLight', 300: 'Light', 400: 'Normal', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold', 900: 'Black' };
 
@@ -366,29 +370,19 @@ function inflate(src, size) {
   return out;
 }
 
-function finish(node, it) {
-  if (!node) return;
-  try { if (it.name) node.userDescription = it.name; } catch (e) {}
-  if (it.opacity < 1) doc.setOpacity(it.opacity, [node]);
-  if (it.hidden) doc.setVisible(false, [node]);
-  if (it.bm) { try { doc.setBlendMode(BlendMode[it.bm], false, node); } catch (e) {} }
-  if (it.lock) LOCKS.push(node); // à la fin : un calque verrouillé n'accepte plus rien
-}
+// Les objets d'un même calque sont ajoutés en une seule commande : cent fois moins d'étapes d'annulation, donc bien plus rapide.
+const some = (nodes, f) => { if (nodes.length) { try { doc.executeCommand(f(Selection.create(doc, nodes))); } catch (e) {} } };
+let HIDDEN = [], CLIPPED = [];
+const SKIPPED = [];
 
-function add(it, parent) {
-  if (it.k === 'group') {
-    doc.addNode(N.ContainerNodeDefinition.create(it.name), parent);
-    const g = last(parent);
-    for (const c of it.children) add(c, g);
-    if (it.tag) { try { doc.setTagColour(col(it.tag), [g]); } catch (e) {} }
-    finish(g, it);
-    return;
-  }
+function defOf(it) {
+  if (it.k === 'group') return N.ContainerNodeDefinition.create(it.name);
   if (it.k === 'rect' || it.k === 'ellipse') {
     const shape = it.k === 'ellipse' ? S.ShapeEllipse.create() : S.ShapeRectangle.create();
     const b = it.box;
-    doc.addNode(N.ShapeNodeDefinition.create(shape, new G.Rectangle(b[0], b[1], b[2], b[3]), fillOf(it.fill), fillOf(it.stroke.color), lineOf(it.stroke)), parent);
-  } else if (it.k === 'path') {
+    return N.ShapeNodeDefinition.create(shape, new G.Rectangle(b[0], b[1], Math.max(b[2], 0.01), Math.max(b[3], 0.01)), fillOf(it.fill), fillOf(it.stroke.color), lineOf(it.stroke));
+  }
+  if (it.k === 'path') {
     const pc = G.PolyCurve.create();
     for (const sp of it.sub) {
       if (!sp.pts.length) continue;
@@ -401,9 +395,9 @@ function add(it, parent) {
       if (sp.closed) cb.close();
       pc.addCurve(cb.createCurve(), true);
     }
-    const none = F.FillDescriptor.createNone();
-    doc.addNode(N.PolyCurveNodeDefinition.create(pc, fillOf(it.fill), fillOf(it.stroke.color), lineOf(it.stroke), none), parent);
-  } else if (it.k === 'text') {
+    return N.PolyCurveNodeDefinition.create(pc, fillOf(it.fill), fillOf(it.stroke.color), lineOf(it.stroke), F.FillDescriptor.createNone());
+  }
+  if (it.k === 'text') {
     const sb = StoryBuilder.create();
     sb.setToFrameTextDefaultStyle(doc.dpi, doc.format);
     it.paras.forEach((p, i) => {
@@ -429,18 +423,14 @@ function add(it, parent) {
         g.leadingOverrideType = r.ld ? LeadingOverrideType.AtLeast : LeadingOverrideType.None;
         if (r.ld) g.absoluteLeading = r.ld;
         sb.setGlyphAtts(g);
-        sb.addText(r.t);
+        if (r.t) sb.addText(r.t);
       }
     });
-    if (it.frame) doc.addNode(N.FrameTextNodeDefinition.createFromStoryBuilder(new G.Rectangle(0, 0, it.frame[2], it.frame[3]), sb), parent);
-    else doc.addNode(N.ArtTextNodeDefinition.createFromStoryBuilder(new G.Point(0, 0), sb), parent);
-    const node = last(parent);
-    if (it.clip) { try { doc.executeCommand(DocumentCommand.createSetTextFrameHideOverflow(node.selfSelection, true)); } catch (e) {} }
-    if (Math.abs(it.angle) > 1e-4) doc.applyTransform(G.Transform.createRotate(it.angle), [node]);
-    doc.applyTransform(G.Transform.createTranslate(it.origin[0], it.origin[1]), [node]);
-    finish(node, it);
-    return;
-  } else if (it.k === 'image') {
+    const turned = !!it.lean, x = turned ? 0 : it.origin[0], y = turned ? 0 : it.origin[1];
+    const def = it.frame ? N.FrameTextNodeDefinition.createFromStoryBuilder(new G.Rectangle(x, y, it.frame[2], it.frame[3]), sb) : N.ArtTextNodeDefinition.createFromStoryBuilder(new G.Point(x, y), sb);
+    if (turned) def.transform = T([...it.lean, it.origin[0], it.origin[1]]).multiply(def.transform);
+    return def;
+  }
     const pb = RO.PixelBuffer.create(it.w, it.h, RO.RasterFormat.RGBA8);
     const px = inflate(b64(it.px), it.w * it.h * 4), row = it.w * 4;
     for (let i = 0; i < px.length; i++) if (i % row >= 4) px[i] += px[i - 4];
@@ -448,19 +438,45 @@ function add(it, parent) {
     const bm = pb.createCompatibleBitmap(true);
     const def = N.ImageNodeDefinition.create(RO.RasterFormat.RGBA8);
     def.bitmap = bm;
-    doc.addNode(def, parent);
-    const node = last(parent);
-    // m = [a, b, c, d, e, f] : échelle, rotation puis translation
-    const m = it.m, sx = Math.hypot(m[0], m[1]), rot = Math.atan2(m[1], m[0]), sy = (m[0] * m[3] - m[1] * m[2]) / (sx || 1);
-    doc.applyTransform(G.Transform.createScale(sx, sy), [node]);
-    if (Math.abs(rot) > 1e-6) doc.applyTransform(G.Transform.createRotate(rot), [node]);
-    doc.applyTransform(G.Transform.createTranslate(m[4], m[5]), [node]);
-    finish(node, it);
-    return;
+  def.transform = T(it.m).multiply(def.transform);
+  return def;
+}
+
+function finish(node, it) {
+  if (it.opacity < 1) doc.setOpacity(it.opacity, [node]);
+  if (it.bm) { try { doc.setBlendMode(BlendMode[it.bm], false, node); } catch (e) {} }
+  if (it.tag) { try { doc.setTagColour(col(it.tag), [node]); } catch (e) {} }
+  if (it.hidden) HIDDEN.push(node);
+  if (it.clip) CLIPPED.push(node);
+  if (it.lock) LOCKS.push(node); // à la fin : un calque verrouillé n'accepte plus rien
+}
+
+function add(items, parent) {
+  for (let i = 0; i < items.length;) {
+    const cb = AddChildNodesCommandBuilder.create(), added = [];
+    cb.setInsertionTarget(parent);
+    // les images passent par petits lots, pour ne pas garder tous leurs pixels en mémoire
+    for (let px = 0; i < items.length && px < 2e7; i++) {
+      const it = items[i];
+      if (it.k === 'image') px += it.w * it.h;
+      // un objet qu'Affinity refuse (tracé réduit à un point…) est sauté : il ne doit pas arrêter tout l'export
+      try {
+        const def = defOf(it);
+        if (it.name) def.userDescription = it.name;
+        cb.addNode(def);
+        added.push(it);
+      } catch (e) { SKIPPED.push(it.name || it.k); }
+    }
+    if (!added.length) continue;
+    doc.executeCommand(cb.createCommand(false, N.NodeChildType.Main));
+    const nodes = [];
+    for (let n = parent.lastChild; n && nodes.length < added.length; n = n.previousSibling) nodes.unshift(n);
+    nodes.forEach((n, k) => {
+      const it = added[k];
+      if (it.children && it.children.length) add(it.children, n); // enfants d'une forme : découpés par elle
+      finish(n, it);
+    });
   }
-  const node = last(parent);
-  if (it.children && it.children.length) for (const c of it.children) add(c, node); // enfants découpés par la forme
-  finish(node, it);
 }
 
 const spreads = [...doc.spreads];
@@ -469,8 +485,11 @@ DATA.pages.forEach((page, i) => {
   if (!sp) return;
   if (i) doc.executeCommand(DocumentCommand.createSetCurrentSpread(sp));
   if (page.w !== DATA.pages[0].w || page.h !== DATA.pages[0].h) doc.setSpreadSizeWithAnchor(sp, page.w, page.h, SpatialAnchor.TopLeft);
-  for (const l of page.layers) add(l, sp);
+  add(page.layers, sp);
+  some(CLIPPED, (q) => DocumentCommand.createSetTextFrameHideOverflow(q, true));
+  some(HIDDEN, (q) => DocumentCommand.createSetVisibility(q, false));
+  HIDDEN = []; CLIPPED = [];
 });
 for (const n of LOCKS) { try { n.lock(); } catch (e) {} }
-console.log('FicheStudio : document « ' + DATA.name + ' » reconstruit (' + DATA.pages.length + ' page(s)).');
+console.log('FicheStudio : document « ' + DATA.name + ' » reconstruit (' + DATA.pages.length + ' page(s)).' + (SKIPPED.length ? ' Objets vides ignorés : ' + SKIPPED.join(', ') + '.' : ''));
 `;

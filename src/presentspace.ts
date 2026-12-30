@@ -8,6 +8,7 @@ import { DEFAULT_LEVEL_COLORS } from "./model";
 import { centraleApi, centraleAdmin, accueilCentrale, toutEnvoyer, chargerCentrale, envoyerAvancement, avecEnAttente, etatEnvoi, suivreEnvoi, type CentraleCours,
   chargerAteliers, type AteliersClasses, type CentraleAtelier, listerDocuments, chargerDocument, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
 import { assetBytes } from "./assets";
+import { brancherSelecteur, selecteurHtml } from "./selecteur";
 
 /** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale). */
 export interface Classe { id: string; name: string; level: string; sub?: boolean; etab?: string }
@@ -126,7 +127,6 @@ let dual: boolean = load("fichestudio.dualView", false);
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 /** Icônes au trait de la barre du haut (même dessin que la barre de présentation). */
 const PI = {
-  play: "M8 5.5v13l10.5-6.5z",
   cloudOpen: "M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 6.6 11.2 3.7 3.7 0 0 0 7 18.5z M12 10.5v5.5 M9.6 13.8 12 16.2l2.4-2.4",
   cloudSave: "M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 6.6 11.2 3.7 3.7 0 0 0 7 18.5z M12 16.2v-5.5 M9.6 12.9 12 10.5l2.4 2.4",
   folder: "M3.5 6.5h6l2 2h9v10h-17z",
@@ -290,8 +290,7 @@ function render(root: HTMLElement, close: () => void, redraw: () => void) {
       <span class="ps-doc">${esc(doc.name)} · ${doc.pages.length} feuille(s)</span>
       ${syncBadge()}
       </div>
-      <details class="ps-widget"><summary class="ps-title" title="Changer d'espace">${pic(PI.play)}Présentation <span class="caret">▾</span></summary>
-        <div class="menu-body"><button data-k="versfs"><b>FicheStudio</b><small>Revenir à la mise en page de la fiche</small></button></div></details>
+      ${selecteurHtml("presentation")}
       <div class="ps-d">
       <select class="ps-tabs" title="Documents ouverts">${store.tabs.map((t, i) => `<option value="${i}" ${i === store.activeTab ? "selected" : ""}>${esc((i === store.activeTab ? store.doc : t.doc).name)}</option>`).join("")}</select>
       ${viaCentrale ? `<button data-k="cdocs" title="Documents rangés sur la Centrale : ouverts depuis n'importe quel poste">${pic(PI.cloudOpen)}<span>Ouvrir…</span></button>
@@ -357,8 +356,7 @@ function render(root: HTMLElement, close: () => void, redraw: () => void) {
 
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s);
   $<HTMLElement>('[data-k="close"]')!.onclick = close;
-  $<HTMLElement>('[data-k="versfs"]')!.onclick = close;
-  root.onclick = (e) => { const w = $<HTMLDetailsElement>(".ps-widget"); if (w?.open && !w.contains(e.target as Node)) w.open = false; };
+  brancherSelecteur(root, close);
   $<HTMLSelectElement>(".ps-tabs")!.onchange = (e) => { store.switchTab(+(e.target as HTMLSelectElement).value); redraw(); };
   $<HTMLElement>('[data-k="browse"]')!.onclick = () => docBrowser(async (f) => { await openFileFn(f); redraw(); }, "Choisir le document à présenter");
   root.querySelectorAll<HTMLElement>(".ps-classes li[data-c], .ps-matrix .mr").forEach((li) => (li.onclick = (e) => {

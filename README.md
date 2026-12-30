@@ -155,8 +155,9 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   papier est grisé. En haut à gauche, **En cours** montre la classe du cours du moment et son atelier, avec un bouton
   pour reprendre la correction (sinon le prochain cours du jour) ; relu chaque minute. Liste lue par
   `api/fichestudio.php?ateliers`, sans rien modifier ; une Centrale plus ancienne garde l'affichage précédent.
-- **Barre de l'espace Présentation** : **Accueil** à gauche (même retour que « Feuille d'appel », avec la Centrale), et au
-  centre le widget **Présentation ▾**, dont le menu ramène à FicheStudio (l'éditeur).
+- **Sélecteur au centre de la barre** : **Présentation ▾** ou **FicheStudio ▾** selon l'espace affiché ; son menu passe de
+  l'un (présenter, corriger) à l'autre (créer, modifier), les documents ouverts restent ouverts. Dans l'espace Présentation
+  ouvert depuis la Centrale, **Accueil** à gauche fait le même retour que « Feuille d'appel ».
 - **Documents de la Centrale** (même condition) : « ☁ Enregistrer » range le document ouvert sur la Centrale
   (`.fstudio`, images liées intégrées, dans `data/fichestudio/` du serveur, jamais public) ; « ☁ Ouvrir… » le
   rouvre depuis n'importe quel poste, pour projeter un atelier sans avoir le fichier Affinity sur l'ordinateur

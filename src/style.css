@@ -848,7 +848,15 @@ details.psec > summary:hover { color: var(--text); }
 .ps-widget summary { cursor: pointer; list-style: none; }
 .ps-widget summary::-webkit-details-marker { display: none; }
 .ps-widget .menu-body { top: 38px; left: 50%; transform: translateX(-50%); min-width: 250px; }
-.ps-widget .menu-body button { display: flex; height: auto; padding: 8px 10px; white-space: normal; }
+.ps-widget .menu-body button { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; height: auto; padding: 8px 10px; white-space: normal; color: var(--text); }
+.ps-widget .menu-body button > span { display: flex !important; flex-direction: column; flex: 1; }
+.ps-widget .menu-body svg { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ps-widget .menu-body .ici { background: var(--panel-2); cursor: default; }
+.ps-widget .menu-body i { font-style: normal; color: var(--accent); font-weight: 700; }
+#topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.tb-zone { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tb-droite { justify-content: flex-end; }
+#topbar .ps-title { font-size: 14px; }
 @media (max-width: 1700px) { .ps-head .ps-d button:not(.ps-appel) > span { display: none; } }
 @media (max-width: 1250px) { .ps-g, .ps-d { gap: 6px; } .ps-head .ps-d button { padding: 0 9px; } .ps-head .ps-title { font-size: 14px; } }
 @media (max-width: 1000px) { .ps-head .ps-g .ps-sync { display: none; } }

@@ -1,0 +1,222 @@
+// « Mes ateliers » : tous les ateliers de 5e et de 4e sur un écran, dans l'ordre de l'année (calendrier de la classe dans la
+// Centrale, sinon séquence écrite sur les feuilles). Un clic ouvre la vue de l'atelier.
+import { store } from "./store";
+import {
+  ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, deplace, listerAteliers, miniatureDe, placer,
+  ressemblance, rouvrirSources, selonCalendrier, selonSequences, sequenceDe, type Atelier, type Etape, type Version,
+} from "./ateliers";
+import { canPickDir } from "./docbrowser";
+import { centraleAdmin, centraleApi, chargerCalendriers, chargerCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
+import { listerNumeriques, type NumeriqueListe } from "./numerique";
+import type { Support } from "./etapes";
+import { bande, esc, legende, nb, openVueAtelier, total } from "./vueatelier";
+
+type Numerique = NumeriqueListe;
+const K_VUE = "fichestudio.ateliers.vue";
+/** Choix gardés sur ce poste : niveau affiché, et ordre suivi par niveau (« feuilles » ou une classe). */
+const vue: { niveau: string; ordre: Record<string, string> } = { niveau: "", ordre: {} };
+try { Object.assign(vue, JSON.parse(localStorage.getItem(K_VUE) ?? "{}")); } catch { /* choix illisibles */ }
+const garderVue = () => { try { localStorage.setItem(K_VUE, JSON.stringify(vue)); } catch { /* stockage indisponible */ } };
+
+let ouvrirFichier: (f: File) => Promise<void> = async () => {};
+export function initGestionnaire(ouvrir: (f: File) => Promise<void>) { ouvrirFichier = ouvrir; }
+
+let classes: CentraleClasse[] = [];
+let calendriers: Record<string, CalendrierLigne[]> = {};
+let numeriques: Numerique[] = [];
+
+const chiffre = (s: string) => s.match(/[3-6]/)?.[0] ?? "";
+const jour = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const pleins = (n: ReturnType<typeof compteDe>) => n as Record<Support, number>;
+
+export function openGestionnaire() {
+  document.querySelector("#ateliers")?.remove();
+  const root = document.createElement("div");
+  root.id = "ateliers";
+  document.body.appendChild(root);
+  let message = "", fermees = 0;
+  const close = () => { root.remove(); window.removeEventListener("keydown", onKey, true); };
+  const onKey = (e: KeyboardEvent) => {
+    if (document.querySelector(".modal")) return;
+    if (e.key === "Escape") { close(); return; }
+    if (!(e.target as HTMLElement).closest?.("#ateliers")) e.stopImmediatePropagation();   // l'éditeur, caché dessous, ne réagit pas
+  };
+  window.addEventListener("keydown", onKey, true);
+  const dire = (m: string) => { message = m; const el = root.querySelector(".ga-etat"); if (el) el.textContent = m; };
+  const draw = () => { if (root.isConnected) rendre(root, { close, draw, message, fermees, agir }); };
+  /** Lecture demandée par un bouton : l'état s'affiche, puis l'écran est redessiné. */
+  async function agir(f: () => Promise<unknown>) {
+    try { await f(); dire(""); fermees = 0; } catch (e) { dire((e as Error).name === "AbortError" ? "" : `Lecture impossible : ${(e as Error).message}`); }
+    draw();
+  }
+  draw();
+  void (async () => {
+    fermees = await chargerSources(dire).catch(() => 0);
+    dire(""); draw();
+    // la Centrale et TechnoStudio complètent l'écran sans le retarder ; sans réponse, il reste utilisable
+    void listerNumeriques().then((l) => { numeriques = l; draw(); }).catch(() => {});
+    if (!centraleApi) return;
+    try { [{ classes }, calendriers] = await Promise.all([chargerCentrale(), chargerCalendriers()]); draw(); }
+    catch (e) { dire(`Calendrier de la Centrale : ${(e as Error).message}`); }
+    await agir(() => chargerDocumentsCentrale(dire));
+  })();
+}
+
+interface Contexte { close: () => void; draw: () => void; message: string; fermees: number; agir: (f: () => Promise<unknown>) => Promise<void> }
+
+/** Classes du niveau qui ont un calendrier, la plus remplie d'abord (classes réelles avant les simulées). */
+const classesDe = (niv: string) => classes.filter((c) => chiffre(c.niveau || c.nom) === niv && calendriers[c.id]?.length)
+  .sort((a, b) => +a.simule - +b.simule || calendriers[b.id].length - calendriers[a.id].length);
+
+function rendre(root: HTMLElement, cx: Contexte) {
+  const tous = listerAteliers();
+  const parCle = new Map(tous.map((a) => [a.cle, a]));
+  const niveaux = ["5", "4", ...["6", "3"].filter((n) => tous.some((a) => a.niveau === n))];
+  if (!niveaux.includes(vue.niveau)) vue.niveau = "";
+  const montres = vue.niveau ? [vue.niveau] : ["5", "4"];
+  const couleur = (n: string) => esc(store.doc.levelColors[n] ?? "#8a93a6");
+  const pris = new Set<string>();   // ateliers TechnoStudio déjà en face d'un atelier papier
+
+  const numeriqueDe = (a: Atelier) => {
+    const m = numeriques.filter((x) => !x.niveau || chiffre(x.niveau) === a.niveau).map((x) => ({ x, s: ressemblance(a.titre, x.titre) })).sort((u, v) => v.s - u.s)[0];
+    if (!m?.s) return null;
+    pris.add(m.x.id);
+    return m.x;
+  };
+  const carte = (a: Atelier, triable: boolean, max: number) => {
+    const n = pleins(compteDe(a)), num = numeriqueDe(a);
+    return `<article class="ga-carte ${a.versions.length ? "" : "sans"}" data-cle="${esc(a.cle)}" ${triable ? `draggable="true"` : ""}>
+      <button class="ga-ouvrir" data-ouvrir title="${esc(a.versions.length ? `Ouvrir la vue de l'atelier (${a.versions[0].chemin}${a.versions[0].fichier})` : "Voir le résumé : le fichier n'est pas encore relié")}">
+        <span class="ga-mini" data-mini="${esc(a.cle)}"></span>
+        <span class="ga-corps"><b>${esc(a.titre)}</b>
+          <small>${nb(a.seances, "séance")} · ${nb(total(n), "étape")}</small>
+          ${bande(n)}
+          <span class="ga-tags">${num ? `<span class="ga-tag num" title="${esc(num.titre)}">TechnoStudio</span>` : ""}${a.outils.filter((o) => !num || o !== "TechnoStudio").map((o) => `<span class="ga-tag outil">${esc(o)}</span>`).join("")}${a.segpa ? `<span class="ga-tag">SEGPA</span>` : ""}${a.evaluation ? "" : `<span class="ga-tag alerte">Sans évaluation</span>`}</span></span>
+      </button>
+      <span class="ga-pied">${triable ? `<select data-seq aria-label="Séquence de « ${esc(a.titre)} »" title="${deplace(a) ? "Séquence choisie par vous" : "Séquence écrite sur les feuilles"}">${Array.from({ length: Math.max(max + 1, 10) }, (_, i) => `<option value="${i}" ${i === sequenceDe(a) ? "selected" : ""}>${i ? `Séquence ${i}` : "À placer"}</option>`).join("")}</select>${deplace(a) ? `<small title="Les feuilles disent autre chose">feuilles : ${a.sequence ? `SEQ ${a.sequence}` : "aucune"}</small>` : ""}` : a.sequence ? `<small>feuilles : SEQ ${a.sequence}</small>` : ""}
+        <span class="spacer"></span>${a.versions.length > 1 ? `<button data-detail>${nb(a.versions.length, "version")}</button>` : a.versions.length ? "" : `<small>fichier à relier</small>`}</span></article>`;
+  };
+  const etape = (e: Etape, max: number) => {
+    const l = e.ligne;
+    const titre = l ? (l.ouvre_le ? `${jour(l.ouvre_le)}${l.jusqu_au && l.jusqu_au !== l.ouvre_le ? ` → ${jour(l.jusqu_au)}` : ""}` : "Sans date") : `Séquence ${e.sequence}`;
+    const sous = l ? `${l.app === "*parcours" ? "Parcours · " : ""}${l.titre}${l.seances ? ` · ${nb(l.seances, "séance")}` : ""}` : e.ateliers.length > 1 ? `${e.ateliers.length} ateliers : dans quel ordre ?` : "";
+    return `<li class="ga-etape ${e.ateliers.length ? "" : "vide"}" ${l ? "" : `data-depot="${e.sequence}"`}><header><h4>${esc(titre)}</h4>${sous ? `<small>${esc(sous)}</small>` : ""}</header>
+      <div class="ga-cartes">${e.ateliers.map((a) => carte(a, !l, max)).join("") || `<p class="hint">${l ? "Pas de feuille papier trouvée pour cette ligne du calendrier." : "Rien de prévu."}</p>`}</div></li>`;
+  };
+  const niveau = (n: string) => {
+    const l = tous.filter((a) => a.niveau === n), cl = classesDe(n);
+    const voulu = vue.ordre[n], classe = voulu === "feuilles" ? undefined : cl.find((c) => c.id === voulu) ?? cl[0];
+    const { etapes, reste } = classe ? selonCalendrier(l, calendriers[classe.id]) : selonSequences(l);
+    const corps = etapes.map((e) => etape(e, etapes.length)).join("");
+    const aPlacer = reste.map((a) => carte(a, !classe, etapes.length)).join("");
+    const seuls = numeriques.filter((x) => chiffre(x.niveau ?? "") === n && /^[3-6]e/.test(x.niveau ?? "") && !pris.has(x.id));
+    return `<section class="ga-niveau" data-niveau="${n}"><header><span class="va-niv" style="background:${couleur(n)}">${n}e</span>
+        <span class="muted">${nb(l.length, "atelier")} · ${nb(l.reduce((t, a) => t + a.seances, 0), "séance")}</span><span class="spacer"></span>
+        <label>Ordre <select data-ordre>${cl.map((c) => `<option value="${esc(c.id)}" ${c === classe ? "selected" : ""}>Calendrier ${esc(c.court || c.nom)}</option>`).join("")}<option value="feuilles" ${classe ? "" : "selected"}>Séquences des feuilles</option></select></label></header>
+      ${classe && centraleAdmin ? `<p class="hint">L'ordre et les dates se changent dans <a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>.</p>` : ""}
+      ${l.length || etapes.length ? `<ol class="ga-frise">${corps}</ol>` : `<p class="hint">Aucun atelier de ce niveau pour l'instant.</p>`}
+      ${reste.length || (!classe && l.length) ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>${classe ? "Pas dans ce calendrier" : "À placer"}</h4><div class="ga-cartes">${aPlacer || `<p class="hint">Glissez ici un atelier pas encore placé dans l'année.</p>`}</div></div>` : ""}
+      ${seuls.length ? `<p class="hint">Seulement dans TechnoStudio : ${seuls.map((x) => esc(x.titre)).join(", ")}.</p>` : ""}</section>`;
+  };
+
+  const sections = montres.map(niveau).join("");
+  const affiches = tous.filter((a) => montres.includes(a.niveau));
+  const sommes = affiches.reduce((t, a) => { for (const [k, v] of Object.entries(compteDe(a))) t[k as Support] = (t[k as Support] ?? 0) + (v ?? 0); return t; }, {} as Record<Support, number>);
+  const sansNiveau = tous.filter((a) => !/^[3-6]$/.test(a.niveau)), aRelier = affiches.filter((a) => !a.versions.length).length;
+  const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
+  const choisir = canPickDir();
+  root.innerHTML = `
+    <header class="ps-head"><span class="ps-title">☷ Mes ateliers</span>
+      <span class="ps-doc ga-etat" role="status">${esc(cx.message)}</span>
+      <span class="va-filtre" role="group" aria-label="Niveau affiché">${["", ...niveaux].map((n) => `<button data-niv="${n}" class="${vue.niveau === n ? "on" : ""}" aria-pressed="${vue.niveau === n}">${n ? `${n}e` : "5e et 4e"}</button>`).join("")}</span>
+      ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
+      ${choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
+        : `<label class="ga-fichier">Choisir un dossier…<input type="file" webkitdirectory multiple hidden></label>`}
+      <button data-k="close" title="Revenir à l'édition (Échap)">Édition</button></header>
+    <main class="va-main">
+      <div class="ga-tete"><span class="va-legende">${legende(sommes)}</span>
+        ${aRelier ? `<span class="muted">${aRelier === 1 ? "1 fichier à relier" : `${aRelier} fichiers à relier`} : « ${choisir ? "Ajouter un dossier" : "Choisir un dossier"} », puis le dossier qui contient 4EME et 5EME.</span>` : ""}</div>
+      <div class="ga-niveaux ${montres.length > 1 ? "deux" : ""}">${sections}</div>
+      ${sansNiveau.length ? `<section class="ga-niveau"><header><h4>Niveau non lu sur les feuilles</h4></header><div class="ga-cartes">${sansNiveau.map((a) => carte(a, false, 0)).join("")}</div></section>` : ""}
+    </main>`;
+  root.querySelector<HTMLElement>(".va-main")!.scrollTop = haut;
+
+  const clic = (sel: string, f: (el: HTMLElement) => void) => root.querySelectorAll<HTMLElement>(sel).forEach((el) => (el.onclick = () => f(el)));
+  const atelierDe = (el: HTMLElement) => parCle.get(el.closest<HTMLElement>("[data-cle]")!.dataset.cle!)!;
+  const dire = (m: string) => { root.querySelector(".ga-etat")!.textContent = m; };
+  const ouvrir = async (v: Version) => {
+    dire(`Ouverture de ${v.fichier}…`);
+    const nom = v.fichier.replace(/\.[^.]+$/, "");
+    const i = store.tabs.findIndex((t, k) => (k === store.activeTab ? store.doc : t.doc).name === nom);
+    if (i >= 0) store.switchTab(i);
+    else {
+      const avant = store.doc;
+      try { await ouvrirFichier(await v.lire()); } catch (e) { dire(`${v.fichier} : ${(e as Error).message}`); return; }
+      if (store.doc === avant) { dire(`Impossible d'ouvrir ${v.fichier}.`); return; }
+    }
+    cx.close();
+    openVueAtelier();
+  };
+  clic('[data-k="close"]', cx.close);
+  clic('[data-k="dossier"]', () => void cx.agir(() => ajouterDossier(dire)));
+  clic('[data-k="fichiers"]', () => void cx.agir(() => ajouterFichiers(dire)));
+  clic('[data-k="rouvrir"]', () => void cx.agir(() => rouvrirSources(dire)));
+  const champ = root.querySelector<HTMLInputElement>(".ga-fichier input");
+  if (champ) champ.onchange = () => { const l = [...(champ.files ?? [])]; if (l.length) void cx.agir(() => ajouterListe(l, dire)); };
+  clic("[data-niv]", (el) => { vue.niveau = el.dataset.niv!; garderVue(); cx.draw(); });
+  clic("[data-ouvrir]", (el) => { const a = atelierDe(el); if (a.versions.length) void ouvrir(a.versions[0]); else detail(a, ouvrir); });
+  clic("[data-detail]", (el) => detail(atelierDe(el), ouvrir));
+  root.querySelectorAll<HTMLSelectElement>("[data-ordre]").forEach((s) => (s.onchange = () => { vue.ordre[s.closest<HTMLElement>("[data-niveau]")!.dataset.niveau!] = s.value; garderVue(); cx.draw(); }));
+
+  // ranger : menu « Séquence », ou glisser la carte vers une autre séquence (ou avant une autre carte)
+  const voisins = (zone: HTMLElement) => [...zone.querySelectorAll<HTMLElement>("[data-cle]")].map(atelierDe);
+  root.querySelectorAll<HTMLSelectElement>("select[data-seq]").forEach((s) => (s.onchange = () => {
+    const a = atelierDe(s), zone = s.closest("[data-niveau]")!.querySelector<HTMLElement>(`[data-depot="${s.value}"]`);
+    placer(a, +s.value, zone ? voisins(zone) : []);
+    cx.draw();
+  }));
+  let glisse: HTMLElement | null = null;
+  root.querySelectorAll<HTMLElement>("[draggable]").forEach((c) => {
+    c.ondragstart = (e) => { glisse = c; c.classList.add("dragging"); e.dataTransfer!.effectAllowed = "move"; e.dataTransfer!.setData("text/plain", c.dataset.cle!); };
+    c.ondragend = () => { glisse = null; c.classList.remove("dragging"); };
+  });
+  root.querySelectorAll<HTMLElement>("[data-depot]").forEach((z) => {
+    const ici = () => glisse && glisse.closest("[data-niveau]") === z.closest("[data-niveau]");
+    z.ondragover = (e) => { if (ici()) { e.preventDefault(); z.classList.add("depot"); } };
+    z.ondragleave = (e) => { if (!z.contains(e.relatedTarget as Node)) z.classList.remove("depot"); };
+    z.ondrop = (e) => {
+      if (!ici()) return;
+      e.preventDefault();
+      placer(atelierDe(glisse!), +z.dataset.depot!, voisins(z), (e.target as HTMLElement).closest<HTMLElement>("[data-cle]")?.dataset.cle);
+      cx.draw();
+    };
+  });
+  // miniatures des fichiers Affinity, l'une après l'autre
+  void (async () => {
+    for (const el of root.querySelectorAll<HTMLElement>("[data-mini]")) {
+      const url = await miniatureDe(parCle.get(el.dataset.mini!)!);
+      if (!el.isConnected) return;
+      if (url) el.innerHTML = `<img src="${url}" alt="">`;
+    }
+  })();
+}
+
+/** Résumé d'un atelier : objectif, parties, et ses versions à ouvrir. */
+function detail(a: Atelier, ouvrir: (v: Version) => Promise<void>) {
+  document.querySelector(".modal")?.remove();
+  const box = document.createElement("div");
+  box.className = "modal";
+  box.innerHTML = `<div class="modal-card ga-detail"><h3>${esc(a.titre)} <small>${esc(a.niveau)}e</small></h3>
+    ${a.objectif ? `<p>${esc(a.objectif)}</p>` : ""}
+    <ul>${a.parties.map((p) => `<li><b>${esc(p.titre)}</b>${bande(pleins(p.n))}</li>`).join("")}</ul>
+    ${a.versions.length ? `<h4>Fichiers</h4><ul class="va-liste">${a.versions.map((v, i) => `<li><button data-v="${i}">${esc(v.fichier)}<small>${esc(v.chemin)} · ${new Date(v.modifie).toLocaleDateString("fr-FR")} · ${nb(v.etapes, "étape")}</small></button></li>`).join("")}</ul>`
+      : `<p class="hint">Fichier : ${esc(a.fichier)}. Pour l'ouvrir d'ici, ajoutez son dossier dans « Mes ateliers ».</p>`}
+    <div class="btnrow end"><button data-k="fermer">Fermer</button></div></div>`;
+  document.body.appendChild(box);
+  box.onclick = (e) => { if (e.target === box) box.remove(); };
+  box.onkeydown = (e) => { if (e.key === "Escape") box.remove(); };
+  const fermer = box.querySelector<HTMLElement>('[data-k="fermer"]')!;
+  fermer.onclick = () => box.remove();
+  fermer.focus();
+  box.querySelectorAll<HTMLElement>("[data-v]").forEach((b) => (b.onclick = () => { box.remove(); void ouvrir(a.versions[+b.dataset.v!]); }));
+}

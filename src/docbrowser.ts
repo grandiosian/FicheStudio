@@ -33,7 +33,7 @@ const isDoc = (n: string) => /\.(af|afdesign|afpub|fstudio|fiche)$/i.test(n) || 
 
 // ------------------------------------------------------------------ dossier mémorisé (IndexedDB)
 
-type DirHandle = FileSystemDirectoryHandle & {
+export type DirHandle = FileSystemDirectoryHandle & {
   values(): AsyncIterable<FileSystemHandle>;
   queryPermission(o: { mode: "read" }): Promise<PermissionState>;
   requestPermission(o: { mode: "read" }): Promise<PermissionState>;
@@ -47,20 +47,20 @@ function kv(): Promise<IDBDatabase> {
     r.onerror = () => rej(r.error);
   });
 }
-async function kvGet<T>(k: string): Promise<T | undefined> {
+export async function kvGet<T>(k: string): Promise<T | undefined> {
   try {
     const db = await kv();
     return await new Promise((res) => { const r = db.transaction("kv").objectStore("kv").get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); });
   } catch { return undefined; }
 }
-async function kvSet(k: string, v: unknown) {
+export async function kvSet(k: string, v: unknown) {
   const db = await kv();
   await new Promise((res) => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = res; t.onerror = res; });
 }
 
-const canPickDir = () => "showDirectoryPicker" in window;
+export const canPickDir = () => "showDirectoryPicker" in window;
 
-async function scanDir(dir: DirHandle, prefix = "", depth = 0, out: DocEntry[] = []): Promise<DocEntry[]> {
+export async function scanDir(dir: DirHandle, prefix = "", depth = 0, out: DocEntry[] = []): Promise<DocEntry[]> {
   if (depth > 5) return out;
   for await (const h of dir.values()) {
     if (h.name.startsWith(".") || h.name === "node_modules") continue;

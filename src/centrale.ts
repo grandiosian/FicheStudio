@@ -31,6 +31,19 @@ export async function chargerCentrale(): Promise<CentraleDonnees> {
   return d as CentraleDonnees;
 }
 
+/** Calendrier des ateliers d'une classe (page Calendrier de la Centrale), dans l'ordre où elle les fait. */
+export interface CalendrierLigne {
+  app: string; atelier: string; titre: string; seances: number;
+  ouvre_le: string; jusqu_au: string;   // AAAA-MM-JJ, vide sans date
+  doc: string;                          // version papier choisie dans la Centrale
+  contenus: string[];                   // parcours : titres des ateliers de ses étapes
+}
+/** Par classe (« c5 »). Une Centrale plus ancienne ne connaît pas la demande : aucun calendrier. */
+export async function chargerCalendriers(): Promise<Record<string, CalendrierLigne[]>> {
+  const r = await fetch(`${centraleApi}?calendriers`, { cache: "no-store", credentials: "same-origin" });
+  return (await lireJson(r)).calendriers ?? {};
+}
+
 // --- Envoi regroupé : une seule requête par (classe, document) toutes les 1,5 s au plus, nouvel essai si échec ---
 // Tant que la Centrale n'a pas confirmé, l'avancement est AUSSI gardé dans ce navigateur (localStorage) : un onglet
 // fermé, une session expirée ou une coupure réseau ne perdent plus les repères de fin de cours ; ils repartent à la

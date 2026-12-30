@@ -135,6 +135,14 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   affiche la ressource : sa feuille, cadrée sur l'encadré titré « Ressource 9 » quand il existe (R04 contient les
   ressources 8 et 9). Le bouton **↩ Revenir à la correction** (ou →, ←, Échap, R) ramène à la feuille, à l'étape et
   au zoom d'où l'on venait ; pendant le détour, l'avancement de la classe ne bouge pas et 🏁 marque la correction.
+- **Mes ateliers** (bouton « ☷ Mes ateliers ») : tous les ateliers de 5e et de 4e sur un écran, dans l'ordre de l'année. Chaque
+  carte donne les séances, la part papier / PC, les logiciels, la version SEGPA et l'atelier TechnoStudio correspondant ; un
+  clic ouvre la vue de l'atelier. **Ordre** : le calendrier d'une classe (ouvert depuis la Centrale ; les ateliers absents sont
+  listés à part), sinon la séquence écrite sur les feuilles (« AT SEQ 02 »), que l'on change en glissant une carte ou avec son
+  menu (gardé sur ce poste, le fichier n'est pas modifié). **Ajouter un dossier…** lit tous les `AT_….af` et `.fstudio` qu'il
+  contient, sauf les dossiers OLD, SAUVEGARDE, ARCHIVE et ÉLÈVES ; plusieurs fichiers du même atelier sont réunis, le plus récent
+  d'abord. Le dossier est mémorisé (Chrome, Edge) et rien n'est envoyé. Avant cela, les cartes viennent d'un répertoire de
+  départ (`src/ateliers-base.json` : titres et nombres d'étapes, sans contenu).
 - **Vue de l'atelier** (bouton « ▦ Atelier ») : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
   miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes
   « ORDI » / « PAPIER » de la charte (les deux sur la même ligne : PC + papier) ; une étape sans étiquette est « Papier »,

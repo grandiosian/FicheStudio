@@ -1,0 +1,236 @@
+// Répertoire des ateliers : retrouve les fichiers d'atelier dans les dossiers de l'enseignant (et sur la Centrale), en garde
+// un résumé (niveau, séquence, séances, étapes par support) et les range. Les fichiers ne quittent pas le navigateur.
+import { importAffinity } from "./io/afimport";
+import { parseNative } from "./io/export";
+import { fines, lireAtelier, type Support } from "./etapes";
+import { afThumbnail, kvGet, kvSet, scanDir, type DirHandle, type DocEntry } from "./docbrowser";
+import { centraleApi, chargerDocument, listerDocuments, type CalendrierLigne } from "./centrale";
+import base from "./ateliers-base.json";
+
+export type Compte = Partial<Record<Support, number>>;
+export interface Resume {
+  titre: string; niveau: string; sequence: number | null; objectif: string;
+  fichier: string;                       // nom du fichier, sans dossier
+  seances: number;
+  parties: { titre: string; segpa: boolean; n: Compte }[];
+  segpa: boolean; evaluation: boolean;
+  outils: string[];
+}
+export interface Version { fichier: string; chemin: string; modifie: number; etapes: number; resume: Resume; lire: () => Promise<File>; centrale: boolean }
+export interface Atelier extends Resume { cle: string; versions: Version[] }   // versions vides : fichier pas encore relié
+
+const sansAccent = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const cleDe = (r: { niveau: string; titre: string }) => `${r.niveau}|${sansAccent(r.titre).replace(/[^a-z0-9]+/g, " ").trim()}`;
+export const etapesDe = (r: Resume) => r.parties.reduce((t, p) => t + Object.values(p.n).reduce((a, b) => a + (b ?? 0), 0), 0);
+/** Étapes par support, sans la version SEGPA (les mêmes activités, adaptées). */
+export function compteDe(r: Resume): Compte {
+  const n: Compte = {};
+  for (const p of r.parties) if (!p.segpa) for (const [k, v] of Object.entries(p.n)) n[k as Support] = (n[k as Support] ?? 0) + (v ?? 0);
+  return n;
+}
+
+// ------------------------------------------------------------------ lecture d'un fichier
+
+/** Valeur la plus fréquente. */
+const majorite = <T>(l: T[]): T | undefined => [...new Set(l)].sort((a, b) => l.filter((x) => x === b).length - l.filter((x) => x === a).length)[0];
+
+/** Résumé d'un fichier, ou null s'il ne contient pas de feuille d'atelier (diaporama, évaluation seule, modèle, brouillon). */
+async function resumer(f: File, chemin: string): Promise<Resume | null> {
+  const doc = /\.fstudio$/i.test(f.name) ? parseNative(await f.text()) : (await importAffinity(await f.arrayBuffer(), f.name, {})).doc;
+  const { seances } = lireAtelier(doc);
+  const feuilles = seances.flatMap((s) => s.feuilles);
+  const eleve = feuilles.filter((x) => x.kind === "fiche" && !x.segpa);
+  const nEtapes = fines(eleve.flatMap((x) => x.etapes)).length;
+  if (!eleve.length || nEtapes < 3) return null;
+  const nom = f.name.replace(/\.[^.]+$/, "");
+  const niveau = majorite(eleve.map((x) => x.niveau).filter(Boolean)) ?? nom.match(/(?:^|[^0-9])([3-6])e(?![a-z])/i)?.[1] ?? chemin.match(/([3-6])\s*[eè]me/i)?.[1] ?? "";
+  const titre = (eleve.find((x) => x.atelier)?.atelier ?? nom.replace(/^AT[-_ ]/i, "").replace(/[-_]+/g, " ")).replace(/\s*·\s*AT SEQ.*$/i, "").replace(/\s*\([3-6]e\)$/, "").trim();
+  const outils = new Set<string>();
+  const visite = (l: { outils: string[]; sous: typeof l }[]) => { for (const e of l) { e.outils.forEach((o) => outils.add(o)); visite(e.sous); } };
+  visite(eleve.flatMap((x) => x.etapes));
+  return {
+    titre, niveau, sequence: majorite(eleve.map((x) => x.sequence).filter((x): x is number => x !== null)) ?? null,
+    objectif: feuilles.find((x) => x.resume)?.resume ?? "", fichier: f.name,
+    seances: Math.max(...feuilles.filter((x) => !x.segpa).map((x) => x.seanceFin ?? 0)),
+    parties: seances.map((s) => {
+      const n: Compte = {};
+      for (const e of fines(s.feuilles.flatMap((x) => x.etapes))) n[e.support] = (n[e.support] ?? 0) + 1;
+      return { titre: s.titre, segpa: s.feuilles.some((x) => x.segpa), n };
+    }),
+    segpa: feuilles.some((x) => x.segpa), evaluation: feuilles.some((x) => x.kind === "eval"), outils: [...outils],
+  };
+}
+
+// ------------------------------------------------------------------ dossiers
+
+/** Dossiers et fichiers reliés (Chrome, Edge) : relus à chaque visite, tant que l'enseignant en garde l'accès. */
+type Source = DirHandle | (FileSystemFileHandle & Pick<DirHandle, "queryPermission" | "requestPermission">);
+let sources: Source[] = [];
+const K_SOURCES = "ateliers.sources", K_RESUMES = "ateliers.resumes";
+/** Augmenté quand la lecture des feuilles change : les résumés gardés sont refaits. */
+const LECTURE = 1;
+interface Garde { lecture: number; modifie: number; taille: number; chemin: string; resume: Resume | null }
+let gardes: Record<string, Garde> = {};
+const versions = new Map<string, Version>();
+
+/** Fichiers d'atelier (« AT_… » de la charte, ou document FicheStudio), hors anciennes versions et travaux d'élèves. */
+const estAtelier = (e: DocEntry) => (/^AT[-_ ].*\.af$/i.test(e.name) || /\.fstudio$/i.test(e.name))
+  && !/(^|[\/_ -])(OLD|SAUVEGARDES?|ARCHIVES?|[ÉE]L[ÈE]VES?)[\/_ -]/i.test(e.path.normalize("NFC"));
+
+export type Progres = (m: string) => void;
+const souffle = () => new Promise((r) => setTimeout(r, 0));   // laisse l'écran se redessiner entre deux fichiers
+
+async function lireListe(l: DocEntry[], prefixe: string, centrale: boolean, progres: Progres) {
+  const ids = new Set(l.map((e) => prefixe + e.path + e.name));
+  for (const [i, e] of l.entries()) {
+    const id = prefixe + e.path + e.name;
+    let g: Garde | undefined = gardes[id];
+    if (!g || g.lecture !== LECTURE || g.modifie !== e.modified || g.taille !== e.size) {
+      progres(`Lecture ${i + 1} / ${l.length} : ${e.name}`);
+      await souffle();
+      let resume: Resume | null = null;
+      try { resume = await resumer(await e.get(), prefixe + e.path); } catch (err) { console.warn(e.name, err); }
+      g = gardes[id] = { lecture: LECTURE, modifie: e.modified, taille: e.size, chemin: prefixe + e.path, resume };
+    }
+    if (g.resume) versions.set(id, { fichier: e.name, chemin: g.chemin, modifie: e.modified, etapes: etapesDe(g.resume), resume: g.resume, lire: e.get, centrale });
+  }
+  // fichiers retirés ou renommés depuis
+  for (const id of [...versions.keys()]) if (id.startsWith(prefixe) && !ids.has(id)) versions.delete(id);
+  for (const id of Object.keys(gardes)) if (id.startsWith(prefixe) && !ids.has(id)) delete gardes[id];
+  await kvSet(K_RESUMES, gardes);
+}
+
+async function lireSource(s: Source, progres: Progres) {
+  if (s.kind === "directory") return lireListe((await scanDir(s as DirHandle)).filter(estAtelier), `${s.name}/`, false, progres);
+  const f = await (s as FileSystemFileHandle).getFile();
+  return lireListe([{ name: f.name, path: "", size: f.size, modified: f.lastModified, get: () => (s as FileSystemFileHandle).getFile() }], `= ${f.name}/`, false, progres);
+}
+
+/** Ce qui est connu tout de suite : résumés gardés, puis dossiers dont l'accès est encore accordé. Renvoie ceux à réautoriser. */
+export async function chargerSources(progres: Progres): Promise<number> {
+  gardes = (await kvGet<typeof gardes>(K_RESUMES)) ?? {};
+  sources = (await kvGet<Source[]>(K_SOURCES)) ?? [];
+  let fermees = 0;
+  for (const s of sources) {
+    const p = await s.queryPermission({ mode: "read" }).catch(() => "denied" as PermissionState);
+    if (p === "granted") await lireSource(s, progres).catch(() => { fermees++; }); else fermees++;
+  }
+  return fermees;
+}
+export async function rouvrirSources(progres: Progres) {
+  for (const s of sources) if ((await s.requestPermission({ mode: "read" }).catch(() => "denied")) === "granted") await lireSource(s, progres);
+}
+async function ajouterSource(s: Source, progres: Progres) {
+  for (const x of sources) if (await x.isSameEntry(s)) return lireSource(s, progres);
+  sources.push(s);
+  await kvSet(K_SOURCES, sources);
+  await lireSource(s, progres);
+}
+type Choix = { showDirectoryPicker(o: object): Promise<DirHandle>; showOpenFilePicker(o: object): Promise<Source[]> };
+export const ajouterDossier = async (progres: Progres) => ajouterSource(await (window as unknown as Choix).showDirectoryPicker({ id: "fichestudio-ateliers", mode: "read" }), progres);
+export async function ajouterFichiers(progres: Progres) {
+  const l = await (window as unknown as Choix).showOpenFilePicker({ id: "fichestudio-ateliers", multiple: true, types: [{ description: "Ateliers", accept: { "application/octet-stream": [".af", ".fstudio"] } }] });
+  for (const s of l) await ajouterSource(s, progres);
+}
+/** Navigateurs sans dossier mémorisé (Safari, Firefox) : à refaire à chaque visite, les résumés restent. */
+export async function ajouterListe(files: File[], progres: Progres) {
+  const l = files.map((f): DocEntry => {
+    const parts = (f.webkitRelativePath || f.name).split("/");
+    return { name: f.name, path: parts.slice(1, -1).map((p) => `${p}/`).join(""), size: f.size, modified: f.lastModified, get: async () => f };
+  }).filter(estAtelier);
+  await lireListe(l, `${files[0]?.webkitRelativePath.split("/")[0] || "Fichiers"}/`, false, progres);
+}
+
+/** Documents de l'enseignant rangés sur la Centrale. */
+export async function chargerDocumentsCentrale(progres: Progres) {
+  if (!centraleApi) return;
+  const docs = await listerDocuments();
+  await lireListe(docs.map((d) => ({ name: `${d.nom}.fstudio`, path: "", size: d.taille, modified: d.maj * 1000, get: () => chargerDocument(d.nom) })), "Centrale/", true, progres);
+}
+
+const minis = new Map<string, string>();
+/** Miniature enregistrée par Affinity dans le fichier. */
+export async function miniatureDe(a: Atelier): Promise<string | null> {
+  const v = a.versions.find((x) => /\.af$/i.test(x.fichier));
+  if (!v) return null;
+  const id = `${v.chemin}${v.fichier}:${v.modifie}`;
+  if (!minis.has(id)) {
+    const b = await v.lire().then(afThumbnail).catch(() => null);
+    if (!b) return null;
+    minis.set(id, URL.createObjectURL(b));
+  }
+  return minis.get(id)!;
+}
+
+/** Un atelier par titre et niveau : la version la plus récente d'abord, sauf un extrait (moitié moins d'étapes que la plus complète). */
+export function listerAteliers(): Atelier[] {
+  const parCle = new Map<string, Version[]>();
+  for (const v of versions.values()) {
+    const c = cleDe(v.resume);
+    parCle.set(c, [...(parCle.get(c) ?? []), v]);
+  }
+  const out = [...parCle].map(([cle, l]): Atelier => {
+    const max = Math.max(...l.map((v) => v.etapes));
+    l.sort((a, b) => +(b.etapes * 2 >= max) - +(a.etapes * 2 >= max) || b.modifie - a.modifie);
+    return { ...l[0].resume, cle, versions: l };
+  });
+  // résumés sans fichier accessible : lus à une visite précédente, puis le répertoire de départ
+  const sans = [...Object.values(gardes).sort((a, b) => b.modifie - a.modifie).flatMap((g) => (g.resume ? [g.resume] : [])), ...(base as Resume[])];
+  for (const r of sans) { const cle = cleDe(r); if (!out.some((a) => a.cle === cle)) out.push({ ...r, cle, versions: [] }); }
+  return out;
+}
+
+// ------------------------------------------------------------------ ordre de l'année
+
+const VIDES = new Set(["les", "des", "une", "pour", "avec", "dans", "atelier", "son", "mon", "sur", "aux", "quel", "que"]);
+const mots = (s: string) => new Set(sansAccent(s).split(/[^a-z0-9]+/).filter((m) => m.length > 2 && !VIDES.has(m)).map((m) => m.replace(/[sx]$/, "")));
+/** Ressemblance de deux titres, de 0 à 1 ; 0 au-dessous de deux mots communs ou des trois quarts du titre le plus court. */
+export function ressemblance(a: string, b: string): number {
+  const x = mots(a), y = mots(b), n = [...x].filter((m) => y.has(m)).length;
+  const s = n / Math.min(x.size, y.size);
+  return n >= 2 && s >= 0.75 ? s * 0.9 + 0.1 * (n / Math.max(x.size, y.size)) : 0;
+}
+
+export interface Etape { cle: string; sequence: number | null; ligne: CalendrierLigne | null; ateliers: Atelier[] }
+
+/** Ordre du calendrier de la classe : une étape par ligne ; les ateliers qui n'y sont pas sont rendus à part. */
+export function selonCalendrier(l: Atelier[], cal: CalendrierLigne[]): { etapes: Etape[]; reste: Atelier[] } {
+  const libres = new Set(l);
+  const nomDoc = (s: string) => sansAccent(s.replace(/\.(af|fstudio)$/i, "")).replace(/[^a-z0-9]+/g, "");
+  const etapes = cal.map((ligne): Etape => {
+    let pris = ligne.doc ? [...libres].filter((a) => [a.fichier, ...a.versions.map((v) => v.fichier)].some((f) => nomDoc(f) === nomDoc(ligne.doc))) : [];
+    if (!pris.length) for (const t of [ligne.titre, ...ligne.contenus]) {
+      const m = [...libres].filter((a) => !pris.includes(a)).map((a) => ({ a, s: ressemblance(a.titre, t) })).sort((u, v) => v.s - u.s)[0];
+      if (m?.s) pris = [...pris, m.a];
+    }
+    pris.forEach((a) => libres.delete(a));
+    return { cle: `${ligne.app}|${ligne.atelier}`, sequence: null, ligne, ateliers: pris };
+  });
+  return { etapes, reste: [...libres] };
+}
+
+/** Rangement fait à la main dans la vue : séquence choisie (0 = à placer) et ordre dans la séquence. */
+interface Places { seq: Record<string, number>; ordre: string[] }
+const K_PLACES = "fichestudio.ateliers.places";
+function places(): Places { try { return { seq: {}, ordre: [], ...JSON.parse(localStorage.getItem(K_PLACES) ?? "{}") }; } catch { return { seq: {}, ordre: [] }; } }
+const garderPlaces = (p: Places) => { try { localStorage.setItem(K_PLACES, JSON.stringify(p)); } catch { /* stockage indisponible */ } };
+export const sequenceDe = (a: Atelier) => places().seq[a.cle] ?? a.sequence ?? 0;
+export const deplace = (a: Atelier) => { const s = places().seq[a.cle]; return s !== undefined && s !== (a.sequence ?? 0); };
+/** Range un atelier dans une séquence, avant un autre (ou à la fin). `voisins` : la séquence telle qu'affichée. */
+export function placer(a: Atelier, seq: number, voisins: Atelier[], avant?: string) {
+  const p = places();
+  if (seq === (a.sequence ?? 0)) delete p.seq[a.cle]; else p.seq[a.cle] = seq;
+  const l = voisins.map((x) => x.cle).filter((c) => c !== a.cle);
+  const i = avant ? l.indexOf(avant) : -1;
+  l.splice(i < 0 ? l.length : i, 0, a.cle);
+  p.ordre = [...p.ordre.filter((c) => !l.includes(c)), ...l];
+  garderPlaces(p);
+}
+
+/** Ordre des séquences écrites sur les feuilles (« AT SEQ 02 »), trous compris. */
+export function selonSequences(l: Atelier[]): { etapes: Etape[]; reste: Atelier[] } {
+  const p = places(), rang = (a: Atelier) => { const i = p.ordre.indexOf(a.cle); return i < 0 ? 1e6 : i; };
+  const tri = (s: number) => l.filter((a) => sequenceDe(a) === s).sort((a, b) => rang(a) - rang(b) || a.titre.localeCompare(b.titre, "fr"));
+  const max = Math.max(0, ...l.map(sequenceDe));
+  return { etapes: Array.from({ length: max }, (_, i) => ({ cle: `s${i + 1}`, sequence: i + 1, ligne: null, ateliers: tri(i + 1) })), reste: tri(0) };
+}

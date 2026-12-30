@@ -39,6 +39,7 @@ export interface Feuille {
   nom: string;           // P01, R02…
   kind: SheetKind;
   segpa: boolean;
+  sequence: number | null; // « SEQ 02 » de l'en-tête
   seance: number | null;
   seanceFin: number | null; // « SEANCES 03-04 » : la feuille dure deux séances
   mission: string;       // « Ma mission : … », « Objectif : … »
@@ -65,7 +66,11 @@ const RESSOURCE = /\bressources?\s+(?:n\s*°\s*)?(segpa\s+)?(s?\d+(?:\s*(?:,|et|
 const plat = (s: string) => s.replace(/[\s\u00a0\u202f]+/g, " ").trim();
 const texteDe = (p: Paragraph) => p.runs.map((r) => r.text).join("");
 
+/** « NetSim · e4-14 et e4-15 » : partie faite dans le logiciel, réponses sur la feuille. */
+const NETSIM = /^NetSim\s*·\s*e?\d/i;
+
 function supportEtiquette(t: string): Support {
+  if (NETSIM.test(t)) return "deux";
   if (/^(ORDI|PC)/.test(t)) return "ordi";
   if (/^(TABLETTE|IPAD)/.test(t)) return "tablette";
   return /^PAPIER/.test(t) ? "papier" : "materiel";
@@ -136,12 +141,15 @@ function textesDe(layers: GroupNode[], numeros: Map<Paragraph, string>, doc: Doc
 /** « 4.1 Écris… », « 5. À quatre… » : numéro en gras (charte), jamais un numéro de liste (suivi d'une tabulation). */
 const NUMERO = /^\s*(\d{1,2}(?:\.\d{1,2}){0,2})(?:\s*[.)]\s*|[ \u00a0]+)(\S[\s\S]*)$/;
 
+/** « A1 Dans chaque réseau… » : questions rangées par partie, sur les feuilles sans question « 1 », « 2 ». */
+const NUMERO_LETTRE = /^\s*([A-H]\d{1,2})(?:\s*[.)]\s*|[ \u00a0]+)(\S[\s\S]*)$/;
+
 function etapesDe(nom: string, kind: SheetKind, textes: Texte[], hauteur: number, corr: Record<string, Support>): Pick<Feuille, "etapes" | "zones"> {
   const marge = hauteur * 0.012;   // l'étiquette est sur la ligne de la question, à quelques pixels près
   const zones: Feuille["zones"] = [];
   for (const t of textes) {
     const texte = t.paras.length === 1 ? plat(t.paras[0].t) : "";
-    if (!ETIQUETTE.test(texte)) continue;
+    if (!ETIQUETTE.test(texte) && !NETSIM.test(texte)) continue;
     const support = supportEtiquette(texte), avant = zones[zones.length - 1];
     if (avant && t.y - avant.y < marge) {   // ORDI et PAPIER côte à côte
       if (avant.support !== support) avant.support = "deux";
@@ -153,11 +161,13 @@ function etapesDe(nom: string, kind: SheetKind, textes: Texte[], hauteur: number
   const parNum = new Map<string, Etape>();
   const mere = (num: string) => (num.includes(".") ? parNum.get(num.replace(/\.[^.]*$/, "")) : undefined);
   const lignes = textes.flatMap((t) => t.paras.map((p) => ({ ...p, node: t.node, x: t.x }))).sort((a, b) => a.y - b.y || a.x - b.x);
-  const questions = lignes.map((l) => {
-    const m = (l.gras || l.numero) && !/^\s*\d[\d.)]*\s*\t/.test(l.t) ? l.t.match(NUMERO) : null;
+  const cherche = (re: RegExp) => lignes.map((l) => {
+    const m = (l.gras || l.numero) && !/^\s*\d[\d.)]*\s*\t/.test(l.t) ? l.t.match(re) : null;
     // au moins deux lettres : « 100 Mbit » ou « 2.5 cm » dans une case ne sont pas des questions
-    return m && /\p{L}{2}/u.test(m[2]) && plat(m[2]).length > 6 && !/^(=|Mbit|Mo|Go|cm|mm|min|s|V|A|°C)(?=\s|$)/.test(m[2]) ? m : null;
+    return m && /\p{L}{2}/u.test(m[2]) && plat(m[2]).length > 6 && !/^(=|Mbit|Mo|Go|cm|mm|min|s|V|A|°C)(?=[\s/]|$)/.test(m[2]) ? m : null;
   });
+  let questions = cherche(NUMERO);
+  if (!questions.some(Boolean)) questions = cherche(NUMERO_LETTRE);
   // une étiquette posée sur la ligne d'une question principale (« 3. ») ne vaut que pour elle ; ailleurs, jusqu'à la suivante
   const portee = new Map(zones.map((z) => [z, questions.find((m, i) => m && !m[1].includes(".") && Math.abs(lignes[i].y - z.y) < marge)?.[1] ?? null]));
   const zoneDe = (num: string, y: number) => {
@@ -203,6 +213,12 @@ function seanceDe(page: Page, textes: Texte[]): Pick<Feuille, "seance" | "seance
   return { seance: n ? +n[0] : null, seanceFin: n ? +n[0] : null };
 }
 
+const sequenceDe = (page: Page, textes: Texte[]): number | null => {
+  for (const t of textes) for (const p of t.paras) { const m = p.t.match(/\bS[ÉE]Q(?:UENCE)?\s*(?:n\s*°\s*)?0*(\d{1,2})\b/i); if (m) return +m[1]; }
+  const n = (page.fields?.["séquence"] ?? page.fields?.sequence ?? "").match(/\d+/);
+  return n ? +n[0] : null;
+};
+
 const phrase = (textes: Texte[], re: RegExp) => {
   for (const t of textes) for (const p of t.paras) { const m = plat(p.t).match(re); if (m && !/^[…. ]*$/.test(m[1])) return m[1]; }
   return "";
@@ -214,7 +230,7 @@ export function feuillesDe(doc: Doc): Feuille[] {
   const corr = (doc.atelier?.supports ?? {}) as Record<string, Support>;
   const out: Feuille[] = [];
   doc.pages.forEach((page, i) => {
-    const fiches = page.layers.filter((l) => layerKind(l.name) !== "autre" && !/^ARCHIVE/i.test(l.name));
+    const fiches = page.layers.filter((l) => layerKind(l.name) !== "autre" && !/^ARCHIVE/i.test(l.name) && !/_(corr|comp)$/i.test(l.name));
     const enCalques = fiches.length > 1;
     const noms = enCalques ? shortNames(fiches.map((l) => l.name)) : [page.name];
     const gabarit = doc.masters.find((m) => m.id === page.master);
@@ -229,6 +245,7 @@ export function feuillesDe(doc: Doc): Feuille[] {
         id: enCalques ? layers[0].id : page.id, page: i, layer: enCalques ? layers[0].id : null, nom,
         kind,
         segpa: /segpa/i.test(enCalques ? layers[0].name : `${page.name} ${page.layers[0]?.name ?? ""}`),
+        sequence: sequenceDe(page, [...entete, ...textes]),
         ...seanceDe(page, [...entete, ...textes]),
         mission: phrase(textes, /^(?:Ma mission|Objectif(?: de la s[ée]ance)?)\s*:\s*(.+)$/i),
         atelier: phrase([...entete, ...textes], /^ATELIER\s*[-–:]\s*(.+)$/),

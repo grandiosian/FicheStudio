@@ -6,8 +6,9 @@ import { renderPage } from "./render";
 import { fines, lireAtelier, supportGlobal, SUPPORTS, type Etape, type Feuille, type Seance, type Support } from "./etapes";
 import { chargerNumerique, etapeNumerique, feuilleNumerique, lienNumerique, listerNumeriques, planNumerique } from "./numerique";
 import { docBrowser } from "./docbrowser";
+import { openGestionnaire } from "./gestionnaire";
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICO: Record<Support, string> = {
   papier: svg("M6 3.5h8.5L19 8v12.5H6z M14 3.5V8.5h5 M9 13h7 M9 16.5h7"),
@@ -17,7 +18,7 @@ const ICO: Record<Support, string> = {
   materiel: svg("M6 9h12v8H6z M12 9V5 M9.5 13h0 M14.5 13h0 M8 17v3 M16 17v3"),
 };
 const pastille = (s: Support, texte = SUPPORTS[s].court) => `<span class="va-sup s-${s}">${ICO[s]}${esc(texte)}</span>`;
-const ORDRE = Object.keys(SUPPORTS) as Support[];
+export const ORDRE = Object.keys(SUPPORTS) as Support[];
 
 type Filtre = "tout" | "papier" | "ordi";
 let filtre: Filtre = "tout";
@@ -80,18 +81,18 @@ function frise(s: Seance): string {
 
 // ------------------------------------------------------------------ rendu
 
-const nb = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
-const compte = (l: Etape[]) => {
+export const nb = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+export const compte = (l: Etape[]) => {
   const n = {} as Record<Support, number>;
   for (const e of fines(l)) n[e.support] = (n[e.support] ?? 0) + 1;
   return n;
 };
-const total = (n: Record<Support, number>) => ORDRE.reduce((t, s) => t + (n[s] ?? 0), 0);
-const bande = (n: Record<Support, number>) => {
+export const total = (n: Record<Support, number>) => ORDRE.reduce((t, s) => t + (n[s] ?? 0), 0);
+export const bande = (n: Record<Support, number>) => {
   const t = total(n);
   return t ? `<div class="va-bande">${ORDRE.filter((s) => n[s]).map((s) => `<i class="s-${s}" style="flex:${n[s]}" title="${SUPPORTS[s].court} : ${nb(n[s], "étape")}"></i>`).join("")}</div>` : "";
 };
-const legende = (n: Record<Support, number>) => ORDRE.filter((s) => n[s]).map((s) => pastille(s, `${SUPPORTS[s].court} ${n[s]}`)).join("");
+export const legende = (n: Record<Support, number>) => ORDRE.filter((s) => n[s]).map((s) => pastille(s, `${SUPPORTS[s].court} ${n[s]}`)).join("");
 
 /** Miniature de la feuille élève ; les identifiants (dégradés, découpes) sont rendus uniques d'une miniature à l'autre. */
 function miniature(doc: Doc, f: Feuille, k: number): string {
@@ -149,6 +150,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
       <span class="ps-title">${svg("M4 5h7v6H4z M13 5h7v6h-7z M4 13h7v6H4z M13 13h7v6h-7z")}Vue de l'atelier</span>
       <span class="ps-doc">${esc(doc.name)}</span>
       <select class="ps-tabs" title="Ateliers ouverts">${store.tabs.map((t, i) => `<option value="${i}" ${i === store.activeTab ? "selected" : ""}>${esc((i === store.activeTab ? doc : t.doc).name)}</option>`).join("")}</select>
+      <button data-k="tous" title="Tous les ateliers de 5e et de 4e, dans l'ordre de l'année">${svg("M4 5h4v4H4z M4 15h4v4H4z M11 7h9 M11 17h9")}<span>Mes ateliers</span></button>
       <button data-k="docs" title="Ouvrir un autre atelier (.af, .fstudio)">${svg("M3.5 6.5h6l2 2h9v10h-17z")}<span>Documents…</span></button>
       <button data-k="num" title="Mettre l'atelier TechnoStudio en face des étapes papier">${ICO.ordi}<span>Version numérique…</span></button>
       <button data-k="close" title="Revenir à l'édition (Échap)">${svg("M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3")}<span>Édition</span></button>
@@ -173,6 +175,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
 
   const on = (sel: string, f: (el: HTMLElement) => void) => root.querySelectorAll<HTMLElement>(sel).forEach((el) => (el.onclick = (e) => { e.preventDefault(); f(el); }));
   on('[data-k="close"]', close);
+  on('[data-k="tous"]', () => { close(); openGestionnaire(); });
   on('[data-k="docs"]', () => docBrowser(ouvrirFichier, "Choisir l'atelier à voir"));
   on('[data-k="num"]', () => void choisirNumerique());
   on('[data-k="delier"]', () => store.commit(() => { delete doc.atelier!.numerique; }));

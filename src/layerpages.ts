@@ -21,9 +21,9 @@ export function layerKind(name: string): LayerKind {
   if (/FICHE\s*_?PEDA|FICHEPEDA/.test(n)) return "peda";
   if (tok("PROF")) return "prof";
   if (tok("S\\d{1,3}") || /SYNTH/.test(n)) return "synthese";
-  if (tok("ER\\d{1,3}") || /EVAL\w*[_\s-]*(R\d|RES)/.test(n)) return "evalres";
-  if (tok("E\\d{1,3}") || /EVAL/.test(n)) return "eval";
-  if (tok("P\\d{1,3}")) return "page";
+  if (tok("ER\\d{1,3}") || /(?<![A-Z])EVAL\w*[_\s-]*(R\d|RES)/.test(n)) return "evalres";
+  if (tok("E\\d{1,3}") || /(?<![A-Z])EVAL/.test(n)) return "eval"; // mais pas « CHEVAL »
+  if (tok("[PF]\\d{1,3}")) return "page"; // F1 : « feuille 1 »
   if (tok("R\\d{1,3}") || /RESSOURCE/.test(n)) return "ressource";
   return "autre";
 }

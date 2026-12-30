@@ -5,6 +5,7 @@ import {
   ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, listerAteliers, miniatureDe, placer,
   ressemblance, rouvrirSources, selonCalendrier, selonSequences, type Atelier, type Etape, type Version,
 } from "./ateliers";
+import { aEnvoyer, toutEnvoyerSurCentrale, type Bilan } from "./envoi";
 import { canPickDir } from "./docbrowser";
 import { centraleAdmin, centraleApi, chargerCalendriers, chargerCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
 import { listerNumeriques, type NumeriqueListe } from "./numerique";
@@ -130,6 +131,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const affiches = tous.filter((a) => montres.includes(a.niveau));
   const sommes = affiches.reduce((t, a) => { for (const [k, v] of Object.entries(compteDe(a))) t[k as Support] = (t[k as Support] ?? 0) + (v ?? 0); return t; }, {} as Record<Support, number>);
   const sansNiveau = tous.filter((a) => !/^[3-6]$/.test(a.niveau)), aRelier = affiches.filter((a) => !a.versions.length).length;
+  const nEnvoi = aEnvoyer(tous).length;
   const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
   const choisir = canPickDir();
   root.innerHTML = `
@@ -139,10 +141,11 @@ function rendre(root: HTMLElement, cx: Contexte) {
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
       ${choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
         : `<label class="ga-fichier">Choisir un dossier…<input type="file" webkitdirectory multiple hidden></label>`}
+      ${centraleApi && nEnvoi ? `<button data-k="envoyer" class="primary-inline" title="Copie sur votre Centrale, visible de vous seul, les ateliers qui n'y sont pas encore. Rien n'y est remplacé.">☁ Tout envoyer sur la Centrale (${nEnvoi})</button>` : ""}
       <button data-k="close" title="Revenir à l'édition (Échap)">Édition</button></header>
     <main class="va-main">
       <div class="ga-tete"><span class="va-legende">${legende(sommes)}</span>
-        ${aRelier ? `<span class="muted">${aRelier === 1 ? "1 fichier à relier" : `${aRelier} fichiers à relier`} : « ${choisir ? "Ajouter un dossier" : "Choisir un dossier"} », puis le dossier qui contient 4EME et 5EME.</span>` : ""}</div>
+        ${aRelier ? `<span class="muted">${aRelier === 1 ? "1 fichier à relier" : `${aRelier} fichiers à relier`} : « ${choisir ? "Ajouter un dossier" : "Choisir un dossier"} », puis le dossier qui contient 4EME et 5EME, pour voir les miniatures et ouvrir les feuilles.</span>` : ""}</div>
       <div class="ga-niveaux ${montres.length > 1 ? "deux" : ""}">${sections}</div>
       ${sansNiveau.length ? `<section class="ga-niveau"><header><h4>Niveau non lu sur les feuilles</h4></header><div class="ga-cartes">${sansNiveau.map((a) => carte(a, false, 0)).join("")}</div></section>` : ""}
     </main>`;
@@ -176,6 +179,14 @@ function rendre(root: HTMLElement, cx: Contexte) {
   clic('[data-k="close"]', cx.close);
   clic('[data-k="dossier"]', () => void cx.agir(() => ajouterDossier(dire)));
   clic('[data-k="fichiers"]', () => void cx.agir(() => ajouterFichiers(dire)));
+  clic('[data-k="envoyer"]', (el) => {
+    (el as HTMLButtonElement).disabled = true;
+    void cx.agir(async () => {
+      const b = await toutEnvoyerSurCentrale(tous, dire);
+      await chargerDocumentsCentrale(dire);
+      montrerBilan(b);
+    });
+  });
   clic('[data-k="rouvrir"]', () => void cx.agir(() => rouvrirSources(dire)));
   const champ = root.querySelector<HTMLInputElement>(".ga-fichier input");
   if (champ) champ.onchange = () => { const l = [...(champ.files ?? [])]; if (l.length) void cx.agir(() => ajouterListe(l, dire)); };
@@ -202,7 +213,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
       ranger(glisse!, +z.dataset.depot!);
     };
   });
-  // miniatures des fichiers Affinity, l'une après l'autre
+  // miniatures, l'une après l'autre
   void (async () => {
     for (const el of root.querySelectorAll<HTMLElement>("[data-mini]")) {
       const url = await miniatureDe(parCle.get(el.dataset.mini!)!);
@@ -210,6 +221,26 @@ function rendre(root: HTMLElement, cx: Contexte) {
       if (url) el.innerHTML = `<img src="${url}" alt="">`;
     }
   })();
+}
+
+/** Compte rendu de l'envoi : ce qui est parti, ce qui était déjà là, ce qui manque. */
+function montrerBilan(b: Bilan) {
+  document.querySelector(".modal")?.remove();
+  const box = document.createElement("div");
+  box.className = "modal";
+  const bloc = (titre: string, l: string[]) => (l.length ? `<h4>${titre}</h4><ul class="ga-bilan">${l.map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
+  box.innerHTML = `<div class="modal-card ga-detail"><h3>${b.envoyes.length ? `${nb(b.envoyes.length, "atelier")} sur la Centrale <small>${(b.octets / 1048576).toFixed(0)} Mo</small>` : "Aucun nouvel atelier envoyé"}</h3>
+    ${bloc("Pas envoyés", b.echecs.map((e) => `${esc(e.titre)} : ${esc(e.erreur)}`))}
+    ${bloc("Images introuvables dans vos dossiers", b.images.map((i) => `${esc(i.titre)} : ${i.noms.slice(0, 5).map(esc).join(", ")}${i.noms.length > 5 ? ` et ${i.noms.length - 5} autres` : ""}`))}
+    ${b.images.length ? `<p class="hint">Pour les ajouter : ouvrez l'atelier, bouton « Images… », puis « Enregistrer ».</p>` : ""}
+    ${bloc("Déjà sur la Centrale, gardés tels quels", b.gardes.map(esc))}
+    ${bloc("Envoyés", b.envoyes.map(esc))}
+    <div class="btnrow end"><button data-k="fermer">Fermer</button></div></div>`;
+  document.body.appendChild(box);
+  box.onkeydown = (e) => { if (e.key === "Escape") box.remove(); };
+  const fermer = box.querySelector<HTMLElement>('[data-k="fermer"]')!;
+  fermer.onclick = () => box.remove();
+  fermer.focus();
 }
 
 /** Résumé d'un atelier : objectif, parties, et ses versions à ouvrir. */

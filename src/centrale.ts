@@ -201,6 +201,38 @@ export async function enregistrerDocument(nom: string, json: string): Promise<vo
   await lireJson(await fetch(urlDoc(nom), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: json }));
   marquerSurCentrale(nom);
 }
+/** Envoi groupé : rend faux, sans rien toucher, si un document de ce nom est déjà sur la Centrale. */
+export async function ajouterDocument(nom: string, json: string): Promise<boolean> {
+  const r = await fetch(urlDoc(nom, "&nouveau"), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: json });
+  if (r.status === 409) return false;
+  await lireJson(r);
+  marquerSurCentrale(nom);
+  return true;
+}
+/** Résumé et miniature gardés avec chaque document : « Mes ateliers » s'affiche sans télécharger les documents. */
+export interface ResumeCentrale { taille: number; maj: number; lecture: number; resume: unknown; mini: string | null }
+export async function chargerResumes(): Promise<Record<string, ResumeCentrale>> {
+  return (await lireJson(await fetch(`${centraleApi}?resumes`, { cache: "no-store", credentials: "same-origin" }))).resumes ?? {};
+}
+export async function enregistrerResume(nom: string, r: Pick<ResumeCentrale, "lecture" | "resume" | "mini">): Promise<void> {
+  await lireJson(await fetch(`${centraleApi}?resume=${encodeURIComponent(nom)}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) }));
+}
+/** Anciens ateliers gardés tels quels (PDF, diaporama, dessin Affinity). */
+const urlPiece = (nom: string) => `${centraleApi}?piece=${encodeURIComponent(nom)}`;
+export async function listerPieces(): Promise<CentraleDocument[]> {
+  return (await lireJson(await fetch(`${centraleApi}?pieces`, { cache: "no-store", credentials: "same-origin" }))).pieces ?? [];
+}
+export async function chargerPiece(nom: string): Promise<File> {
+  const r = await fetch(urlPiece(nom), { cache: "no-store", credentials: "same-origin" });
+  if (!r.ok) await lireJson(r);
+  return new File([await r.blob()], nom, { type: /\.pdf$/i.test(nom) ? "application/pdf" : "application/octet-stream" });
+}
+export async function ajouterPiece(nom: string, f: Blob): Promise<boolean> {
+  const r = await fetch(urlPiece(nom), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream" }, body: f });
+  if (r.status === 409) return false;
+  await lireJson(r);
+  return true;
+}
 export async function retirerDocument(nom: string): Promise<void> {
   await lireJson(await fetch(urlDoc(nom, "&supprimer"), { method: "POST", credentials: "same-origin" }));
 }

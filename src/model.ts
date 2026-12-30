@@ -374,3 +374,23 @@ export function sectionRects(p: Page): { x: number; y: number; w: number; h: num
   }
   return out;
 }
+
+// ------------------------------------------------------------------ corrigés
+
+/** Calque ou groupe de correction (« P01_Corr »…). */
+export const isCorrection = (n: SceneNode) => n.type === "group" && /(_|\s|^)corr(ig[ée])?(_|\s|$)/i.test(n.name);
+/** Calque des pastilles de compétences (« P01_Comp »…), réservé à l'enseignant. */
+const isCompetences = (n: SceneNode) => n.type === "group" && /_comp$/i.test(n.name);
+
+export type DocVersion = "ecran" | "eleve" | "corrige";
+/** Document à exporter : tel qu'affiché, version élève (corrigés, étapes de correction et pastilles « _Comp » masqués)
+ *  ou corrigé (calques « _Corr » affichés). Le document ouvert n'est pas modifié ; les paragraphes restent partagés. */
+export function docVersion(doc: Doc, v: DocVersion): Doc {
+  if (v === "ecran") return doc;
+  const visit = <T extends SceneNode>(n: T): T => {
+    if (isCorrection(n)) return { ...n, visible: v === "corrige" };
+    if (v === "eleve" && (n.step || isCompetences(n))) return { ...n, visible: false };
+    return n.type === "group" ? { ...n, children: n.children.map(visit) } : n;
+  };
+  return { ...doc, pages: doc.pages.map((p) => ({ ...p, layers: p.layers.map(visit) })) };
+}

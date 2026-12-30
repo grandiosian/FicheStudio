@@ -188,3 +188,22 @@ export function trimForArrows(sps: SubPath[], s: Stroke): SubPath[] {
     return { ...sp, points: pts };
   });
 }
+
+/** Points qui bornent des chemins : sommets et points des courbes (échantillonnées), pour leur boîte englobante. */
+export function subpathPoints(sps: SubPath[]): Vec[] {
+  const out: Vec[] = [];
+  for (const sp of sps) {
+    const n = sp.closed ? sp.points.length : sp.points.length - 1;
+    out.push(...sp.points.map((p) => ({ x: p.x, y: p.y })));
+    for (let i = 0; i < n; i++) {
+      const a = sp.points[i], b = sp.points[(i + 1) % sp.points.length];
+      if (!a.out && !b.in) continue;
+      const c = a.out ?? a, d = b.in ?? b;
+      for (let k = 1; k < 16; k++) {
+        const t = k / 16, u = 1 - t;
+        out.push({ x: u * u * u * a.x + 3 * u * u * t * c.x + 3 * u * t * t * d.x + t * t * t * b.x, y: u * u * u * a.y + 3 * u * u * t * c.y + 3 * u * t * t * d.y + t * t * t * b.y });
+      }
+    }
+  }
+  return out;
+}

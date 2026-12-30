@@ -30,7 +30,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   renommer, ordonner), cadres de texte riches (police, corps, gras, italique, souligné,
   couleur, alignement, interligne), images, alignement/répartition, magnétisme.
 - **Dessin vectoriel** : rectangle (coins arrondis), ellipse, triangle, losange, flèche,
-  ligne, plume de Bézier, édition des nœuds (A ; Alt-clic = point lisse/anguleux,
+  ligne (avec pointe de flèche au début, à la fin ou aux deux bouts), plume de Bézier, édition des nœuds (A ; Alt-clic = point lisse/anguleux,
   Suppr = retirer un nœud), conversion en courbes, masques, groupes.
 - **Opérations booléennes** (panneau de droite, plusieurs formes ou courbes sélectionnées) : Union,
   Soustraire (les objets du dessus retirés de celui du dessous), Intersection, Exclure, Diviser
@@ -73,11 +73,15 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   « ＋ Calque » y ajoutent vos propres blocs (gardés dans le navigateur).
 - **Numérotation des ateliers** : paragraphes « titre numéroté » de niveau 1 à 3, nomenclatures
   1 · 1.1 · 1.1.1 / I · a · 1 / A · A1 · A1.a / 1 · a · i, recommencée par document, feuille ou partie.
+- **Calque de correction** (bouton « ✓ Corr » du panneau Calques) : crée ou choisit le calque « …_Corr » du calque actif ;
+  un texte posé dedans prend le style « Réponse » (vert, gras). Dans un document à la charte, un nouveau texte prend
+  le style courant de la charte.
 - **Calques** : couleur d'étiquette par calque ou groupe (reprise depuis et vers Affinity).
 - **Images liées** : une image peut être liée (URL, ou fichier du disque dans Chrome/Edge) au lieu
   d'être copiée ; seule la référence est enregistrée. « Intégrer » / « Relier… » dans les propriétés.
 - **Exports** : PDF vectoriel intelligent (un fichier, un par feuille ou un par partie, nommés
-  d'après les feuilles, ZIP, série CSV, polices intégrées), impression du navigateur, SVG par
+  d'après les feuilles, ZIP, série CSV, polices intégrées ; **version élève, corrigé ou les deux**, dégradés et
+  pointes de flèche compris ; un caractère absent de la police, comme → ou ✓, est pris dans une autre), impression du navigateur, SVG par
   page, format natif **`.fstudio`** (les anciens `.fiche.json` s'ouvrent toujours), et **script Affinity**.
 - Annuler/rétablir (200 niveaux), sauvegarde automatique locale (IndexedDB).
 - **Barre d'outils** en groupes : sélection (V, A, H) · dessin (P, L, M, E) · texte (T) · insertion
@@ -243,7 +247,8 @@ La charte ([docs/charte_ateliers.md](docs/charte_ateliers.md)) est intégrée :
   avec une classe, les pastilles sont figées sur son numéro et sa couleur ;
 - **Tableau** (icône de la barre d'outils : grille à survoler pour choisir rangées × colonnes ; ou panneau Propriétés) : rangées, colonnes, rangée et colonne de titre, largeur, hauteur
   des cases. Le tableau est un dossier de calques : une rangée par groupe, chaque case = rectangle +
-  texte ; en-têtes bleu clair, contours bleus ;
+  texte ; en-têtes bleu clair, contours bleus. Tableau sélectionné : largeur de chaque colonne, hauteur de chaque
+  rangée, ajout ou retrait d'une rangée ou d'une colonne ;
 - nuancier de la charte sous chaque couleur, et **styles de texte de la charte** (corps, puces,
   titres, étiquettes…, interligne 1,12 et espace après 0,35 × corps).
 

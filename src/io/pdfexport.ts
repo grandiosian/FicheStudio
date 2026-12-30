@@ -2,17 +2,17 @@
 // l'ordinateur intégrées (API Local Font Access), un fichier unique, un fichier par feuille
 // ou par partie de feuille, nommés d'après les feuilles ; ZIP s'il y a plusieurs fichiers.
 import {
-  PDFDocument, PDFFont, PDFName, PDFPage, StandardFonts,
+  PDFDict, PDFDocument, PDFFont, PDFName, PDFOperator, PDFOperatorNames, PDFPage, StandardFonts,
   appendBezierCurve, beginText, clip, closePath, concatTransformationMatrix, drawObject, endPath, endText,
   fill, fillAndStroke, lineTo, moveTo, popGraphicsState, pushGraphicsState, setDashPattern, setFillingRgbColor,
   setCharacterSpacing, setFontAndSize, setGraphicsState, setLineCap, setLineJoin, setLineWidth, setStrokingRgbColor, setTextMatrix,
-  showText, stroke, LineCapStyle, LineJoinStyle, type PDFOperator,
+  showText, stroke, LineCapStyle, LineJoinStyle,
 } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { zipSync } from "fflate";
 import type { BlendMode, Doc, Mat, Paint, Paragraph, Run, SceneNode, SubPath } from "../model";
 import { BLEND_MODES, masterAreas, sectionRects } from "../model";
-import { apply, shapeToSubpaths } from "../geom";
+import { apply, arrowHeadsD, boxOfPoints, shapeToSubpaths, subpathPoints, trimForArrows } from "../geom";
 import { cssFont, layoutText } from "../textlayout";
 import { boundColor, computeNumbering, fileName, prepareText, varsFor } from "../templates";
 import { cutLines, masterLayerMatrix } from "../render";
@@ -26,6 +26,7 @@ export interface PdfOptions {
   series: boolean;            // une copie par ligne de données
   pattern: string;            // motif du nom de fichier
   zip: boolean;
+  suffix?: string; // version exportée (« - élève », « - corrigé »), ajoutée au nom des fichiers
   cutMarks: boolean;
   systemFonts: boolean;
 }
@@ -148,13 +149,39 @@ class Fonts {
     this.cache.set(key, font);
     return font;
   }
-}
 
-/** Texte encodable par la police (les polices standard ne couvrent que WinAnsi). */
-function safeText(f: PDFFont, s: string): string {
-  try { f.encodeText(s); return s; } catch {
-    return Array.from(s).map((ch) => { try { f.encodeText(ch); return ch; } catch { return "?"; } }).join("");
+  private sets = new Map<PDFFont, Set<number>>();
+  private has(f: PDFFont, ch: string): boolean {
+    let s = this.sets.get(f);
+    if (!s) { s = new Set(f.getCharacterSet()); this.sets.set(f, s); }
+    return s.has(ch.codePointAt(0)!);
   }
+
+  /** Texte découpé selon la police qui possède chaque caractère : →, ✓, ☐… manquent souvent dans la police du texte ;
+   *  l'écran en prend une autre, le PDF aussi (polices de l'ordinateur, puis Symbol et Zapf Dingbats). */
+  async split(f: PDFFont, s: string, r: Run): Promise<[PDFFont, string][]> {
+    const out: [PDFFont, string][] = [];
+    for (const ch of Array.from(s)) {
+      let g: PDFFont | null = this.has(f, ch) ? f : null;
+      for (const font of g ? [] : ["Arial", "Arial Unicode MS", "Apple Symbols", "Segoe UI Symbol"]) {
+        const q = { ...r, font };
+        if (!(this.system && pickLocal(q)) && !pickUser(q)) continue; // absente de ce poste
+        const c = await this.get(q);
+        if (this.has(c, ch)) { g = c; break; }
+      }
+      for (const name of g ? [] : [StandardFonts.Symbol, StandardFonts.ZapfDingbats]) {
+        let c = this.cache.get(name);
+        if (!c) { c = await this.pdf.embedFont(name); this.cache.set(name, c); }
+        if (this.has(c, ch)) { g = c; break; }
+      }
+      const t = g ? ch : "?";
+      if (!g) this.absent.add(ch);
+      const last = out[out.length - 1];
+      if (last && last[0] === (g ?? f)) last[1] += t; else out.push([g ?? f, t]);
+    }
+    return out;
+  }
+  absent = new Set<string>();
 }
 
 // ------------------------------------------------------------------ peintre
@@ -222,10 +249,15 @@ class Painter {
   }
 
   private vector(n: Extract<SceneNode, { type: "shape" | "path" }>, opacity: number, m?: Mat) {
-    const sps = n.type === "shape" ? shapeToSubpaths(n) : n.subpaths;
+    const all = n.type === "shape" ? shapeToSubpaths(n) : n.subpaths;
+    const sps = n.type === "path" ? trimForArrows(all, n.stroke) : all; // le trait s'arrête dans la pointe de flèche
+    const bound = boundColor(n.bind?.fill, this.vars);
+    if (!bound && (n.fill.type === "linear" || n.fill.type === "radial")) {
+      this.gradient(n.fill, all, opacity, m);
+      n = { ...n, fill: { type: "none" } };
+    }
     const f = solidOf(n.fill, boundColor(n.bind?.fill, this.vars));
     const st = n.stroke.width > 0 ? solidOf(n.stroke.paint, boundColor(n.bind?.stroke, this.vars)) : null;
-    if (n.fill.type === "linear" || n.fill.type === "radial") this.warn.add("dégradés exportés en couleur unie");
     if (!f && !st) return;
     this.ops.push(pushGraphicsState());
     this.alpha((f?.o ?? 1) * opacity, (st?.o ?? 1) * opacity);
@@ -239,6 +271,48 @@ class Painter {
     this.path(sps, m);
     this.ops.push(f && st ? fillAndStroke() : f ? fill() : stroke());
     this.ops.push(popGraphicsState());
+    if (st && n.type === "path" && (n.stroke.arrowStart || n.stroke.arrowEnd)) {
+      // pointes : polygones pleins de la couleur du trait (mêmes sommets qu'à l'écran)
+      const heads = arrowHeadsD(all, n.stroke).split("Z").map((d) => [...d.matchAll(/(-?[\d.e-]+),(-?[\d.e-]+)/g)].map((q) => ({ x: +q[1], y: +q[2] }))).filter((q) => q.length > 2);
+      this.ops.push(pushGraphicsState());
+      this.alpha((st.o ?? 1) * opacity, 1);
+      this.ops.push(setFillingRgbColor(...rgbOf(st.c)));
+      this.path(heads.map((points) => ({ closed: true, points })), m);
+      this.ops.push(fill(), popGraphicsState());
+    }
+  }
+
+  /** Dégradé linéaire ou radial, dans la forme, sur sa boîte englobante (comme à l'écran). */
+  private gradient(p: Extract<Paint, { type: "linear" | "radial" }>, sps: SubPath[], opacity: number, m?: Mat) {
+    if (!p.stops.length) return;
+    const b = boxOfPoints(subpathPoints(sps));
+    const ctx = this.pdf.context, st = [...p.stops].sort((a, c) => a.offset - c.offset);
+    if (st.length === 1) st.push({ ...st[0], offset: 1 });
+    const part = (c0: readonly number[], c1: readonly number[]) => ctx.obj({ FunctionType: 2, Domain: [0, 1], C0: [...c0], C1: [...c1], N: 1 });
+    const fns = st.slice(1).map((s, i) => part(rgbOf(st[i].color), rgbOf(s.color)));
+    const lo = st[0].offset, hi = Math.max(st[st.length - 1].offset, lo + 1e-3);
+    const fn = fns.length === 1 ? fns[0] : ctx.obj({ FunctionType: 3, Domain: [lo, hi], Functions: fns, Bounds: st.slice(1, -1).map((s) => s.offset), Encode: fns.flatMap(() => [0, 1]) });
+    const t = fns.length === 1 ? [0, 1] : [lo, hi]; // une seule étape : la fonction va de 0 à 1 entre les deux couleurs
+    let coords: number[];
+    if (p.type === "linear") {
+      const r = (p.angle * Math.PI) / 180, dx = Math.cos(r) / 2, dy = Math.sin(r) / 2;
+      const at = (k: number) => [0.5 - dx + 2 * dx * k, 0.5 - dy + 2 * dy * k];
+      coords = [...at(lo), ...at(hi)];
+    } else coords = [0.5, 0.5, lo / 2, 0.5, 0.5, hi / 2];
+    const sh = ctx.register(ctx.obj({ ShadingType: p.type === "linear" ? 2 : 3, ColorSpace: "DeviceRGB", Coords: coords, Domain: t, Function: fn, Extend: [true, true] }));
+    const res = this.page.node.normalizedEntries().Resources;
+    let dict = res.lookupMaybe(PDFName.of("Shading"), PDFDict);
+    if (!dict) { dict = ctx.obj({}) as PDFDict; res.set(PDFName.of("Shading"), dict); }
+    const name = PDFName.of(`Sh${dict.keys().length}`);
+    dict.set(name, sh);
+    this.ops.push(pushGraphicsState());
+    // opacité moyenne des étapes : le PDF n'a pas d'opacité par étape sans masque
+    const o = st.reduce((k, s) => k + s.opacity, 0) / st.length;
+    this.alpha(o * opacity, 1);
+    this.path(sps, m);
+    this.ops.push(clip(), endPath());
+    if (m) this.ops.push(concatTransformationMatrix(...m));
+    this.ops.push(concatTransformationMatrix(b.w || 1, 0, 0, b.h || 1, b.x, b.y), PDFOperator.of(PDFOperatorNames.ShadingFill, [name]), popGraphicsState());
   }
 
   private async image(n: Extract<SceneNode, { type: "image" }>, opacity: number) {
@@ -270,8 +344,11 @@ class Painter {
         if (!s.text) continue;
         const y = l.y - (r.rise ?? 0); // exposant, indice
         const f = await this.fonts.get(r);
-        let key = this.fontKeys.get(f);
-        if (!key) { key = this.page.node.newFontDictionary(f.name, f.ref); this.fontKeys.set(f, key); }
+        const keyOf = (g: PDFFont) => {
+          let key = this.fontKeys.get(g);
+          if (!key) { key = this.page.node.newFontDictionary(g.name, g.ref); this.fontKeys.set(g, key); }
+          return key;
+        };
         this.ops.push(pushGraphicsState());
         this.alpha(r.opacity * opacity, r.opacity * opacity);
         this.ops.push(setFillingRgbColor(...rgbOf(r.color)));
@@ -287,14 +364,17 @@ class Painter {
             x += ctx.measureText(w).width + tk(w);
           }
         } else pieces.push([s.text, s.x]);
-        for (const [str, x] of pieces) {
-          const txt = safeText(f, str);
-          // largeur calée sur la composition : la mise en page reste exacte même si la police est remplacée
-          const want = ctx.measureText(str).width, got = f.widthOfTextAtSize(txt, r.size);
-          const hs = got > 0 && want > 0 ? Math.max(0.5, Math.min(1.5, want / got)) : 1;
-          // interlettrage : espacement PDF (Tc), compensé de l'échelle horizontale du texte
-          const tc = r.tracking ? setCharacterSpacing((r.tracking * r.size) / hs) : null;
-          this.ops.push(beginText(), setFontAndSize(key, r.size), ...(tc ? [tc] : []), setTextMatrix(hs, 0, 0, -1, x, y), showText(f.encodeText(txt)), endText());
+        for (const [whole, x0] of pieces) {
+          let x = x0;
+          for (const [g, txt] of await this.fonts.split(f, whole, r)) {
+            // largeur calée sur la composition : la mise en page reste exacte même si la police est remplacée
+            const want = ctx.measureText(txt).width, got = g.widthOfTextAtSize(txt, r.size);
+            const hs = got > 0 && want > 0 ? Math.max(0.5, Math.min(1.5, want / got)) : 1;
+            // interlettrage : espacement PDF (Tc), compensé de l'échelle horizontale du texte
+            const tc = r.tracking ? setCharacterSpacing((r.tracking * r.size) / hs) : null;
+            this.ops.push(beginText(), setFontAndSize(keyOf(g), r.size), ...(tc ? [tc] : []), setTextMatrix(hs, 0, 0, -1, x, y), showText(g.encodeText(txt)), endText());
+            x += want + (r.tracking ? r.tracking * r.size * Array.from(txt).length : 0);
+          }
         }
         if (r.underline) {
           const w = s.width;
@@ -392,12 +472,13 @@ async function buildPdf(doc: Doc, sheets: Sheet[], opts: PdfOptions, warn: Set<s
         }
       }
     }
-    p.vars = varsFor(doc, sh.pageIndex, sh.section ?? 0, sh.row);
+    p.vars = varsFor(doc, sh.pageIndex, sh.section ?? -1, sh.row);
     for (const l of page.layers) await p.node(l);
     if (opts.cutMarks && sh.section === null) for (const [x1, y1, x2, y2] of cutLines(page)) p.cut(x1, y1, x2, y2, CUT.width * page.width / 2480);
     p.ops.push(popGraphicsState());
     pdfPage.pushOperators(...p.ops);
   }
+  if (fonts.absent.size) warn.add(`caractères absents des polices, remplacés par « ? » : ${[...fonts.absent].join(" ")}`);
   if (fonts.missing.size) warn.add(`polices remplacées par Helvetica (ajoutez-les dans « Polices… ») : ${[...fonts.missing].join(", ")}`);
   return pdf.save();
 }
@@ -407,6 +488,7 @@ export async function exportPdf(doc: Doc, opts: PdfOptions, progress: (msg: stri
   if (opts.systemFonts && !(await loadLocalFonts())) opts = { ...opts, systemFonts: false };
   await listUserFonts();
   const rows: (Record<string, string> | null)[] = opts.series && doc.data.rows.length ? doc.data.rows : [null];
+  opts = { ...opts, pattern: opts.pattern + (opts.suffix ?? "") };
   const files: { name: string; sheets: Sheet[] }[] = [];
   if (opts.split === "single") {
     // tout dans un seul fichier (en série : toutes les copies à la suite)
@@ -414,7 +496,7 @@ export async function exportPdf(doc: Doc, opts: PdfOptions, progress: (msg: stri
     files.push({ name: fileName(opts.pattern, varsFor(doc, 0, 0, rows.length === 1 ? rows[0] : null)), sheets });
   } else for (const row of rows) {
     doc.pages.forEach((p, i) => {
-      if (opts.split === "sheet") files.push({ name: fileName(opts.pattern, varsFor(doc, i, 0, row)), sheets: [{ pageIndex: i, section: null, row }] });
+      if (opts.split === "sheet") files.push({ name: fileName(opts.pattern, varsFor(doc, i, -1, row)), sheets: [{ pageIndex: i, section: null, row }] });
       else sectionRects(p).forEach((_, s) => files.push({ name: fileName(opts.pattern, varsFor(doc, i, s, row)), sheets: [{ pageIndex: i, section: (p.sections ?? 1) > 1 ? s : null, row }] }));
     });
   }
@@ -432,7 +514,7 @@ export async function exportPdf(doc: Doc, opts: PdfOptions, progress: (msg: stri
   }
   const names = Object.keys(out);
   if (names.length > 1 && opts.zip) {
-    download(`${fileName("{document}", varsFor(doc, 0, 0))}.zip`, zipSync(out, { level: 0 }), "application/zip");
+    download(`${fileName("{document}", varsFor(doc, 0, 0))}${opts.suffix ?? ""}.zip`, zipSync(out, { level: 0 }), "application/zip");
   } else {
     for (const [i, n] of names.entries()) setTimeout(() => download(n, out[n], "application/pdf"), i * 400);
   }

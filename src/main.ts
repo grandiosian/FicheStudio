@@ -17,7 +17,7 @@ import { showCharte, checkCharteDialog, variantDialog } from "./charteview";
 import { initPanels, refreshCompetencesPanel, tablePicker, templatePicker, copyCharteToLayers } from "./panels";
 import { closeTextEditor, isEditingText, openTextEditor } from "./textedit";
 import { copySelection, deleteSelection, duplicate, groupSelection, moveSelection, paste, ungroupSelection } from "./ops";
-import { newDoc, newImage, uid } from "./model";
+import { docVersion, newDoc, newImage, uid, type DocVersion } from "./model";
 import { renderPage } from "./render";
 import { importAffinity } from "./io/afimport";
 import { buildAffinityScript } from "./io/affinityExport";
@@ -159,6 +159,12 @@ function pdfDialog(series = false) {
       <label><input type="radio" name="split" value="sheet"> Un PDF par feuille <small>nommé d'après la feuille</small></label>
       <label ${multi ? "" : "class=\"dim\""}><input type="radio" name="split" value="section" ${multi ? "" : "disabled"}> Un PDF par partie de feuille <small>${multi ? "chaque partie découpée à son format" : "aucune feuille découpée"}</small></label>
     </fieldset>
+    <fieldset><legend>Version</legend>
+      <label><input type="radio" name="version" value="ecran" checked> Comme à l'écran <small>les calques masqués ne sortent pas</small></label>
+      <label><input type="radio" name="version" value="eleve"> Élève <small>sans les corrigés</small></label>
+      <label><input type="radio" name="version" value="corrige"> Corrigé <small>avec les corrigés, même masqués</small></label>
+      <label><input type="radio" name="version" value="deux"> Élève et corrigé <small>deux exports</small></label>
+    </fieldset>
     <fieldset><legend>Contenu</legend>
       <label><input type="checkbox" name="series" ${series ? "checked" : ""} ${d.data.rows.length ? "" : "disabled"}> Un exemplaire par ligne de données <small>${d.data.rows.length ? `${d.data.rows.length} ligne(s) du CSV` : "aucun CSV importé"}</small></label>
       <label><input type="checkbox" name="cut" checked> Lignes de découpe entre les parties</label>
@@ -200,8 +206,10 @@ function pdfDialog(series = false) {
   };
   box.querySelector<HTMLElement>('[data-k="print"]')!.onclick = () => {
     const ser = (f.elements.namedItem("series") as HTMLInputElement).checked;
+    const v = (f.elements.namedItem("version") as RadioNodeList).value;
+    if (v === "deux") { box.querySelector<HTMLElement>(".progress")!.textContent = "Pour imprimer, choisissez la version élève ou le corrigé."; return; }
     box.remove();
-    printPdf(d, ser ? d.data.rows : [previewVars()]);
+    printPdf(docVersion(d, v as DocVersion), ser ? d.data.rows : [previewVars()]);
   };
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -216,7 +224,13 @@ function pdfDialog(series = false) {
     const prog = box.querySelector<HTMLElement>(".progress")!;
     f.querySelectorAll("button").forEach((b) => (b.disabled = true));
     try {
-      const warns = await (await pdfModule()).exportPdf(d, opts, (m) => (prog.textContent = m));
+      const v = (f.elements.namedItem("version") as RadioNodeList).value as DocVersion | "deux";
+      const warns: string[] = [];
+      for (const one of v === "deux" ? ["eleve", "corrige"] as const : [v]) {
+        const name = one === "ecran" ? "" : one === "eleve" ? " - élève" : " - corrigé";
+        const w = await (await pdfModule()).exportPdf(docVersion(d, one), { ...opts, suffix: name }, (m) => (prog.textContent = m));
+        for (const x of w) if (!warns.includes(x)) warns.push(x);
+      }
       box.remove();
       status(`PDF exporté${warns.length ? ` — ${warns.join(" ; ")}` : "."}`, false);
     } catch (err) {
@@ -438,7 +452,7 @@ function buildTopbar() {
   libellesCentrale();
   selecteurAuCentre();
   document.querySelectorAll<HTMLElement>("[data-act]").forEach((b) => {
-    b.onclick = () => { b.closest("details")?.removeAttribute("open"); ACTIONS[b.dataset.act!]?.(); };
+    b.onclick = () => { b.closest("details.menu")?.removeAttribute("open"); ACTIONS[b.dataset.act!]?.(); };
   });
   document.addEventListener("view", () => { $("#zoom").textContent = `${Math.round(view.zoom * (store.doc.dpi / 96) * 100)} %`; });
   document.addEventListener("click", (e) => {

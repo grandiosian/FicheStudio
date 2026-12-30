@@ -177,7 +177,7 @@ export function renderPage(doc: Doc, page: Page, opts: RenderOpts = {}): { defs:
       c.opts.isolate = iso;
     });
   }
-  c.vars = varsFor(doc, pi, 0, opts.row ?? null);
+  c.vars = varsFor(doc, pi, -1, opts.row ?? null);
   parts.push(...page.layers.map((l) => renderNode(c, l)));
   if (opts.cutMarks !== false)
     for (const [x1, y1, x2, y2] of cutLines(page)) {

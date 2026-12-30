@@ -53,7 +53,7 @@ async function preparer(b: Blob, nom: string): Promise<{ mime: string; data: str
 }
 
 /** Copie les images dans le document ; renvoie les noms de celles qui manquent. */
-async function integrer(doc: Doc, images: ReturnType<typeof rangerImages>): Promise<string[]> {
+export async function integrer(doc: Doc, images: ReturnType<typeof rangerImages>): Promise<string[]> {
   const manquantes: string[] = [];
   // les fichiers sont cherchés avant toute copie : le choix entre homonymes compare les chemins de toutes les images liées
   const choix = Object.keys(doc.assets).filter((k) => !doc.assets[k].data).map((k) => ({ k, f: trouverImage(doc, k, images) }));
@@ -96,7 +96,7 @@ export async function toutEnvoyerSurCentrale(l: Atelier[], progres: Progres): Pr
             bilan.octets += json.length;
             if (manquantes.length) bilan.images.push({ titre, noms: manquantes });
             // la carte n'est qu'un raccourci : sans elle, FicheStudio relira le document
-            await enregistrerResume(nom, await carteCentrale(v)).catch(() => {});
+            await enregistrerResume(nom, await carteCentrale(v, doc)).catch(() => {});
           }
         }
       }

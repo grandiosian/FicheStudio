@@ -44,7 +44,8 @@ Pas de tests automatisés : vérifier dans le navigateur (voir « Vérifier » p
 | `assets.ts`, `imagemanager.ts` | Images intégrées ou liées, relocalisation des sources |
 | `etapes.ts`, `vueatelier.ts`, `numerique.ts` | Vue de l'atelier : lecture des séances et étapes (étiquettes ORDI / PAPIER, minutes des binômes), écran, atelier TechnoStudio mis en face. Seuls les choix de l'enseignant sont gardés (`doc.atelier`) |
 | `ateliers.ts`, `gestionnaire.ts`, `envoi.ts` (copie sur la Centrale, sans rien remplacer), `ateliers-base.json`, `ateliers-anciens.json` | « Mes ateliers » : dossiers reliés, résumé de chaque atelier (gardé dans IndexedDB ; augmenter `LECTURE` quand `etapes.ts` lit autrement), ordre d'après la Centrale (`?calendriers`) ou un seul atelier par séquence (à numéro égal sur les feuilles, `place` puis ordre des lignes de `ateliers-base.json`) ; écran |
-| `reimport.ts` | Réimport du `.af` d'origine en gardant les ajouts faits dans FicheStudio |
+| `reimport.ts` | Réimport du `.af` d'origine en gardant les ajouts faits dans FicheStudio (feuilles appariées par leur contenu, ou par le calque d'où elles viennent ; une feuille garde son nom, qui repère l'avancement) |
+| `miseajour.ts` | « Mettre à jour les ateliers modifiés » : fichiers changés depuis l'envoi, étapes de correction décalées, remplacement sur la Centrale (version précédente gardée) |
 | `charte*.ts`, `competences.ts`, `templates.ts`, `library.ts` | Charte des ateliers, compétences du programme, variables `{{…}}`, blocs |
 | `present*.ts`, `projector.ts`, `textfs.ts` | Mode présentation, double vue (vidéoprojecteur), corrigé plein écran |
 

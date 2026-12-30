@@ -5,7 +5,7 @@ import { parseNative } from "./io/export";
 import { pageToSvg } from "./render";
 import { fines, lireAtelier, type Support } from "./etapes";
 import { afThumbnail, kvGet, kvSet, scanDir, type DirHandle, type DocEntry } from "./docbrowser";
-import { centraleApi, chargerDocument, chargerPiece, chargerResumes, enregistrerResume, listerDocuments, listerPieces, nomDocumentCentrale, type CalendrierLigne } from "./centrale";
+import { centraleApi, chargerDocument, chargerPiece, chargerResumes, enregistrerResume, listerDocuments, listerPieces, nomDocumentCentrale, type CalendrierLigne, type CentraleDocument } from "./centrale";
 import type { FichierImage } from "./assets";
 import type { Doc } from "./model";
 import base from "./ateliers-base.json";
@@ -22,6 +22,7 @@ export interface Resume {
   /** Premiers ateliers (2025-2026), avant la charte : PDF, diaporama ou dessin, dont les étapes ne sont pas lisibles. */
   ancien?: boolean;
   suite?: string;                        // atelier actuel sur le même sujet
+  importe?: number;                      // document FicheStudio : date de lecture du fichier Affinity dont il vient
 }
 export interface Version { fichier: string; chemin: string; modifie: number; etapes: number; resume: Resume; lire: () => Promise<File>; centrale: boolean }
 export interface Atelier extends Resume { cle: string; versions: Version[] }   // versions vides : fichier pas encore relié
@@ -66,7 +67,7 @@ function resumerDoc(doc: Doc, fichier: string, chemin: string): Resume | null {
       for (const e of fines(s.feuilles.flatMap((x) => x.etapes))) n[e.support] = (n[e.support] ?? 0) + 1;
       return { titre: s.titre, segpa: s.feuilles.some((x) => x.segpa), n };
     }),
-    segpa: feuilles.some((x) => x.segpa), evaluation: feuilles.some((x) => x.kind === "eval"), outils: [...outils],
+    segpa: feuilles.some((x) => x.segpa), evaluation: feuilles.some((x) => x.kind === "eval"), outils: [...outils], ...(/\.fstudio$/i.test(fichier) && doc.source ? { importe: doc.source.importedAt } : {}),
   };
 }
 
@@ -176,11 +177,14 @@ export async function ajouterListe(files: File[], progres: Progres) {
 export const nomPiece = (f: string) => `${nomDocumentCentrale(f.replace(/\.[^.]+$/, ""))}.${f.split(".").pop()!.toLowerCase()}`;
 /** Noms des documents et des pièces (« nom.pdf ») déjà sur la Centrale, y compris ceux qui ne sont pas des ateliers. */
 export let nomsCentrale = new Set<string>();
+let docsCentrale: CentraleDocument[] = [];
+export const versionGardee = (a: Atelier) => a.versions.flatMap((v) => (v.centrale && docsCentrale.find((d) => d.avant && `${d.nom}.fstudio` === v.fichier)) || [])[0] ?? null;
 /** Documents de l'enseignant rangés sur la Centrale. */
 export async function chargerDocumentsCentrale(progres: Progres) {
   if (!centraleApi) return;
   // une Centrale plus ancienne ne connaît ni les résumés ni les pièces : elle répond autre chose, on lit alors les documents
   const [docs, resumes, pieces] = await Promise.all([listerDocuments(), chargerResumes().catch(() => ({}) as Awaited<ReturnType<typeof chargerResumes>>), listerPieces().catch(() => [])]);
+  docsCentrale = docs;
   nomsCentrale = new Set([...docs.map((d) => d.nom), ...pieces.map((p) => p.nom)]);
   const idDe = (nom: string) => `Centrale/${nom}.fstudio`, connus = new Set<string>();
   for (const d of docs) {
@@ -265,8 +269,27 @@ export async function imagesDesDossiers(): Promise<FichierImage[]> {
   }
   return out;
 }
-/** Résumé et miniature envoyés avec le document. */
-export const carteCentrale = async (v: Version) => ({ lecture: LECTURE, resume: v.resume, mini: await dessinerMini(v).catch(() => null) });
+/** Résumé et miniature envoyés avec le document (`doc` : tout juste lu du fichier Affinity `v`). */
+export const carteCentrale = async (v: Version, doc?: Doc) => ({
+  lecture: LECTURE, mini: await dessinerMini(v).catch(() => null),
+  resume: { ...(doc ? resumerDoc(doc, v.fichier, v.chemin) ?? v.resume : v.resume), ...(doc?.source ? { importe: doc.source.importedAt } : {}) },
+});
+
+/** Un document de la Centrale et le fichier Affinity du même nom, dans les dossiers reliés. `autre` : fichier plus récent du même
+ *  atelier, sous un autre nom (il n'est jamais mis à la place du document). `depuis` : date de la version de la Centrale. */
+export interface Paire { doc: CentraleDocument; titre: string; niveau: string; depuis: number; af: Version | null; autre: Version | null }
+export function pairesCentrale(): Paire[] {
+  const nomDe = (v: Version) => nomDocumentCentrale(v.fichier.replace(/\.[^.]+$/, ""));
+  const af = [...versions.values()].filter((v) => !v.centrale && /\.af$/i.test(v.fichier)).sort((a, b) => b.modifie - a.modifie);
+  return docsCentrale.flatMap((doc): Paire[] => {
+    const v = versions.get(`Centrale/${doc.nom}.fstudio`);
+    if (!v) return [];
+    const depuis = v.resume.importe ?? doc.maj * 1000, meme = af.find((x) => nomDe(x) === doc.nom) ?? null;
+    const autre = af.find((x) => nomDe(x) !== doc.nom && !docsCentrale.some((d) => d.nom === nomDe(x)) && cleDe(x.resume) === cleDe(v.resume)
+      && x.modifie > depuis && x.modifie > (meme?.modifie ?? 0) && x.etapes * 2 >= v.etapes) ?? null;
+    return [{ doc, titre: v.resume.titre, niveau: v.resume.niveau, depuis, af: meme, autre }];
+  });
+}
 
 /** Un atelier par titre et niveau : la version la plus récente d'abord, sauf un extrait (moitié moins d'étapes que la plus complète). */
 export function listerAteliers(): Atelier[] {

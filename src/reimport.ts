@@ -3,9 +3,12 @@
 // gardé — calques et éléments créés après l'import, compétences, étapes, étiquettes, visibilité,
 // gabarits et réglages du document.
 import { importAffinity } from "./io/afimport";
+import { layerKind } from "./layerpages";
+import { cloneNode } from "./ops";
 import { walk, type Doc, type GroupNode, type Page, type SceneNode } from "./model";
 import { assetTrash, store } from "./store";
 
+const CORR = /(_|\s|^)corr(ig[ée])?(_|\s|$)/i;
 const AF = /\.(af|afdesign|afpub|afphoto)$/i;
 
 /** Date de création d'un élément, lue dans son identifiant (préfixe + Date.now() en base 36). */
@@ -50,8 +53,27 @@ async function findSource(doc: Doc, pick: () => Promise<File | null>): Promise<F
   return pick();
 }
 
-/** Reporte sur l'élément réimporté ce qu'on lui a ajouté dans FicheStudio, et y remet les éléments créés après l'import. */
-function carry(from: SceneNode, to: SceneNode, after: number): number {
+const MINUTE = 60_000;
+/** Élément ajouté à la main : créé à plus d'une minute (avant ou après) du lot auquel il appartient (import, ou « Calques →
+ *  feuilles »). « Avant » : ajout déjà gardé par un réimport précédent, dont la date d'import a changé depuis. */
+const ajoute = (id: string, lot: number) => { const t = idTime(id); return t > 1e12 && Math.abs(t - lot) > MINUTE; };
+
+const texteDe = (n: SceneNode): string => n.type === "text" ? n.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n")
+  : n.type === "group" ? n.children.map(texteDe).join("|") : "";
+/** L'élément réimporté qui correspond : même texte d'abord (un élément inséré avant lui ne décale pas les suivants), sinon même nom. */
+function pareil(c: SceneNode, pool: SceneNode[], textes: Map<SceneNode, string>): number {
+  const nom = (o: SceneNode) => o.name === c.name && o.type === c.type, t = texteDe(c);
+  const place = (o: SceneNode) => Math.abs(o.transform[4] - c.transform[4]) + Math.abs(o.transform[5] - c.transform[5]) < 2;
+  const txt = (o: SceneNode) => textes.get(o) === t;
+  for (const f of [(o: SceneNode) => txt(o) && place(o), (o: SceneNode) => !!t && txt(o), () => true]) {
+    const k = pool.findIndex((o) => nom(o) && f(o));
+    if (k >= 0) return k;
+  }
+  return -1;
+}
+
+/** Reporte sur l'élément réimporté ce qu'on lui a ajouté dans FicheStudio, et y remet les éléments ajoutés à la main. */
+function carry(from: SceneNode, to: SceneNode, lot: number): number {
   if (from.comp?.length) to.comp = [...from.comp];
   if (from.step) to.step = true;
   if (from.tag) to.tag = from.tag;
@@ -59,35 +81,108 @@ function carry(from: SceneNode, to: SceneNode, after: number): number {
   to.locked = from.locked;
   if (from.type !== "group" || to.type !== "group") return 0;
   if (from.isLayer) { to.isLayer = true; if (from.anchor) to.anchor = from.anchor; }
-  const pool = [...to.children];
+  const pool = [...to.children], textes = new Map(pool.map((o) => [o, texteDe(o)]));
   let kept = 0;
   from.children.forEach((c, i) => {
-    if (idTime(c.id) > after) { to.children.splice(Math.min(i, to.children.length), 0, c); kept++; return; }
-    const k = pool.findIndex((o) => o.name === c.name && o.type === c.type);
-    if (k >= 0) { kept += carry(c, pool[k], after); pool.splice(k, 1); }
+    if (ajoute(c.id, lot)) { to.children.splice(Math.min(i, to.children.length), 0, c); kept++; return; }
+    const k = pareil(c, pool, textes);
+    if (k >= 0) { kept += carry(c, pool[k], lot); pool.splice(k, 1); }
   });
   return kept;
 }
 
-/** Fusion : feuilles et calques réimportés, appariés par position et par nom. */
-export function mergeReimport(old: Doc, fresh: Doc): { pages: Page[]; kept: number } {
-  const after = importTime(old) + 60_000; // créé plus d'une minute après l'import : ajouté à la main
+/** Calques d'une feuille : réimportés, appariés par nom ; ceux ajoutés à la main sont remis à leur place. */
+function reporter(op: Page, neufs: GroupNode[], lot: number): { layers: GroupNode[]; kept: number } {
+  const pool = [...neufs], layers = [...neufs];
   let kept = 0;
-  const pages = fresh.pages.map((np, i) => {
-    const op = old.pages[i];
-    if (!op) return np;
-    const pool = [...np.layers];
-    const layers: GroupNode[] = [...np.layers];
-    op.layers.forEach((l, j) => {
-      if (idTime(l.id) > after) { layers.splice(Math.min(j, layers.length), 0, l); kept++; return; }
-      const k = pool.findIndex((o) => o.name === l.name);
-      if (k >= 0) { kept += carry(l, pool[k], after); pool.splice(k, 1); }
-    });
-    return { ...np, layers, id: op.id, name: op.name, sections: op.sections, split: op.split, master: op.master, masterMode: op.masterMode, fields: op.fields };
+  op.layers.forEach((l, j) => {
+    if (ajoute(l.id, lot)) { layers.splice(Math.min(j, layers.length), 0, l); kept++; return; }
+    const k = pool.findIndex((o) => o.name === l.name);
+    if (k >= 0) { kept += carry(l, pool[k], lot); pool.splice(k, 1); }
   });
-  // feuilles ajoutées dans FicheStudio
-  for (const p of old.pages.slice(fresh.pages.length)) { pages.push(p); kept++; }
-  return { pages, kept };
+  return { layers, kept };
+}
+
+const mots = (p: Page) => new Set(p.layers.flatMap((l) => [l.name, ...texteDe(l).toLowerCase().split(/[^\p{L}\p{N}]+/u)]).filter((m) => m.length > 2));
+/** Feuilles d'avant ↔ feuilles réimportées : par leur contenu, dans l'ordre (une feuille insérée ne décale pas les suivantes) ;
+ *  entre deux feuilles reconnues, celles qui restent vont par rang. */
+function apparier(vieilles: Page[], neuves: Page[]): Map<Page, Page> {
+  const a = vieilles.map(mots), b = neuves.map(mots);
+  const sim = a.map((x) => b.map((y) => { const n = [...x].filter((m) => y.has(m)).length; return n ? n / (x.size + y.size - n) : 0; }));
+  const t = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  const v = (i: number, j: number) => (sim[i][j] >= 0.4 ? sim[i][j] + t[i + 1][j + 1] : -1);
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) t[i][j] = Math.max(t[i + 1][j], t[i][j + 1], v(i, j));
+  const out = new Map<Page, Page>();
+  let i = 0, j = 0, i0 = 0, j0 = 0;
+  const combler = () => { for (let k = 0; i0 + k < i && j0 + k < j; k++) out.set(vieilles[i0 + k], neuves[j0 + k]); };
+  while (i < a.length && j < b.length) {
+    if (v(i, j) === t[i][j]) { combler(); out.set(vieilles[i], neuves[j]); i0 = ++i; j0 = ++j; }
+    else if (t[i + 1][j] >= t[i][j + 1]) i++; else j++;
+  }
+  i = a.length; j = b.length;
+  combler();
+  return out;
+}
+
+export interface Fusion { pages: Page[]; kept: number; retirees: string[]; nouvelles: string[]; sansFeuille: string[] }
+
+/** Fusion du document et d'un import neuf. Une feuille garde son nom : c'est par lui que l'avancement des classes est repéré.
+ *  `retirees`, `nouvelles` : feuilles disparues ou apparues ; `sansFeuille` : fiches du fichier Affinity qui n'ont pas de feuille
+ *  dans un document déjà passé par « Calques → feuilles ». */
+export function mergeReimport(old: Doc, fresh: Doc): Fusion {
+  const lot = importTime(old);
+  const r: Fusion = { pages: [], kept: 0, retirees: [], nouvelles: [], sansFeuille: [] };
+  // « Calques → feuilles » : la feuille vient d'un calque du fichier, retrouvé par son nom
+  const fiches = new Map<string, { page: Page; layer: GroupNode }>();
+  for (const page of fresh.pages) if (page.layers.length > 1) for (const layer of page.layers) if (layerKind(layer.name) !== "autre" && !fiches.has(layer.name)) fiches.set(layer.name, { page, layer });
+  const decoupees = new Map(old.pages.flatMap((p) => { const l = p.kind && p.layers.find((x) => fiches.has(x.name)); return l ? [[p, l] as const] : []; }));
+  const eclatees = new Set([...decoupees.values()].map((l) => fiches.get(l.name)!.page));
+  // feuille faite dans FicheStudio (aucun de ses calques ne vient de l'import), ou découpée d'un calque renommé depuis : gardée telle quelle
+  const main = (p: Page) => !decoupees.has(p) && ((!!p.kind && eclatees.size > 0) || p.layers.every((l) => ajoute(l.id, lot)));
+  const paires = apparier(old.pages.filter((p) => !decoupees.has(p) && !main(p)), fresh.pages);
+  const garder = (op: Page, np: Page, layers: GroupNode[]): Page =>
+    ({ ...np, layers, id: op.id, name: op.name, sections: op.sections, split: op.split, master: op.master, masterMode: op.masterMode, fields: op.fields, ...(op.kind ? { kind: op.kind } : {}) });
+  const place = new Map<Page, Page>();   // feuille réimportée → feuille du résultat
+  for (const op of old.pages) {
+    const l = decoupees.get(op), np = paires.get(op);
+    if (l) {
+      const f = fiches.get(l.name)!, neuf = cloneNode(f.layer);
+      walk([neuf], (n) => { if (n.type === "group" && CORR.test(n.name)) n.visible = false; });   // corrigés masqués, comme au découpage
+      const x = reporter(op, [neuf], idTime(l.id));
+      r.kept += x.kept;
+      r.pages.push(garder(op, f.page, x.layers));
+    } else if (np) {
+      const x = reporter(op, np.layers, lot);
+      r.kept += x.kept;
+      const p = garder(op, np, x.layers);
+      place.set(np, p);
+      r.pages.push(p);
+    } else if (main(op)) { r.pages.push(op); r.kept++; } else r.retirees.push(op.name);
+  }
+  const noms = new Set(old.pages.map((p) => p.name)), faites = new Set([...decoupees.values()].map((l) => l.name));
+  fresh.pages.forEach((np, i) => {
+    if (place.has(np)) return;
+    if (eclatees.has(np)) { r.sansFeuille.push(...np.layers.filter((l) => fiches.get(l.name)?.layer === l && !faites.has(l.name)).map((l) => l.name)); return; }
+    let name = np.name;   // jamais le nom d'une autre feuille, même retirée : elle en prendrait l'avancement
+    for (let n = noms.size + 1; noms.has(name); n++) name = `Page ${n}`;
+    noms.add(name);
+    const p = { ...np, name }, avant = i ? place.get(fresh.pages[i - 1]) : undefined;
+    r.pages.splice(avant ? r.pages.indexOf(avant) + 1 : i ? r.pages.length : 0, 0, p);
+    place.set(np, p);
+    r.nouvelles.push(name);
+  });
+  return r;
+}
+
+/** Applique la fusion au document : feuilles, images (celles du nouvel import et celles des éléments gardés), source. */
+export function appliquer(old: Doc, fresh: Doc, pages: Page[], corbeille: Doc["assets"] = assetTrash) {
+  const used = new Set<string>();
+  for (const p of [...pages, ...old.masters]) walk(p.layers, (n) => { if (n.type === "image") used.add(n.asset); });
+  // (les images retirées passent à la corbeille du magasin : ⌘Z les retrouve)
+  for (const k of Object.keys(old.assets)) if (!used.has(k)) { corbeille[k] = old.assets[k]; delete old.assets[k]; }
+  for (const [k, a] of Object.entries(fresh.assets)) if (used.has(k)) old.assets[k] = a;
+  old.pages = pages;
+  old.source = fresh.source;
 }
 
 /** Réimporte le document actif ; renvoie un message pour la barre d'état. */
@@ -99,15 +194,8 @@ export async function reimportAffinity(pick: () => Promise<File | null>): Promis
   if (!confirm(`Réimporter « ${old.name} » depuis ${file.name} ?\n\nLe contenu venu d'Affinity est remplacé par un import à jour (les retouches faites sur ces éléments sont perdues). Vos calques et éléments ajoutés, compétences, étapes, gabarits et réglages sont gardés. ⌘Z pour revenir.`)) return "Réimport annulé.";
   const { doc: fresh } = await importAffinity(await file.arrayBuffer(), file.name, { dir: (file as File & { fsDir?: string }).fsDir });
   const { pages, kept } = mergeReimport(old, fresh);
-  // images : celles du nouvel import + celles encore utilisées par les éléments gardés
-  const used = new Set<string>();
-  for (const p of pages) walk(p.layers, (n) => { if (n.type === "image") used.add(n.asset); });
   store.commit(() => {
-    // (les images retirées passent à la corbeille du magasin : ⌘Z les retrouve)
-    for (const k of Object.keys(old.assets)) if (!used.has(k)) { assetTrash[k] = old.assets[k]; delete old.assets[k]; }
-    Object.assign(old.assets, fresh.assets);
-    old.pages = pages;
-    old.source = fresh.source;
+    appliquer(old, fresh, pages);
     store.pageIndex = Math.min(store.pageIndex, pages.length - 1);
     store.selection = []; store.scope = null; store.activeLayer = null;
   }, "doc");

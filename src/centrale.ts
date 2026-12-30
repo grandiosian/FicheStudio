@@ -168,15 +168,20 @@ if (centraleApi) {
 }
 
 // --- Documents de l'enseignant rangés sur la Centrale (.fstudio, images intégrées), ouverts depuis tout poste ---
-export interface CentraleDocument { nom: string; taille: number; maj: number }
+/** avant : date de la version gardée lors de la dernière mise à jour (« Mettre à jour les ateliers modifiés »), s'il y en a une. */
+export interface CentraleDocument { nom: string; taille: number; maj: number; avant?: number | null }
 const urlDoc = (nom: string, extra = "") => `${centraleApi}?document=${encodeURIComponent(nom)}${extra}`;
 async function lireJson(r: Response) {
   const d = await r.json().catch(() => null);
   if (!r.ok || !d?.ok) throw new Error(d?.erreur ?? `Centrale : erreur ${r.status}`);
   return d;
 }
+/** La Centrale sait garder la version remplacée (sinon, pas de mise à jour groupée). */
+export let centraleGarde = false;
 export async function listerDocuments(): Promise<CentraleDocument[]> {
-  return (await lireJson(await fetch(`${centraleApi}?documents`, { cache: "no-store", credentials: "same-origin" }))).documents;
+  const d = await lireJson(await fetch(`${centraleApi}?documents`, { cache: "no-store", credentials: "same-origin" }));
+  centraleGarde = d.garde === true;
+  return d.documents;
 }
 /** Documents ouverts depuis la Centrale ou déjà enregistrés dessus depuis ce navigateur : « Enregistrer » les
  *  remplace sans demander (un autre document du même nom, lui, demande confirmation). */
@@ -208,6 +213,15 @@ export async function ajouterDocument(nom: string, json: string): Promise<boolea
   await lireJson(r);
   marquerSurCentrale(nom);
   return true;
+}
+/** Mise à jour groupée : la version remplacée est gardée sur la Centrale. Refusée si le document a changé depuis `lu`. */
+export async function mettreAJourDocument(lu: CentraleDocument, json: string): Promise<void> {
+  await lireJson(await fetch(urlDoc(lu.nom, `&garder&lu=${lu.maj}-${lu.taille}`), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: json }));
+  marquerSurCentrale(lu.nom);
+}
+/** Échange le document et la version gardée : un second appel revient à la mise à jour. */
+export async function revenirDocument(nom: string): Promise<void> {
+  await lireJson(await fetch(urlDoc(nom, "&revenir"), { method: "POST", credentials: "same-origin" }));
 }
 /** Résumé et miniature gardés avec chaque document : « Mes ateliers » s'affiche sans télécharger les documents. */
 export interface ResumeCentrale { taille: number; maj: number; lecture: number; resume: unknown; mini: string | null }

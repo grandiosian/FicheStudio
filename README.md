@@ -150,7 +150,11 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   miniatures déjà vues restent affichées sur ce poste, dans tous les navigateurs, même sans rouvrir le dossier. Depuis la Centrale, **☁ Tout envoyer sur la
   Centrale** y copie les ateliers absents, images comprises (photos de plus de 600 Ko réduites à 1 800 px) ; les anciens PDF,
   diaporamas et dessins y sont copiés tels quels. Rien n'est remplacé. Réservé au compte enseignant ; sur tout ordinateur, les
-  cartes s'affichent alors sans choisir de dossier. Avant cela, les cartes viennent d'un répertoire de
+  cartes s'affichent alors sans choisir de dossier. **↻ Mettre à jour les ateliers modifiés** compare ensuite les fichiers Affinity
+  du dossier et leurs images avec la Centrale, montre la liste de ce qui a changé, puis réimporte les ateliers cochés : ajouts de
+  FicheStudio et avancement des classes gardés. Un atelier dont la correction est commencée et dont les étapes changent est signalé et
+  n'est pas coché. La version remplacée reste sur la Centrale (« versions » de la carte : « Remettre la version d'avant »). Un fichier
+  renommé et les anciens PDF ou diaporamas ne sont pas mis à jour. Avant l'envoi, les cartes viennent d'un répertoire de
   départ (`src/ateliers-base.json` : titres et nombres d'étapes, sans contenu).
 - **Vue de l'atelier** (bouton « ▦ Atelier ») : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
   miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes

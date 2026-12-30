@@ -1345,18 +1345,19 @@ export const isPresenting = () => !!current;
 /** Quitte la présentation en cours (comme « Quitter ») : un lien de la Centrale ouvre une autre classe. */
 export function stopPresentation() { current?.close(); }
 
-/** Nombre d'étapes de correction d'une feuille (sans la présenter) : contenu des « _Corr »
- *  et objets marqués « étape », comme au chargement d'une feuille en présentation. */
-export function countSteps(page: Page): number {
-  let n = 0;
-  const visit = (nodes: SceneNode[]) => {
+/** Étapes de correction d'une feuille (sans la présenter) : contenu des « _Corr » et objets marqués « étape »,
+ *  comme au chargement d'une feuille en présentation. `m` : repère du parent. */
+export function etapesCorrection(page: Page): { node: SceneNode; m: Mat }[] {
+  const out: { node: SceneNode; m: Mat }[] = [];
+  const visit = (nodes: SceneNode[], m: Mat) => {
     for (const c of nodes) {
       if (!c.visible && !isCorrection(c)) continue;
-      if (isCorrection(c)) { n += (c as GroupNode).children.length; continue; }
-      if (c.step) n++;
-      if (c.type === "group") visit(c.children);
+      if (isCorrection(c)) { const k = mul(m, c.transform); out.push(...(c as GroupNode).children.map((node) => ({ node, m: k }))); continue; }
+      if (c.step) out.push({ node: c, m });
+      if (c.type === "group") visit(c.children, mul(m, c.transform));
     }
   };
-  visit(page.layers);
-  return n;
+  visit(page.layers, IDENTITY);
+  return out;
 }
+export const countSteps = (page: Page): number => etapesCorrection(page).length;

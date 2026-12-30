@@ -135,7 +135,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   affiche la ressource : sa feuille, cadrée sur l'encadré titré « Ressource 9 » quand il existe (R04 contient les
   ressources 8 et 9). Le bouton **↩ Revenir à la correction** (ou →, ←, Échap, R) ramène à la feuille, à l'étape et
   au zoom d'où l'on venait ; pendant le détour, l'avancement de la classe ne bouge pas et 🏁 marque la correction.
-- **Espace Présentation** (bouton « ▶ Présentation ») : document à présenter (celui affiché dans FicheStudio, ou
+- **Espace Présentation** (bouton « ▶ Présentation ») : document à présenter (onglets ouverts ou
   explorateur de documents), feuilles à projeter, et **classes** (ex. 5eA, 4eB) avec leur niveau.
   L'avancement de la correction est enregistré pour chaque classe et chaque document : barre
   d'avancement par feuille (à faire, en cours, corrigée), « Reprendre » là où la classe s'était

@@ -3,7 +3,6 @@
 import { store } from "./store";
 import { SHEET_KINDS, uid, type Page } from "./model";
 import { countSteps, startPresentation, pinDefaultLabel, type PresPin } from "./present";
-import { docBrowser } from "./docbrowser";
 import { DEFAULT_LEVEL_COLORS } from "./model";
 import { centraleApi, centraleAdmin, accueilCentrale, toutEnvoyer, chargerCentrale, envoyerAvancement, avecEnAttente, etatEnvoi, suivreEnvoi, type CentraleCours,
   chargerAteliers, type AteliersClasses, type CentraleAtelier, listerDocuments, chargerDocument, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
@@ -127,12 +126,7 @@ let dual: boolean = load("fichestudio.dualView", false);
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 /** Icônes au trait de la barre du haut (même dessin que la barre de présentation). */
 const PI = {
-  cloudOpen: "M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 6.6 11.2 3.7 3.7 0 0 0 7 18.5z M12 10.5v5.5 M9.6 13.8 12 16.2l2.4-2.4",
-  cloudSave: "M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 6.6 11.2 3.7 3.7 0 0 0 7 18.5z M12 16.2v-5.5 M9.6 12.9 12 10.5l2.4 2.4",
-  folder: "M3.5 6.5h6l2 2h9v10h-17z",
   accueil: "M4 11 12 4l8 7 M6 9.5V20h12V9.5 M10 20v-5.5h4V20",
-  appel: "M9 14 4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
-  edit: "M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3",
 };
 const pic = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 /** Le document est repéré par son nom (celui du fichier) : il garde son avancement d'une ouverture à l'autre. */
@@ -286,19 +280,11 @@ function render(root: HTMLElement, close: () => void, redraw: () => void) {
   root.innerHTML = `
     <header class="ps-head">
       <div class="ps-g">
-      ${centraleAdmin ? `<button data-k="accueil" class="ps-accueil" title="Revenir à l'accueil de la Centrale (comme « Feuille d'appel »)">${pic(PI.accueil)}<span>Accueil</span></button>` : ""}
+      ${centraleAdmin ? `<button data-k="accueil" class="ps-accueil" title="Revenir à l'accueil de la Centrale, sur la feuille d'appel de la classe choisie">${pic(PI.accueil)}<span>Accueil</span></button>` : ""}
       <span class="ps-doc">${esc(doc.name)} · ${doc.pages.length} feuille(s)</span>
       ${syncBadge()}
       </div>
       ${selecteurHtml("presentation")}
-      <div class="ps-d">
-      <select class="ps-tabs" title="Documents ouverts">${store.tabs.map((t, i) => `<option value="${i}" ${i === store.activeTab ? "selected" : ""}>${esc((i === store.activeTab ? store.doc : t.doc).name)}</option>`).join("")}</select>
-      ${viaCentrale ? `<button data-k="cdocs" title="Documents rangés sur la Centrale : ouverts depuis n'importe quel poste">${pic(PI.cloudOpen)}<span>Ouvrir…</span></button>
-      <button data-k="csave" title="Range ce document sur la Centrale (images intégrées) pour le présenter depuis n'importe quel poste">${pic(PI.cloudSave)}<span>Enregistrer</span></button>` : ""}
-      <button data-k="browse" title="Documents de cet ordinateur">${pic(PI.folder)}<span>Documents…</span></button>
-      ${centraleAdmin ? `<button data-k="retour" class="ps-appel" title="Revenir à la feuille d'appel de la classe choisie, sur la Centrale">${pic(PI.appel)}<span>Feuille d'appel</span></button>` : ""}
-      <button data-k="close" title="Revenir à l'édition (Échap)">${pic(PI.edit)}<span>Édition</span></button>
-      </div>
     </header>
     <div class="ps-body">
       <aside class="ps-classes">
@@ -355,10 +341,7 @@ function render(root: HTMLElement, close: () => void, redraw: () => void) {
     </div>`;
 
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s);
-  $<HTMLElement>('[data-k="close"]')!.onclick = close;
   brancherSelecteur(root, close);
-  $<HTMLSelectElement>(".ps-tabs")!.onchange = (e) => { store.switchTab(+(e.target as HTMLSelectElement).value); redraw(); };
-  $<HTMLElement>('[data-k="browse"]')!.onclick = () => docBrowser(async (f) => { await openFileFn(f); redraw(); }, "Choisir le document à présenter");
   root.querySelectorAll<HTMLElement>(".ps-classes li[data-c], .ps-matrix .mr").forEach((li) => (li.onclick = (e) => {
     if ((e.target as HTMLElement).closest("button")) return;
     current = li.dataset.c!; save(K_CUR_, current); ouvertureErreur = ""; redraw();
@@ -371,8 +354,6 @@ function render(root: HTMLElement, close: () => void, redraw: () => void) {
   }));
   root.querySelectorAll<HTMLElement>("[data-at]").forEach((b) => (b.onclick = () => void ouvrirFiche(b.dataset.at!, redraw, false)));
   root.querySelectorAll<HTMLElement>("[data-atp]").forEach((b) => (b.onclick = () => void ouvrirFiche(b.dataset.atp!, redraw, true)));
-  $<HTMLElement>('[data-k="cdocs"]')?.addEventListener("click", () => centraleDocs(async (f) => { await openFileFn(f); redraw(); }));
-  $<HTMLElement>('[data-k="csave"]')?.addEventListener("click", () => void saveToCentrale(redraw));
   $<HTMLElement>('[data-k="retry"]')?.addEventListener("click", () => void Promise.all([chargerDepuisCentrale(), actualiserAteliers()]).then(redraw));
   root.querySelectorAll<HTMLElement>("[data-ren]").forEach((b) => (b.onclick = () => {
     const c = classes.find((x) => x.id === b.dataset.ren)!;
@@ -469,7 +450,7 @@ function render(root: HTMLElement, close: () => void, redraw: () => void) {
   };
   $<HTMLInputElement>('[data-k="dual"]')!.onchange = (e) => { dual = (e.target as HTMLInputElement).checked; save("fichestudio.dualView", dual); };
   $<HTMLElement>('[data-k="start"]')!.onclick = () => launch(chosen[0]?.i, 0);
-  root.querySelectorAll<HTMLElement>('[data-k="retour"], [data-k="accueil"]').forEach((b) => b.addEventListener("click", () => void retourFeuille()));
+  $<HTMLElement>('[data-k="accueil"]')?.addEventListener("click", () => void retourFeuille());
   root.querySelectorAll<HTMLElement>("[data-sdel]").forEach((b) => (b.onclick = () => {
     if (!cls || !dp?.sessions || !confirm("Supprimer cette séance de l'historique ?")) return;
     dp.sessions.splice(+b.dataset.sdel!, 1);
@@ -501,13 +482,13 @@ const taille = (o: number) => (o > 1048576 ? `${(o / 1048576).toFixed(1)} Mo` : 
 const quand = (t: number) => new Date(t * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Liste des documents de la Centrale : ouvrir ou retirer. */
-function centraleDocs(onOpen: (f: File) => Promise<void>) {
+export function centraleDocs(onOpen: (f: File) => Promise<void>) {
   document.querySelector(".modal")?.remove();
   const box = document.createElement("div");
   box.className = "modal";
   box.innerHTML = `<div class="modal-card wide cdocs"><h3>☁ Documents de la Centrale</h3>
     <p class="cd-msg"><small>Chargement…</small></p><ul class="cd-list"></ul>
-    <p><small>Pour ajouter un document : ouvrez-le (fichier .af ou .fstudio), puis « ☁ Enregistrer » dans l'espace Présentation.
+    <p><small>Pour ajouter un document : ouvrez-le (fichier .af ou .fstudio), puis « Enregistrer » (⌘S).
     Les images sont intégrées ; seul l'enseignant connecté peut voir ces documents.</small></p>
     <div class="cd-foot"><button data-k="close">Fermer</button></div></div>`;
   document.body.appendChild(box);
@@ -532,22 +513,6 @@ function centraleDocs(onOpen: (f: File) => Promise<void>) {
     } catch (e) { msg.innerHTML = `<small class="err">${esc((e as Error).message)}</small>`; }
   };
   void fill();
-}
-
-/** Range le document ouvert sur la Centrale, images liées intégrées (le document ouvert n'est pas modifié). */
-async function saveToCentrale(redraw: () => void) {
-  const btn = document.querySelector<HTMLButtonElement>('[data-k="csave"]');
-  const label = btn?.querySelector("span")?.textContent ?? btn?.textContent ?? "";
-  try {
-    const r = await enregistrerSurCentrale(() => { if (btn) { btn.disabled = true; const sp = btn.querySelector("span"); if (sp) sp.textContent = "Envoi…"; else btn.textContent = "☁ Envoi…"; } });
-    if (!r) return;
-    alert(`« ${r.nom} » est enregistré sur la Centrale.${r.manquantes.length ? `\n\nImages liées introuvables, non intégrées : ${r.manquantes.join(", ")}` : ""}`);
-  } catch (e) {
-    alert(`Enregistrement sur la Centrale impossible : ${(e as Error).message}`);
-  } finally {
-    if (btn) { btn.disabled = false; const sp = btn.querySelector("span"); if (sp) sp.textContent = label; else btn.textContent = label; }
-    redraw();
-  }
 }
 
 /** Enregistre le document ouvert sur la Centrale, images liées intégrées (le document ouvert n'est pas modifié).

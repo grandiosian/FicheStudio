@@ -4,7 +4,7 @@ import { enterIsolation, exitIsolation, isIsolated } from "./canvas";
 import { initCanvas, setTool, zoomBy, zoomToFit, zoomToWidth, view, cancelInteraction, deleteActiveAnchor, insertImageNode, isTyping, finishPen } from "./canvas";
 import { loadCharteInit, prefsDialog } from "./prefs";
 import { hasCharteMasters, updateCharteMasters } from "./charte";
-import { openPresentSpace, initPresentSpace, demandeCentrale, enregistrerSurCentrale } from "./presentspace";
+import { openPresentSpace, initPresentSpace, demandeCentrale, enregistrerSurCentrale, centraleDocs } from "./presentspace";
 import { docBrowser } from "./docbrowser";
 import { brancherSelecteur, selecteurHtml } from "./selecteur";
 import { centraleApi, chargerDocument, nomDocumentCentrale } from "./centrale";
@@ -254,6 +254,7 @@ const ACTIONS: Record<string, () => void | Promise<void>> = {
   present: () => { closeTextEditor(); store.editingMaster = null; startPresentation(); },
   presentmenu: () => { closeTextEditor(); store.editingMaster = null; openPresentSpace(); },
   docs: () => docBrowser(openFile),
+  cdocs: () => centraleDocs(openFile),
   images: () => imageManager((msg, err) => { status(msg, !!err); checkLinks(); }),
   reimport: async () => {
     closeTextEditor();
@@ -400,6 +401,13 @@ function libellesCentrale() {
     ex.dataset.act = "exportfile";
     ex.innerHTML = `Exporter .fstudio<small>copie du document à télécharger</small>`;
     menu.after(ex);
+  }
+  const ouvrir = document.querySelector<HTMLElement>('.menu [data-act="open"]');
+  if (ouvrir) {
+    const b = document.createElement("button");
+    b.dataset.act = "cdocs";
+    b.innerHTML = `Ouvrir depuis la Centrale…<small>fiches enregistrées, accessibles depuis tout poste</small>`;
+    ouvrir.before(b);
   }
   const side = document.querySelector<HTMLElement>('#export [data-act="save"]');
   if (side) side.title = "Enregistrer sur la Centrale (⌘S)";

@@ -135,7 +135,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   affiche la ressource : sa feuille, cadrée sur l'encadré titré « Ressource 9 » quand il existe (R04 contient les
   ressources 8 et 9). Le bouton **↩ Revenir à la correction** (ou →, ←, Échap, R) ramène à la feuille, à l'étape et
   au zoom d'où l'on venait ; pendant le détour, l'avancement de la classe ne bouge pas et 🏁 marque la correction.
-- **Espace Présentation** (bouton « ▶ Présentation ») : document à présenter (onglets ouverts ou
+- **Espace Présentation** (bouton « ▶ Présentation ») : document à présenter (celui affiché dans FicheStudio, ou
   explorateur de documents), feuilles à projeter, et **classes** (ex. 5eA, 4eB) avec leur niveau.
   L'avancement de la correction est enregistré pour chaque classe et chaque document : barre
   d'avancement par feuille (à faire, en cours, corrigée), « Reprendre » là où la classe s'était
@@ -157,9 +157,10 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   `api/fichestudio.php?ateliers`, sans rien modifier ; une Centrale plus ancienne garde l'affichage précédent.
 - **Sélecteur au centre de la barre** : **Présentation ▾** ou **FicheStudio ▾** selon l'espace affiché ; son menu passe de
   l'un (présenter, corriger) à l'autre (créer, modifier), les documents ouverts restent ouverts. Dans l'espace Présentation
-  ouvert depuis la Centrale, **Accueil** à gauche fait le même retour que « Feuille d'appel ».
-- **Documents de la Centrale** (même condition) : « ☁ Enregistrer » range le document ouvert sur la Centrale
-  (`.fstudio`, images liées intégrées, dans `data/fichestudio/` du serveur, jamais public) ; « ☁ Ouvrir… » le
+  ouvert depuis la Centrale, **Accueil** à gauche ramène à la feuille d'appel de la classe ; ouvrir et
+  enregistrer une fiche se font dans FicheStudio.
+- **Documents de la Centrale** (même condition) : « Enregistrer » (⌘S) range le document ouvert sur la Centrale
+  (`.fstudio`, images liées intégrées, dans `data/fichestudio/` du serveur, jamais public) ; « Ouvrir depuis la Centrale… » (menu FicheStudio) le
   rouvre depuis n'importe quel poste, pour projeter un atelier sans avoir le fichier Affinity sur l'ordinateur
   de la salle. L'avancement des classes suit le nom du document.
 - **Nouvel atelier depuis la Centrale** : `#nouveau` (bouton « ＋ Ajouter un atelier » de la page Ateliers) ouvre un
@@ -171,7 +172,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   la présentation : `presentation` sur la feuille où la classe en est, corrigé masqué ; `correction` à l'étape où elle
   s'était arrêtée (et au repère 📍) ; sans avancement, depuis la première feuille. `#classe=<cible>` seul ouvre l'espace
   sur la classe. Marche aussi quand FicheStudio est déjà ouvert dans l'onglet (la présentation en cours est quittée).
-  **↩ Feuille d'appel** (barre de présentation et espace Présentation) envoie l'avancement puis revient à la feuille de
+  **↩ Feuille d'appel** (barre de présentation) et **Accueil** (espace Présentation) envoie l'avancement puis revient à la feuille de
   séance de la classe sur la Centrale. Ouvert par-dessus l'accueil de la Centrale (bouton « Correction »), il rend la
   main à l'accueil sans recharger aucune page. Le document est gardé par le navigateur et seulement revalidé auprès de
   la Centrale (pas de nouveau téléchargement s'il n'a pas changé).

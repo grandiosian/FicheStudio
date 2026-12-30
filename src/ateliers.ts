@@ -2,9 +2,12 @@
 // un résumé (niveau, séquence, séances, étapes par support) et les range. Les fichiers ne quittent pas le navigateur.
 import { importAffinity } from "./io/afimport";
 import { parseNative } from "./io/export";
+import { pageToSvg } from "./render";
 import { fines, lireAtelier, type Support } from "./etapes";
 import { afThumbnail, kvGet, kvSet, scanDir, type DirHandle, type DocEntry } from "./docbrowser";
-import { centraleApi, chargerDocument, listerDocuments, type CalendrierLigne } from "./centrale";
+import { centraleApi, chargerDocument, chargerPiece, chargerResumes, enregistrerResume, listerDocuments, listerPieces, nomDocumentCentrale, type CalendrierLigne } from "./centrale";
+import type { FichierImage } from "./assets";
+import type { Doc } from "./model";
 import base from "./ateliers-base.json";
 import anciens from "./ateliers-anciens.json";
 
@@ -38,15 +41,17 @@ export function compteDe(r: Resume): Compte {
 /** Valeur la plus fréquente. */
 const majorite = <T>(l: T[]): T | undefined => [...new Set(l)].sort((a, b) => l.filter((x) => x === b).length - l.filter((x) => x === a).length)[0];
 
+export const ouvrirDoc = async (f: File) => (/\.fstudio$/i.test(f.name) ? parseNative(await f.text()) : (await importAffinity(await f.arrayBuffer(), f.name, {})).doc);
+
 /** Résumé d'un fichier, ou null s'il ne contient pas de feuille d'atelier (diaporama, évaluation seule, modèle, brouillon). */
-async function resumer(f: File, chemin: string): Promise<Resume | null> {
-  const doc = /\.fstudio$/i.test(f.name) ? parseNative(await f.text()) : (await importAffinity(await f.arrayBuffer(), f.name, {})).doc;
+const resumer = async (f: File, chemin: string) => resumerDoc(await ouvrirDoc(f), f.name, chemin);
+function resumerDoc(doc: Doc, fichier: string, chemin: string): Resume | null {
   const { seances } = lireAtelier(doc);
   const feuilles = seances.flatMap((s) => s.feuilles);
   const eleve = feuilles.filter((x) => x.kind === "fiche" && !x.segpa);
   const nEtapes = fines(eleve.flatMap((x) => x.etapes)).length;
   if (!eleve.length || nEtapes < 3) return null;
-  const nom = f.name.replace(/\.[^.]+$/, "");
+  const nom = fichier.replace(/\.[^.]+$/, "");
   const niveau = majorite(eleve.map((x) => x.niveau).filter(Boolean)) ?? nom.match(/(?:^|[^0-9])([3-6])e(?![a-z])/i)?.[1] ?? chemin.match(/([3-6])\s*[eè]me/i)?.[1] ?? "";
   const titre = (eleve.find((x) => x.atelier)?.atelier ?? nom.replace(/^AT[-_ ]/i, "").replace(/[-_]+/g, " ")).replace(/\s*·\s*AT SEQ.*$/i, "").replace(/\s*\([3-6]e\)$/, "").trim();
   const outils = new Set<string>();
@@ -54,7 +59,7 @@ async function resumer(f: File, chemin: string): Promise<Resume | null> {
   visite(eleve.flatMap((x) => x.etapes));
   return {
     titre, niveau, sequence: majorite(eleve.map((x) => x.sequence).filter((x): x is number => x !== null)) ?? null,
-    objectif: feuilles.find((x) => x.resume)?.resume ?? "", fichier: f.name,
+    objectif: feuilles.find((x) => x.resume)?.resume ?? "", fichier,
     seances: Math.max(...feuilles.filter((x) => !x.segpa).map((x) => x.seanceFin ?? 0)),
     parties: seances.map((s) => {
       const n: Compte = {};
@@ -131,6 +136,7 @@ async function lireSource(s: Source, progres: Progres) {
 /** Ce qui est connu tout de suite : résumés gardés, puis dossiers dont l'accès est encore accordé. Renvoie ceux à réautoriser. */
 export async function chargerSources(progres: Progres): Promise<number> {
   gardes = (await kvGet<typeof gardes>(K_RESUMES)) ?? {};
+  minis = { ...(await kvGet<typeof minis>(K_MINIS)), ...minis };
   sources = (await kvGet<Source[]>(K_SOURCES)) ?? [];
   let fermees = 0;
   for (const s of sources) {
@@ -161,30 +167,106 @@ export async function ajouterListe(files: File[], progres: Progres) {
     return { name: f.name, path: parts.slice(1, -1).map((p) => `${p}/`).join(""), size: f.size, modified: f.lastModified, get: async () => f };
   });
   const prefixe = `${files[0]?.webkitRelativePath.split("/")[0] || "Fichiers"}/`;
+  fichiersChoisis = files;
   relierAnciens(l, prefixe);
   await lireListe(l.filter(estAtelier), prefixe, false, progres);
 }
 
+/** Nom d'un ancien atelier sur la Centrale (extension en minuscules, comme le serveur). */
+export const nomPiece = (f: string) => `${nomDocumentCentrale(f.replace(/\.[^.]+$/, ""))}.${f.split(".").pop()!.toLowerCase()}`;
+/** Noms des documents et des pièces (« nom.pdf ») déjà sur la Centrale, y compris ceux qui ne sont pas des ateliers. */
+export let nomsCentrale = new Set<string>();
 /** Documents de l'enseignant rangés sur la Centrale. */
 export async function chargerDocumentsCentrale(progres: Progres) {
   if (!centraleApi) return;
-  const docs = await listerDocuments();
+  // une Centrale plus ancienne ne connaît ni les résumés ni les pièces : elle répond autre chose, on lit alors les documents
+  const [docs, resumes, pieces] = await Promise.all([listerDocuments(), chargerResumes().catch(() => ({}) as Awaited<ReturnType<typeof chargerResumes>>), listerPieces().catch(() => [])]);
+  nomsCentrale = new Set([...docs.map((d) => d.nom), ...pieces.map((p) => p.nom)]);
+  const idDe = (nom: string) => `Centrale/${nom}.fstudio`, connus = new Set<string>();
+  for (const d of docs) {
+    const r = resumes[d.nom];
+    if (!r || r.lecture !== LECTURE || r.taille !== d.taille || r.maj !== d.maj) continue;
+    const resume = r.resume as Resume | null;
+    connus.add(d.nom);
+    gardes[idDe(d.nom)] = { lecture: LECTURE, modifie: d.maj * 1000, taille: d.taille, chemin: "Centrale/", resume: resume && { ...resume, fichier: `${d.nom}.fstudio` } };
+    if (resume && r.mini) minisCentrale.set(`${idDe(d.nom)}:${d.maj * 1000}`, r.mini);
+  }
+  for (const p of pieces) {
+    const r = PREMIERS.find((x) => nomPiece(x.fichier) === p.nom);
+    if (r && !fichiersAnciens.has(cleDe(r))) fichiersAnciens.set(cleDe(r), { fichier: p.nom, chemin: "Centrale/", modifie: p.maj * 1000, etapes: 0, resume: r, lire: () => chargerPiece(p.nom), centrale: true });
+  }
   await lireListe(docs.map((d) => ({ name: `${d.nom}.fstudio`, path: "", size: d.taille, modified: d.maj * 1000, get: () => chargerDocument(d.nom) })), "Centrale/", true, progres);
+  // documents enregistrés un par un : leur carte est gardée pour les autres ordinateurs
+  for (const d of docs) {
+    if (connus.has(d.nom)) continue;
+    const v = versions.get(idDe(d.nom));
+    if (!v && gardes[idDe(d.nom)]?.resume !== null) continue;
+    progres(`Miniature de ${d.nom}…`);
+    await enregistrerResume(d.nom, v ? await carteCentrale(v) : { lecture: LECTURE, resume: null, mini: null }).catch(() => {});
+  }
 }
 
-const minis = new Map<string, string>();
-/** Miniature enregistrée par Affinity dans le fichier. */
-export async function miniatureDe(a: Atelier): Promise<string | null> {
-  const v = a.versions.find((x) => /\.af(design)?$/i.test(x.fichier));
-  if (!v) return null;
-  const id = `${v.chemin}${v.fichier}:${v.modifie}`;
-  if (!minis.has(id)) {
-    const b = await v.lire().then(afThumbnail).catch(() => null);
-    if (!b) return null;
-    minis.set(id, URL.createObjectURL(b));
-  }
-  return minis.get(id)!;
+/** Miniatures gardées sur ce poste (petites images) : elles restent quand le dossier n'est pas rouvert. Clé de l'atelier → image. */
+const K_MINIS = "ateliers.minis";
+let minis: Record<string, { id: string; url: string }> = {};
+const minisCentrale = new Map<string, string>();   // gardées sur la Centrale avec chaque document
+const enTrain = new Map<string, Promise<string | null>>();
+
+/** Réduit une image à la taille d'une carte ; null si elle est toute blanche (fichier enregistré calques masqués). */
+async function reduire(src: string): Promise<string | null> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const w = 186, c = document.createElement("canvas");   // trois fois la largeur affichée, pour les écrans fins
+  c.width = w; c.height = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth));
+  const x = c.getContext("2d", { willReadFrequently: true })!;
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage(img, 0, 0, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height).data;
+  if (d.every((v) => v > 250)) return null;
+  return c.toDataURL("image/jpeg", 0.82);
 }
+async function reduireBlob(b: Blob): Promise<string | null> {
+  const u = URL.createObjectURL(b);
+  try { return await reduire(u); } finally { URL.revokeObjectURL(u); }
+}
+/** Miniature d'un fichier : celle qu'Affinity y a enregistrée, sinon sa première feuille dessinée ici. */
+async function dessinerMini(v: Version): Promise<string | null> {
+  const f = await v.lire(), t = /\.fstudio$/i.test(f.name) ? null : await afThumbnail(f);
+  const url = t && (await reduireBlob(t).catch(() => null));
+  if (url) return url;
+  const doc = await ouvrirDoc(f), feuille = lireAtelier(doc).seances[0]?.feuilles[0];
+  return feuille ? reduireBlob(new Blob([pageToSvg(doc, feuille.vue)], { type: "image/svg+xml" })) : null;
+}
+/** Miniature d'un atelier. Fichier pas relié (ou illisible) : celle de la dernière lecture sur ce poste. */
+export async function miniatureDe(a: Atelier): Promise<string | null> {
+  const v = a.versions[0], connue = minis[a.cle];
+  if (!v || /\.(pdf|pptx)$/i.test(v.fichier)) return connue?.url ?? null;
+  const id = `${v.chemin}${v.fichier}:${v.modifie}`;
+  if (connue?.id === id) return connue.url;
+  if (minisCentrale.has(id)) return minisCentrale.get(id)!;
+  if (a.ancien && v.centrale) return connue?.url ?? null;   // dessin de dizaines de Mo : pas téléchargé pour une vignette
+  // l'écran peut être redessiné pendant la lecture : une seule lecture par fichier
+  if (!enTrain.has(id)) enTrain.set(id, dessinerMini(v).catch((e) => { console.warn(v.fichier, e); return null; }).then(async (url) => {
+    if (url) { minis[a.cle] = { id, url }; await kvSet(K_MINIS, minis).catch(() => {}); }
+    return url;
+  }));
+  return (await enTrain.get(id)!) ?? connue?.url ?? null;
+}
+
+/** Images des dossiers reliés, pour les copier dans les documents envoyés à la Centrale. */
+let fichiersChoisis: File[] = [];   // Safari, Firefox : la liste du dossier choisi, le temps de la visite
+export async function imagesDesDossiers(): Promise<FichierImage[]> {
+  const image = (c: string) => /\.(png|jpe?g|gif|webp|svg|tiff?|psd)$/i.test(c);
+  const out = fichiersChoisis.filter((f) => image(f.name)).map((f): FichierImage => ({ nom: f.name, chemin: f.webkitRelativePath || f.name, lire: async () => f }));
+  for (const s of sources) {
+    if (s.kind !== "directory" || (await s.queryPermission({ mode: "read" }).catch(() => "denied")) !== "granted") continue;
+    for (const e of await scanDir(s as DirHandle, `${s.name}/`, 0, [], image)) out.push({ nom: e.name, chemin: e.path + e.name, lire: e.get });
+  }
+  return out;
+}
+/** Résumé et miniature envoyés avec le document. */
+export const carteCentrale = async (v: Version) => ({ lecture: LECTURE, resume: v.resume, mini: await dessinerMini(v).catch(() => null) });
 
 /** Un atelier par titre et niveau : la version la plus récente d'abord, sauf un extrait (moitié moins d'étapes que la plus complète). */
 export function listerAteliers(): Atelier[] {

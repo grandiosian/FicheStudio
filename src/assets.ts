@@ -167,6 +167,26 @@ function belongsToOther(doc: Doc, key: string, pick: string): boolean {
   });
 }
 
+/** Fichier d'un dossier choisi, lu seulement si une image du document y correspond. */
+export interface FichierImage { nom: string; chemin: string; lire: () => Promise<File> }
+
+/** Fichier d'une image liée parmi ceux d'un dossier : même nom et chemin le plus proche, comme « Images… ». */
+export function trouverImage(doc: Doc, key: string, parNom: Map<string, FichierImage[]>): FichierImage | null {
+  const a = doc.assets[key], nm = baseName(linkedPath(a) ?? a.name).normalize("NFC");
+  const tous = parNom.get(stemOf(nm)) ?? [], exact = tous.filter((e) => e.nom.normalize("NFC").toLowerCase() === nm.toLowerCase());
+  // même nom, autre extension : on préfère un format que le navigateur affiche
+  const autres = tous.filter((e) => !/\.(tiff?|psd)$/i.test(e.nom));
+  const liste = (exact.length && !/\.(tiff?|psd)$/i.test(nm)) || !autres.length ? (exact.length ? exact : tous) : autres;
+  if (!liste.length) return null;
+  const chemin = closest(liste.map((x) => x.chemin), linkedPath(a));
+  return belongsToOther(doc, key, chemin) ? null : liste.find((e) => e.chemin === chemin)!;
+}
+export const rangerImages = (l: FichierImage[]) => {
+  const m = new Map<string, FichierImage[]>();
+  for (const e of l) { const k = stemOf(e.nom.normalize("NFC")); m.set(k, [...(m.get(k) ?? []), e]); }
+  return m;
+};
+
 export interface RelocateResult { found: string[]; renamed: string[]; missing: string[] }
 
 /** Version locale (npm run dev) : cherche les images dans un dossier du Mac ; le lien garde le chemin complet. */

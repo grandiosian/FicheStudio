@@ -34,9 +34,14 @@ const hasText = (node: SceneNode | undefined) => {
 };
 const isCorrection = (n: SceneNode) => n.type === "group" && /(_|\s|^)corr(ig[ée])?(_|\s|$)/i.test(n.name);
 
+/** Retrait suspendu (≤ 0) d'un texte dont la 1re ligne reste dans le cadre. */
+const hangingOut = (n: SceneNode | undefined) => n?.type !== "text" ? 0
+  : Math.min(0, ...n.paragraphs.map((p) => ((p.leftIndent ?? 0) + (p.firstIndent ?? 0) >= -0.01 ? p.firstIndent ?? 0 : 0)));
+
 /** Fonds d'un corrigé (« Masque pointilles », « Fond correction »…) : une forme pleine posée sous une réponse, pour
  *  cacher les pointillés ou l'énoncé. Révélée seule, elle effacerait l'énoncé sans rien montrer : elle apparaît donc en
- *  même temps que le premier texte (ordre de lecture) posé dessus. Renvoie fond → texte. */
+ *  même temps que le premier texte (ordre de lecture) posé dessus. Renvoie fond → texte.
+ *  Un fond garde son rang et compte dans le total : l'avancement des classes est enregistré par rang. */
 function correctionBacks(children: SceneNode[]): Map<string, string> {
   const boxes = children.map((n) => {
     const pts: Vec[] = [];
@@ -144,7 +149,7 @@ class Presenter {
   backEl: HTMLButtonElement | null = null;
   refs = resourceIndex(store.doc);
   steps: string[] = [];
-  /** Fonds de corrigé → étape (texte) avec laquelle ils apparaissent. */
+  /** Fonds de corrigé → étape (texte) avec laquelle ils apparaissent ; ils restent dans « steps », mais on les saute. */
   backs = new Map<string, string>();
   shown = 0;
   tool: Tool = "pointer";
@@ -234,7 +239,7 @@ class Presenter {
             for (const [k, v] of backs) this.backs.set(k, v);
             for (const c of (n as GroupNode).children) {
               if (!c.visible) { c.visible = true; shownGroups.push(c); }
-              if (!backs.has(c.id)) stepIds.push(c.id);
+              stepIds.push(c.id);
             }
             continue;
           }
@@ -250,10 +255,17 @@ class Presenter {
       this.sheet.innerHTML = r.body;
       // ordre de lecture : de haut en bas, puis de gauche à droite
       const boxes = new Map(stepIds.map((id) => [id, this.boxOf(id)]));
+      // Rangs stables : l'ancien import décalait à gauche les listes à retrait suspendu, qui passaient donc avant le
+      // cadre dessiné autour d'elles. On garde cet ordre, sinon l'avancement enregistré montrerait le cadre sans la réponse.
+      for (const id of stepIds) {
+        const b = boxes.get(id), out = b ? hangingOut(findNode(page, id)?.node) : 0;
+        if (b && out && stepIds.some((k) => { const c = boxes.get(k); return k !== id && c && !hasText(findNode(page, k)?.node) && c.x <= b.x && c.x + c.w >= b.x + b.w && Math.abs(c.y - b.y) <= 20; })) boxes.set(id, { ...b, x: b.x + out });
+      }
       this.steps = stepIds.filter((id) => boxes.get(id)).sort((a, b) => {
         const A = boxes.get(a)!, B = boxes.get(b)!;
         return Math.abs(A.y - B.y) > 20 ? A.y - B.y : A.x - B.x;
       });
+      for (const [b, t] of this.backs) if (!this.steps.includes(t)) this.backs.delete(b);
       // reprise : l'étape demandée, sinon celle où la classe en était sur cette feuille, sinon rien (tout en revenant en arrière)
       const saved = this.pendingShown === null ? this.savedShown?.(this.pageIndex) : undefined;
       this.shown = Math.min(this.pendingShown ?? saved ?? (revealAll ? this.steps.length : 0), this.steps.length);
@@ -276,23 +288,38 @@ class Presenter {
   applySteps() {
     this.blocks = null;
     // double vue : le professeur voit les corrigés à venir en transparence, la prochaine étape surlignée
-    const preview = !!this.proj?.alive;
+    const preview = !!this.proj?.alive, next = this.nextRank();
     this.stepParts().forEach(([id, i]) => {
       const el = this.sheet.querySelector<SVGElement>(`[data-id="${id}"]`);
       if (!el) return;
       el.style.display = i < this.shown || preview ? "" : "none";
       el.style.opacity = !preview || i < this.shown ? "" : "0.25";
-      el.style.filter = preview && i === this.shown ? "drop-shadow(0 0 10px rgba(245,165,30,.95))" : "";
+      el.style.filter = preview && i === next ? "drop-shadow(0 0 10px rgba(245,165,30,.95))" : "";
     });
     this.proj?.setSteps(this.stepParts(), this.shown);
     this.renderPanel();
     if (this.textMode) this.renderText();
   }
 
-  /** Éléments à révéler : [id, rang de l'étape], fonds compris. */
+  /** Éléments à révéler : [id, rang de l'étape qui les montre] ; un fond suit sa réponse. */
   stepParts(): [string, number][] {
     const rank = new Map(this.steps.map((id, i) => [id, i]));
-    return [...rank, ...[...this.backs].filter(([, t]) => rank.has(t)).map(([b, t]): [string, number] => [b, rank.get(t)!])];
+    return this.steps.map((id, i) => [id, rank.get(this.backs.get(id) ?? "") ?? i]);
+  }
+  /** Rang de la prochaine étape à révéler (fonds sautés), ou -1. */
+  nextRank(): number { return this.steps.findIndex((id, i) => i >= this.shown && !this.backs.has(id)); }
+  /** Rang de la dernière étape révélée avant « end » (fonds sautés), ou -1. */
+  lastRank(end = this.shown): number {
+    let i = Math.min(end, this.steps.length) - 1;
+    while (i >= 0 && this.backs.has(this.steps[i])) i--;
+    return i;
+  }
+  /** Révèle l'étape suivante ; faux s'il n'y en a plus. Après la dernière, le total est atteint même s'il finit par un fond. */
+  reveal(): boolean {
+    const r = this.nextRank();
+    this.shown = r < 0 ? this.steps.length : r + 1;
+    if (r >= 0 && this.nextRank() < 0) this.shown = this.steps.length;
+    return r >= 0;
   }
 
   // ------------------------------------------------------------ corrigé en plein écran
@@ -303,7 +330,7 @@ class Presenter {
     this.textMode = mode;
     this.textOne = null;
     if (mode === "all" && this.shown < this.steps.length) { this.shown = this.steps.length; this.applySteps(); }
-    else if (mode === "step" && this.shown === 0 && this.steps.length) { this.shown = 1; this.applySteps(); }
+    else if (mode === "step" && this.lastRank() < 0 && this.reveal()) this.applySteps();
     this.renderText();
     this.renderBar();
   }
@@ -329,7 +356,7 @@ class Presenter {
     const one = this.textOne;
     if (this.textMode === "one" && (!one || one.pageIndex !== this.pageIndex || one.shown !== this.shown)) { this.textMode = "step"; this.textOne = null; }
     if (this.textMode === "one" && one) return this.renderTextHtml(stepsHtml([one.id], this.pageIndex), `Correction · ${this.page?.name ?? ""}`);
-    const ids = this.textMode === "all" ? this.steps.slice(0, this.shown) : this.steps.slice(Math.max(0, this.shown - 1), this.shown);
+    const ids = this.textMode === "all" ? this.steps.slice(0, this.shown) : this.steps.slice(Math.max(0, this.lastRank()), this.lastRank() + 1);
     const html = stepsHtml(ids, this.pageIndex);
     const label = this.textMode === "all" ? `Tout le corrigé · ${this.page?.name ?? ""}` : this.steps.length ? `Étape ${this.shown} / ${this.steps.length} · ${this.page?.name ?? ""}` : this.page?.name ?? "";
     this.renderTextHtml(html || `<div class="tf-empty">${this.steps.length ? "Pas de texte dans cette étape" : "Pas de correction sur cette feuille"}</div>`, label);
@@ -585,20 +612,22 @@ class Presenter {
 
   next() {
     if (this.ret) { this.goBack(); return; }
-    if (this.shown < this.steps.length) {
-      this.shown++;
+    const before = this.shown;
+    if (this.reveal()) {
       this.applySteps();
-      if (this.autoZoom) this.zoomTo(this.boxOf(this.steps[this.shown - 1]));
+      if (this.autoZoom) this.zoomTo(this.boxOf(this.steps[this.lastRank()]));
       this.renderBar();
       return;
     }
+    if (this.shown !== before) this.renderBar(); // il ne restait que des fonds déjà affichés : feuille terminée
     this.gotoSheet(1);
   }
 
   prev() {
     if (this.ret) { this.goBack(); return; }
-    if (this.shown > 0) {
-      this.shown--;
+    const last = this.lastRank();
+    if (last >= 0) {
+      this.shown = this.lastRank(last) + 1;
       this.applySteps();
       if (this.autoZoom) this.zoomTo(this.shown ? this.boxOf(this.steps[this.shown - 1]) : null);
       this.renderBar();
@@ -709,7 +738,7 @@ class Presenter {
     if (!this.proj?.alive) { this.panel?.remove(); this.panel = null; return; }
     if (!this.panel) { this.panel = document.createElement("div"); this.panel.className = "tpanel"; this.root.appendChild(this.panel); }
     const p = this.proj, ps = p.size;
-    const nextId = this.steps[this.shown];
+    const next = this.nextRank(), nextId = this.steps[next];
     const nextName = nextId ? store.find(nextId)?.node.name ?? "" : "";
     const pos = this.order.indexOf(this.pageIndex);
     const nextSheet = this.board === null && pos >= 0 && pos < this.order.length - 1 ? store.doc.pages[this.order[pos + 1]]?.name : null;
@@ -719,7 +748,7 @@ class Presenter {
       <div class="tp-btns"><button data-p="black" class="${p.blacked ? "on" : ""}" title="Masquer la projection (N)">■ Écran noir</button><button data-p="freeze" class="${p.frozen ? "on" : ""}" title="Garder l'image projetée pendant que vous préparez la suite (K)">❄ Figer</button></div>
       <div class="tp-row"><span>Séance</span><b class="chrono">${this.chrono()}</b><button data-p="chrono" title="Remettre le chronomètre à zéro">↺</button></div>
       ${this.label ? `<div class="tp-row"><span>Classe</span><b>${esc(this.label)}</b></div>` : ""}
-      <div class="tp-next"><span>Prochaine étape</span>${this.steps.length ? (nextId ? `<b>${this.shown + 1} / ${this.steps.length}</b><small>${esc(nextName)} — surlignée en orange, les corrigés à venir sont en transparence (invisibles au projecteur)</small>` : `<b>Corrigé complet</b><small>${nextSheet ? `→ ensuite : ${esc(nextSheet)}` : "dernière feuille"}</small>`) : `<b>Pas d'étape</b>${nextSheet ? `<small>→ ensuite : ${esc(nextSheet)}</small>` : ""}`}</div>
+      <div class="tp-next"><span>Prochaine étape</span>${this.steps.length ? (nextId ? `<b>${next + 1} / ${this.steps.length}</b><small>${esc(nextName)} — surlignée en orange, les corrigés à venir sont en transparence (invisibles au projecteur)</small>` : `<b>Corrigé complet</b><small>${nextSheet ? `→ ensuite : ${esc(nextSheet)}` : "dernière feuille"}</small>`) : `<b>Pas d'étape</b>${nextSheet ? `<small>→ ensuite : ${esc(nextSheet)}</small>` : ""}`}</div>
       <p class="tp-hint">Le cadre montre exactement la zone projetée. Glissez la fenêtre de projection sur le vidéoprojecteur puis cliquez dedans pour le plein écran (F).</p>
       <button data-p="stop" class="tp-stop">Arrêter la double vue</button>`;
     this.panel.querySelectorAll<HTMLElement>("[data-p]").forEach((b) => (b.onclick = (e) => {
@@ -1323,7 +1352,7 @@ export function countSteps(page: Page): number {
   const visit = (nodes: SceneNode[]) => {
     for (const c of nodes) {
       if (!c.visible && !isCorrection(c)) continue;
-      if (isCorrection(c)) { const k = (c as GroupNode).children; n += k.length - correctionBacks(k).size; continue; }
+      if (isCorrection(c)) { n += (c as GroupNode).children.length; continue; }
       if (c.step) n++;
       if (c.type === "group") visit(c.children);
     }

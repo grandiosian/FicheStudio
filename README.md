@@ -109,6 +109,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   d'un cran à chaque fois.
 - **Fonds de correction** : un cadre opaque du calque « _Corr » (cache des pointillés, fond coloré) apparaît en même
   temps que la réponse posée dessus, jamais avant : il ne cache pas la question sans montrer la réponse.
+  Il garde son numéro d'étape : le compteur peut avancer de deux, et une correction commencée reprend au même endroit.
 - **Corrigé en grand** (bouton « Texte » de la barre, touche **T**) : le texte de l'étape révélée (calque
   « _Corr » ou objets « étape ») est remis en page sur tout l'écran, au plus grand corps qui tient,
   en gardant gras, couleurs et paragraphes. → / ← passent d'une étape à l'autre ; « Tout le corrigé »

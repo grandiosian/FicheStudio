@@ -13,7 +13,7 @@ import { zipSync } from "fflate";
 import type { BlendMode, Doc, Mat, Paint, Paragraph, Run, SceneNode, SubPath } from "../model";
 import { BLEND_MODES, masterAreas, sectionRects } from "../model";
 import { apply, shapeToSubpaths } from "../geom";
-import { layoutText } from "../textlayout";
+import { cssFont, layoutText } from "../textlayout";
 import { boundColor, computeNumbering, fileName, prepareText, varsFor } from "../templates";
 import { cutLines, masterLayerMatrix } from "../render";
 import { CUT } from "../charte";
@@ -268,6 +268,7 @@ class Painter {
       for (const s of l.spans) {
         const r = s.run;
         if (!s.text) continue;
+        const y = l.y - (r.rise ?? 0); // exposant, indice
         const f = await this.fonts.get(r);
         let key = this.fontKeys.get(f);
         if (!key) { key = this.page.node.newFontDictionary(f.name, f.ref); this.fontKeys.set(f, key); }
@@ -293,11 +294,11 @@ class Painter {
           const hs = got > 0 && want > 0 ? Math.max(0.5, Math.min(1.5, want / got)) : 1;
           // interlettrage : espacement PDF (Tc), compensé de l'échelle horizontale du texte
           const tc = r.tracking ? setCharacterSpacing((r.tracking * r.size) / hs) : null;
-          this.ops.push(beginText(), setFontAndSize(key, r.size), ...(tc ? [tc] : []), setTextMatrix(hs, 0, 0, -1, x, l.y), showText(f.encodeText(txt)), endText());
+          this.ops.push(beginText(), setFontAndSize(key, r.size), ...(tc ? [tc] : []), setTextMatrix(hs, 0, 0, -1, x, y), showText(f.encodeText(txt)), endText());
         }
         if (r.underline) {
           const w = s.width;
-          this.ops.push(moveTo(s.x, l.y + r.size * 0.1), lineTo(s.x + w, l.y + r.size * 0.1), lineTo(s.x + w, l.y + r.size * 0.15), lineTo(s.x, l.y + r.size * 0.15), closePath(), fill());
+          this.ops.push(moveTo(s.x, y + r.size * 0.1), lineTo(s.x + w, y + r.size * 0.1), lineTo(s.x + w, y + r.size * 0.15), lineTo(s.x, y + r.size * 0.15), closePath(), fill());
         }
         this.ops.push(popGraphicsState());
       }
@@ -334,7 +335,7 @@ class Painter {
 
 const mctx = document.createElement("canvas").getContext("2d")!;
 function measureCtx(r: Run) {
-  mctx.font = `${r.italic ? "italic " : ""}${r.weight} ${r.size}px "${r.font}", sans-serif`;
+  mctx.font = cssFont(r);
   return mctx;
 }
 

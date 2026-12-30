@@ -99,9 +99,9 @@ export class Projector {
   }
 
   /** Étapes de correction : seules les étapes révélées sont visibles au projecteur. */
-  setSteps(steps: string[], shown: number) {
+  setSteps(steps: [string, number][], shown: number) {
     if (!this.alive || this.frozen) return;
-    steps.forEach((id, i) => {
+    steps.forEach(([id, i]) => {
       const el = this.sheet.querySelector<SVGElement>(`[data-id="${id}"]`);
       if (el) { el.style.display = i < shown ? "" : "none"; el.style.opacity = ""; el.style.filter = ""; }
     });

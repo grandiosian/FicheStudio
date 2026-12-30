@@ -6,6 +6,10 @@ import {
   type SceneNode, type ShapeKind, type Stroke, type SubPath, type TextNode,
 } from "../model";
 import { apply, inv, mul, scaleOf } from "../geom";
+import { lineLeading } from "../textlayout";
+
+/** Rapport largeur / hauteur (racine) d'une transformation : 1 si les échelles sont égales, quel que soit l'angle. */
+const stretchOf = (m: Mat) => Math.hypot(m[0], m[1]) / scaleOf(m);
 
 const isObj = (v: unknown): v is KsObj => !!v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Uint8Array);
 const nums = (v: KsValue | undefined) => (Array.isArray(v) ? (v as number[]) : null);
@@ -24,6 +28,8 @@ class Importer {
   assetBySrc = new Map<string, string>();
   warnings: Record<string, number> = {};
   groupTextScale = 1;
+  /** étirement cumulé du texte encadré (FTxS inégaux en largeur et en hauteur) */
+  groupTextStretch = 1;
   /** échelle cumulée des groupes (Xfrm) : le texte artistique suit l'échelle réelle, pas FTxS */
   groupScale = 1;
   constructor(public arc: AfArchive, public root: KsObj) {
@@ -172,11 +178,11 @@ class Importer {
     }
     else if (cls === "ImgN") out = this.image(n);
     else if (kids.length || ["LogN", "Scop", "Grup", "Node", "SymN", "SymI"].includes(cls)) {
-      const saved = this.groupTextScale, savedG = this.groupScale;
-      if (n.FTxS) this.groupTextScale *= scaleOf(mat(n.FTxS));
+      const saved = this.groupTextScale, savedS = this.groupTextStretch, savedG = this.groupScale;
+      if (n.FTxS) { this.groupTextScale *= scaleOf(mat(n.FTxS)); this.groupTextStretch *= stretchOf(mat(n.FTxS)); }
       this.groupScale *= scaleOf(own);
       const children = kids.map((k) => this.node(k, cum)).filter(Boolean) as SceneNode[];
-      this.groupTextScale = saved; this.groupScale = savedG;
+      this.groupTextScale = saved; this.groupTextStretch = savedS; this.groupScale = savedG;
       out = { ...this.base(n, cls === "Grup" ? "Groupe" : "Calque"), type: "group", children, mask: null };
     } else this.note(`objet ${cls} non pris en charge`);
     // masque attaché (« AdCh ») : une forme rangée dans l'image ou le groupe qui le découpe
@@ -281,7 +287,11 @@ class Importer {
     // tailles de police absolues : on compose dans le repère de la planche, tourné comme le cadre
     const m = mul(parentCum, mat(n.Xfrm));
     const th = Math.atan2(m[1], m[0]);
-    const rot: Mat = [Math.cos(th), Math.sin(th), -Math.sin(th), Math.cos(th), 0, 0];
+    // … et déformé comme lui : lettres étirées (échelles inégales) ou penchées (textes en perspective), à surface égale
+    const stretch = n.$class === "TxtA" ? stretchOf(m) : this.groupTextStretch * (n.FTxS ? stretchOf(mat(n.FTxS)) : 1);
+    const det = m[0] * m[3] - m[1] * m[2], lean = det > 0 ? (m[0] * m[2] + m[1] * m[3]) / det : 0;
+    const bent = Math.abs(stretch - 1) > 0.003 || Math.abs(lean) > 0.003;
+    const rot = mul([Math.cos(th), Math.sin(th), -Math.sin(th), Math.cos(th), 0, 0], bent ? [stretch, 0, lean / stretch, 1 / stretch, 0, 0] : [1, 0, 0, 1, 0, 0]);
     const toRot = mul(inv(rot), m);
     const fb = nums(this.res(n.TxtH)?.FrmB);
     let frame: TextNode["frame"] = null;
@@ -339,6 +349,8 @@ class Importer {
         // PAtt.Doub = [interligne relatif, interligne absolu, retrait gauche, retrait droit, retrait 1re ligne, espace avant, espace après, pas de tabulation…]
         const d = (att?.Doub as number[] | undefined) ?? [];
         const lead = ((att?.Ints as number[] | undefined) ?? [])[1] ?? 0;
+        // Ints[22] : interligne « moderne » (idéal de la police) ; éteint, l'interligne relatif se compte sur le corps
+        const classic = lead === 0 && ((att?.Ints as number[] | undefined) ?? [])[22] === 0;
         // taquets explicites (TabS.Stop[].Posn)
         const tabS = ((att?.Objs as KsValue[] | undefined) ?? []).map((o) => this.res(o)).find((o) => o?.$class === "TabS");
         const tabs = ((tabS?.Stop as KsValue[] | undefined) ?? []).map((t) => this.res(t)?.Posn as number | undefined)
@@ -348,10 +360,12 @@ class Importer {
           align: (["left", "center", "right", "justify"] as const)[align] ?? "left",
           lineHeight: d[0] > 0 && d[0] < 10 ? d[0] : 1,
           // PAtt.Ints[1] : type d'interligne (0 relatif à l'idéal, 1 relatif au corps, 2 exact, 3 au moins)
+          ...(lead === 1 || classic ? { leadingOf: "size" as const } : {}),
           ...(lead === 2 && d[1] > 0 ? { leading: d[1] * ts } : {}),
           // Affinity : la 1re ligne commence au « retrait de 1re ligne » compté depuis le bord du cadre,
           // les suivantes au retrait gauche (ici, retrait de 1re ligne relatif au retrait gauche)
-          leftIndent: px(2), rightIndent: px(3), firstIndent: px(4) - px(2), spaceBefore: px(5), spaceAfter: px(6),
+          // (valeur négative : retrait suspendu, compté depuis le retrait gauche, sans sortir du cadre)
+          leftIndent: px(2), rightIndent: px(3), firstIndent: (px(4) < 0 ? Math.max(0, px(2) + px(4)) : px(4)) - px(2), spaceBefore: px(5), spaceAfter: px(6),
           tabStop: d[7] > 1 ? d[7] * ts : 50, level: 0, runs,
           ...(tabs.length ? { tabs } : {}),
         });
@@ -362,6 +376,11 @@ class Importer {
     // TxtH.Algn : alignement vertical du cadre (0 haut, 1 milieu, 2 bas)
     const va = (this.res(n.TxtH)?.Algn as number | undefined) ?? 0;
     // texte artistique : ni retour à la ligne automatique, ni retraits, ni espaces avant/après (seul l'interligne compte)
+    // (l'espace après ne s'ajoute pas : il sert d'interligne minimal entre deux paragraphes, mesuré dans Affinity)
+    if (n.$class === "TxtA") paragraphs.forEach((p, i) => {
+      const gap = paragraphs[i - 1]?.spaceAfter ?? 0;
+      if (gap > lineLeading(p, p.runs)) p.leading = gap;
+    });
     if (n.$class === "TxtA") for (const p of paragraphs) { p.leftIndent = 0; p.firstIndent = 0; p.rightIndent = 0; p.spaceBefore = 0; p.spaceAfter = 0; }
     const t: TextNode = {
       ...(n.$class === "TxtA" && frame ? { noWrap: true } : {}),
@@ -384,15 +403,19 @@ class Importer {
     const objs = (g?.Objs as KsValue[] | undefined) ?? [];
     const p = objs.length ? this.paint(objs[0]) : null;
     const col = p && p.type === "solid" ? p : { color: "#000000", opacity: 1 };
+    const size = (((g?.Doub as number[] | undefined) ?? [50])[0] || 50) * scale;
+    const sup = ((g?.Ints as number[] | undefined) ?? [])[2] ?? 0;
     return {
       text: "",
       font: (font?.Famy as string) || "Arial",
-      size: (((g?.Doub as number[] | undefined) ?? [50])[0] || 50) * scale,
+      size: sup ? size * 0.583 : size,
       weight: (font?.Wegt as number) || 400,
       italic: !!font?.Ital,
       underline: (((g?.Ints as number[] | undefined) ?? [0])[0] ?? 0) > 0, // GAtt.Ints[0] : soulignement
       color: col.color,
       opacity: col.opacity,
+      // GAtt.Ints[2] : exposant (1) ou indice (2), dessinés à 58,3 % du corps et décalés d'un tiers (mesuré dans Affinity)
+      ...(sup ? { rise: (sup === 1 ? 0.333 : -0.333) * size } : {}),
       // GAtt.Doub[4] : interlettrage (fraction du corps)
       ...(Math.abs(((g?.Doub as number[] | undefined) ?? [])[4] ?? 0) > 1e-4 ? { tracking: (g!.Doub as number[])[4] } : {}),
       // GAtt.Ints[4] = 1 : interligne des caractères (« au moins », Doub[13]) qui remplace celui du paragraphe
@@ -439,7 +462,7 @@ const BLND: Record<number, BlendMode> = {
 
 const sameStyle = (a: Run, b: Run) =>
   a.font === b.font && a.size === b.size && a.weight === b.weight && a.italic === b.italic && a.color === b.color && a.opacity === b.opacity
-  && a.underline === b.underline && a.leading === b.leading && a.tracking === b.tracking;
+  && a.underline === b.underline && a.leading === b.leading && a.tracking === b.tracking && a.rise === b.rise;
 
 function hsl(h: number, s: number, l: number): [number, number, number] {
   if (!s) return [l, l, l];

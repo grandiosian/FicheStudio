@@ -103,10 +103,12 @@ export interface Run {
   opacity: number;
   leading?: number;  // interligne imposé par ces caractères (px) : la ligne prend le plus grand
   tracking?: number; // interlettrage, en fraction du corps (comme Affinity : -0,05 = resserré)
+  rise?: number;     // élévation au-dessus de la ligne de base (px) : exposant ; négatif : indice
 }
 export interface Paragraph {
   align: "left" | "center" | "right" | "justify";
   lineHeight: number;   // interligne relatif à l'interligne idéal de la police (comme Affinity ; 1 = normal)
+  leadingOf?: "size"; // lineHeight compté sur le corps et non sur l'interligne idéal (« % de la hauteur » dans Affinity)
   leading?: number;     // interligne absolu exact (px) : prioritaire sur lineHeight (« Exactement » dans Affinity)
   spaceBefore: number;  // px
   spaceAfter: number;

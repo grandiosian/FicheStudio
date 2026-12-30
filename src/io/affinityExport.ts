@@ -8,6 +8,7 @@ import { boundColor, computeNumbering, prepareText, varsFor } from "../templates
 import { cutLines, masterLayerMatrix } from "../render";
 import { CUT } from "../charte";
 import { assetBytes } from "../assets";
+import { layoutText } from "../textlayout";
 
 interface Ctx { vars: Record<string, string>; numbers: Map<Paragraph, string> }
 
@@ -106,19 +107,22 @@ async function flatten(doc: Doc, n: SceneNode, parent: Mat, cx: Ctx): Promise<It
     }
     case "text": {
       const t = prepareText(n, cx.numbers, doc.numbering, cx.vars);
-      const sx = Math.hypot(M[0], M[1]), sy = Math.hypot(M[2], M[3]);
+      // texte penché ou étiré : le SDK ne rend que la rotation, le corps et le cadre gardent leur vraie taille
+      const sx = Math.hypot(M[0], M[1]), sy = Math.abs(M[0] * M[3] - M[1] * M[2]) / (sx || 1);
       const g = Math.sqrt(sx * sy);
       const angle = rotationOf(M);
-      const o = apply(M, t.frame ? { x: t.frame.x, y: t.frame.y } : { x: 0, y: 0 });
-      const frame = t.frame ? [0, 0, t.frame.w * sx, t.frame.h * sy] : null;
+      // le SDK ne règle pas l'alignement vertical d'un cadre : son haut descend jusqu'au texte (milieu, bas)
+      const dy = t.frame && t.valign && t.valign !== "top" ? (layoutText(t)[0]?.y ?? 0) - (layoutText({ ...t, valign: undefined })[0]?.y ?? 0) : 0;
+      const o = apply(M, t.frame ? { x: t.frame.x, y: t.frame.y + dy } : { x: 0, y: 0 });
+      const frame = t.frame ? [0, 0, t.frame.w * sx, (t.frame.h - dy) * sy] : null;
       return {
         k: "text", ...common, frame: frame?.map(r2) ?? null, angle, origin: [r2(o.x), r2(o.y)],
         paras: t.paragraphs.map((p) => ({
           align: { left: 0, center: 1, right: 2, justify: 3 }[p.align],
           // retrait de 1re ligne : compté depuis le bord du cadre dans Affinity, depuis le retrait gauche ici
-          lh: p.lineHeight || 1, la: r2((p.leading ?? 0) * g), li: r2((p.leftIndent ?? 0) * g), ri: r2((p.rightIndent ?? 0) * g), fi: r2(((p.leftIndent ?? 0) + (p.firstIndent ?? 0)) * g),
+          lh: p.lineHeight || 1, lt: p.leadingOf === "size" ? 1 : 0, la: r2((p.leading ?? 0) * g), li: r2((p.leftIndent ?? 0) * g), ri: r2((p.rightIndent ?? 0) * g), fi: r2(((p.leftIndent ?? 0) + (p.firstIndent ?? 0)) * g),
           sb: r2(p.spaceBefore * g), sa: r2(p.spaceAfter * g), tab: r2((p.tabStop || 50) * g),
-          runs: p.runs.filter((r) => r.text).map((r) => ({ t: r.text.replace(/\n/g, " "), font: r.font, size: r2(r.size * g), weight: r.weight, italic: r.italic, color: hex(r.color, r.opacity) })),
+          runs: p.runs.filter((r) => r.text).map((r) => ({ t: r.text.replace(/\n/g, " "), font: r.font, size: r2((r.rise ? r.size / 0.583 : r.size) * g), sup: r.rise ? (r.rise > 0 ? 1 : 2) : 0, weight: r.weight, italic: r.italic, color: hex(r.color, r.opacity) })),
         })),
       };
     }
@@ -127,7 +131,11 @@ async function flatten(doc: Doc, n: SceneNode, parent: Mat, cx: Ctx): Promise<It
       // résolution limitée à la taille affichée (et à 2000 px) pour garder un script raisonnable
       const w = Math.max(1, Math.round(Math.min(n.w, n.w * sx, (2000 * n.w) / Math.max(n.w, n.h))));
       const h = Math.max(1, Math.round((n.h * w) / n.w));
-      const { px } = await pixels(doc, n.asset, w, h);
+      let px: string;
+      try { ({ px } = await pixels(doc, n.asset, w, h)); } catch {
+        // image liée introuvable : un aplat gris garde sa place, le reste du document s'exporte quand même
+        return { k: "image", ...common, name: `Image manquante : ${doc.assets[n.asset]?.name ?? n.name}`, w: 1, h: 1, px: btoa(String.fromCharCode(214, 219, 230, 255)), m: mul(M, [n.w, 0, 0, n.h, 0, 0]).map((v) => +v.toFixed(6)) };
+      }
       // matrice : pixels (0..w) -> page
       const m = mul(M, [n.w / w, 0, 0, n.h / h, 0, 0]);
       return { k: "image", ...common, w, h, px, m: m.map((v) => +v.toFixed(6)) };
@@ -192,6 +200,7 @@ const NativeRGBA8 = require('affinity:colours').RGBA8;
 const { StoryBuilder } = require('/storybuilder.js');
 const { Font, FontWeight, FontWidth } = require('/fonts.js');
 const { ParagraphAlignXType, ParagraphLeadingType } = require('/paragraphatts.js');
+const { SuperSubType } = require('/glyphatts.js');
 const { DocumentCommand } = require('/commands.js');
 const { BlendMode } = require('affinity:common');
 
@@ -275,7 +284,7 @@ function add(it, parent) {
       const pa = sb.paragraphAtts; pa.alignXType = ALIGN[p.align] || ParagraphAlignXType.Left;
       pa.relativeLeading = p.lh;
       if (p.la) { pa.leadingType = ParagraphLeadingType.ExactlyAbsolute; pa.absoluteLeading = p.la; }
-      else pa.leadingType = ParagraphLeadingType.RelativeToIdeal;
+      else pa.leadingType = p.lt ? ParagraphLeadingType.RelativeToHeight : ParagraphLeadingType.RelativeToIdeal;
       pa.leftIndent = p.li; pa.rightIndent = p.ri; pa.firstLineIndent = p.fi;
       pa.spaceBefore = p.sb; pa.spaceAfter = p.sa; pa.defaultTabStops = p.tab;
       sb.setParagraphAtts(pa);
@@ -285,6 +294,7 @@ function add(it, parent) {
         if (w === undefined) w = r.weight >= 600 ? FontWeight.Bold : FontWeight.Normal;
         g.font = Font.create(r.font, w, r.italic, FontWidth.Normal);
         g.height = r.size;
+        g.superSubType = r.sup === 1 ? SuperSubType.Superscript : r.sup === 2 ? SuperSubType.Subscript : SuperSubType.None;
         g.brushFill = F.FillDescriptor.createSolid(col(r.color));
         sb.setGlyphAtts(g);
         sb.addText(r.t);

@@ -106,13 +106,15 @@ class Importer {
     const flat = (Array.isArray(raw[1]) ? [raw[0], ...(raw[1] as number[])] : raw) as (number | undefined)[];
     const [, cap, join, type = 1] = flat;
     const paint = lfills.length ? this.paint(lfills[at] ?? lfills[0]) : NONE;
-    // pointes de flèche (LSAr.Styl : 0-2 triangles, 4 barbelée ; les autres styles en triangle)
+    // pointes de flèche (LSAr.Styl : 0 aucune ; 1-3 triangle normal, large, long ; 4 courbe ; 5 barbelée ; 6-11 ouvertes
+    // ou fermées en trait, mêmes proportions ; 12-13 rond ; 14-15 carré ; 16 barre)
     const head = (v: KsValue | undefined): ArrowHead | null => {
       const a = this.res(v ?? null);
       const st = a?.Styl as number | undefined;
-      if (!a || st === undefined) return null;
-      const tall = st === 1 ? 1.75 : st === 2 ? 0.6 : 1;
-      return { style: st === 4 ? "barbed" : "triangle", sx: (a.SclX as number) || 1, sy: ((a.SclY as number) || 1) * tall };
+      if (!a || !st) return null;
+      const kx = st === 3 || st === 8 || st === 11 ? 1.5 : 1, ky = st === 2 || st === 7 || st === 10 ? 1.5 : 1;
+      const style: ArrowHead["style"] = st <= 3 ? "triangle" : st === 4 ? "curved" : st === 5 ? "barbed" : st <= 8 ? "chevron" : st <= 11 ? "triangle" : st <= 13 ? "disc" : st <= 15 ? "square" : st === 16 ? "bar" : "triangle";
+      return { style, sx: ((a.SclX as number) || 1) * kx, sy: ((a.SclY as number) || 1) * ky };
     };
     if (type === 3) this.note("contour texturé rendu en trait plein");
     return {
@@ -199,7 +201,7 @@ class Importer {
       out = { ...this.base(n, cls === "Grup" ? "Groupe" : "Calque"), type: "group", children, mask: null };
     } else this.note(`objet ${cls} non pris en charge`);
     // masque attaché (« AdCh ») : une forme rangée dans l'image ou le groupe qui le découpe
-    const clip = ((n.AdCh as KsValue[] | undefined) ?? []).map((k) => this.res(k)).find((m) => m && (m.$class === "ShpN" || m.$class === "PCrv"));
+    const clip = ((n.AdCh as KsValue[] | undefined) ?? []).map((k) => this.res(k)).find((m) => m && m.Visi !== false && (m.$class === "ShpN" || m.$class === "PCrv")); // un masque désactivé ne découpe rien
     if (out && clip) {
       const mask = clip.$class === "ShpN" ? this.shape(clip, cum) : this.curve(clip, cum);
       // masque invisible : il découpe seulement (la forme d'un « contenu dans une forme » reste, elle, dessinée)
@@ -335,6 +337,7 @@ class Importer {
     const fb = nums(this.res(n.TxtH)?.FrmB);
     let frame: TextNode["frame"] = null;
     let origin = { x: 0, y: 0 };
+    let overCol = 0; // début d'une 2e colonne de largeur nulle : un signe seul (« : ») coupé en fin de texte s'y affiche
     if (fb) {
       const pts = [[fb[0], fb[1]], [fb[2], fb[1]], [fb[0], fb[3]], [fb[2], fb[3]]].map(([x, y]) => apply(toRot, { x, y }));
       const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
@@ -347,6 +350,7 @@ class Importer {
       const th = this.res(n.TxtH), cols = nums(th?.ColW) ?? [], gut = (nums(th?.GutW)?.[0] ?? 0) * tsF;
       const sum = cols.reduce((a, c) => a + c, 0);
       if (cols.length > 1 && sum > 0) frame.w = Math.max(1, (frame.w - gut * (cols.length - 1)) * (cols[0] / sum));
+      if (cols.length === 2 && !cols[1]) overCol = frame.w + gut;
     } else origin = apply(toRot, { x: 0, y: 0 });
     // texte artistique : les glyphes suivent l'échelle réelle (groupes × son propre Xfrm) ;
     // texte encadré : corps absolu, corrigé seulement par les FTxS des groupes
@@ -376,8 +380,10 @@ class Importer {
           const st = styleAt(pos + i);
           const ch = pc[i] === " " ? "\n" : pc[i];
           const last = runs[runs.length - 1];
-          if (last && sameStyle(last, st)) last.text += ch;
-          else runs.push({ ...st, text: ch });
+          const sym = st.glyphFont && st.font === "Arial Narrow" ? symbolFont(ch, st) : undefined;
+          const own = sym ? { ...st, glyphFont: sym } : st;
+          if (last && sameStyle(last, own)) last.text += ch;
+          else runs.push({ ...own, text: ch });
         }
         if (!runs.length) runs.push({ ...styleAt(pos), text: "" });
         // liste à puces (LisA, type 1) : puce + tabulation en retrait suspendu, comme Affinity
@@ -423,7 +429,7 @@ class Importer {
     if (n.$class === "TxtA") for (const p of paragraphs) { p.leftIndent = 0; p.firstIndent = 0; p.rightIndent = 0; p.spaceBefore = 0; p.spaceAfter = 0; }
     const t: TextNode = {
       ...(n.$class === "TxtA" && frame ? { noWrap: true } : {}),
-      ...(n.$class !== "TxtA" && frame && this.res(n.Flow)?.HOvr ? { hideOverflow: true } : {}),
+      ...(n.$class !== "TxtA" && frame && this.res(n.Flow)?.HOvr ? { hideOverflow: true, ...(overCol && /\s\S\s*$/.test(paragraphs.at(-1)?.runs.map((r) => r.text).join("") ?? "") ? { overCol } : {}) } : {}),
       ...(frame && va === 1 ? { valign: "middle" as const } : frame && va === 2 ? { valign: "bottom" as const } : {}),
       ...this.base(n, "Texte"),
       transform: mul(inv(parentCum), rot),
@@ -432,7 +438,7 @@ class Importer {
       paragraphs,
     };
     if (!frame) t.transform = mul(t.transform, [1, 0, 0, 1, origin.x, origin.y]);
-    if (!(n.Desc as string)) t.name = paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").slice(0, 30) || "Texte";
+    if (!(n.Desc as string)) t.name = paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").slice(0, 30).replace(/_(Corr|Comp)$/, "_$1 (texte)") || "Texte"; // un texte qui parle de « _Comp » n'est pas un calque de compétences
     return t;
   }
 
@@ -534,6 +540,14 @@ const BLND: Record<number, BlendMode> = {
   1: "darken", 2: "multiply", 3: "color-burn", 4: "lighten", 5: "screen", 6: "color-dodge", 8: "overlay", 9: "soft-light",
   10: "hard-light", 14: "difference", 15: "exclusion", 17: "hue", 18: "saturation", 19: "luminosity", 20: "color",
 };
+
+/** Police qu'Affinity prend aujourd'hui pour un symbole absent d'Arial Narrow (relevé dans Affinity sur 48 symboles). Le
+ *  fichier garde parfois celle d'une ancienne version (₂ en Menlo), mais Affinity la choisit de nouveau à l'ouverture. */
+function symbolFont(ch: string, r: Run): string | undefined {
+  if (r.weight < 600) return "①②③④⑤⑥⑦⑧⑨⑩⏸⎓".includes(ch) ? "STIX Two Math" : ch === "＿" ? "PingFang SC" : "⇄⇒◇➜★☆✔✘✓ᵉ₂₃▶◀▸▾↻↺⚡✂△✗☐☑".includes(ch) ? "Menlo" : undefined;
+  if (r.italic && "ᵉ₂₃".includes(ch)) return "Helvetica";
+  return "①②③④⑤⑥⑦⑧⑨⑩⇄＿⇒◇➜★☆✓₂₃▶◀△☐".includes(ch) ? "Apple SD Gothic Neo" : "✔✘ᵉ▸▾↻↺⚡✂✗☑".includes(ch) ? "Menlo" : ch === "⏸" ? "STIX Two Math" : ch === "⎓" ? (r.italic ? "STIX Two Math" : "Apple Symbols") : undefined;
+}
 
 const sameStyle = (a: Run, b: Run) =>
   a.font === b.font && a.size === b.size && a.weight === b.weight && a.italic === b.italic && a.color === b.color && a.opacity === b.opacity

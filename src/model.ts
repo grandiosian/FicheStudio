@@ -21,8 +21,8 @@ export interface Stroke {
   arrowStart?: ArrowHead; // pointe de flèche au début / à la fin d'un chemin ouvert
   arrowEnd?: ArrowHead;
 }
-/** Pointe de flèche (styles Affinity) ; taille proportionnelle à l'épaisseur du trait. */
-export interface ArrowHead { style: "barbed" | "triangle"; sx: number; sy: number }
+/** Pointe de flèche : longueur et largeur de 3 épaisseurs de trait, multipliées par sx (long) et sy (large). */
+export interface ArrowHead { style: "triangle" | "curved" | "barbed" | "chevron" | "disc" | "square" | "bar"; sx: number; sy: number }
 
 /** Modes de fusion (noms CSS) ; équivalents PDF et Affinity (nom dans BlendMode du SDK). */
 export type BlendMode = "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn"
@@ -129,6 +129,7 @@ export interface TextNode extends Base {
   valign?: "top" | "middle" | "bottom"; // position verticale du texte dans le cadre (haut par défaut)
   noWrap?: boolean;   // texte artistique d'Affinity : le cadre place le texte mais ne le coupe pas
   hideOverflow?: boolean; // lignes qui dépassent le bas du cadre masquées (comme Affinity)
+  overCol?: number;       // 2e colonne vide (largeur nulle), px depuis le bord du cadre : le signe coupé en fin de texte (« : ») s'y affiche
 }
 
 export interface ImageNode extends Base {

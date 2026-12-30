@@ -837,6 +837,10 @@ details.psec > summary:hover { color: var(--text); }
 /* barre en trois zones : Accueil et document, sélecteur au centre, rien à droite */
 .ps-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .ps-g { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* « Mes ateliers » et la vue de l'atelier : pas de sélecteur au centre, une simple rangée */
+#ateliers > .ps-head, #atelier > .ps-head { display: flex; }
+#ateliers .ps-head .ps-title, #atelier .ps-head .ps-title { flex: none; }
+#ateliers .ps-head select, #atelier .ps-head select { height: 34px; max-width: 260px; border-radius: 9px; }
 .ps-head button.ps-accueil { flex: none; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
 .ps-widget { position: relative; }
 .ps-widget summary { cursor: pointer; list-style: none; }

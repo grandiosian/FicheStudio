@@ -973,3 +973,9 @@ button.va-txt:hover { text-decoration: underline; }
 .modal-card.ga-detail { width: 560px; max-height: 85vh; overflow: auto; --papier: #a9c1f5; --ordi: #02c731; --deux: #3fd0c9; --tablette: #9be15d; --materiel: #f5a51e; }
 .ga-detail > ul:not(.va-liste, .ga-bilan, .ga-maj) { list-style: none; margin: 0 0 12px; padding: 0; } .ga-detail > ul:not(.va-liste, .ga-bilan, .ga-maj) li { display: grid; grid-template-columns: 220px 1fr; gap: 10px; align-items: center; }
 @media (max-width: 1100px) { .ga-niveaux.deux { grid-template-columns: minmax(0, 1fr); } }
+
+/* tableau sélectionné : petite grille où choisir les cases à fusionner */
+.merge-grid { display: grid; gap: 2px; margin: 8px 0 6px; touch-action: none; user-select: none; }
+.merge-grid span { min-height: 16px; border: 1px solid var(--line); border-radius: 2px; background: #1b1f27; cursor: cell; }
+.merge-grid span:hover { border-color: #5b8def; }
+.merge-grid span.on { background: #2f57a1; border-color: #5b8def; }

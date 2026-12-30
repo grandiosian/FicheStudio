@@ -142,6 +142,8 @@ export interface GroupNode extends Base {
   children: SceneNode[];
   mask: SceneNode | null; // forme qui découpe les enfants (et qui est peinte dessous)
   isLayer?: boolean;
+  /** Case de tableau fusionnée : nombre de colonnes et de rangées réunies (les cases couvertes sont masquées). */
+  span?: [number, number];
   /** Calque de gabarit : position dans chaque partie de feuille. */
   anchor?: "top" | "bottom" | "none";
 }
@@ -178,6 +180,15 @@ export const SHEET_KINDS: Record<SheetKind, { label: string; prefix: string; ent
   evalres: { label: "Ressource d'évaluation", prefix: "R", entete: "RESSOURCE D'ÉVALUATION", tag: "#ff8c00", order: 6 },
 };
 
+/** Numéro d'une feuille parmi celles de son type : celui de son nom (« P02 », « AT_Radar_R04 »), sinon son rang. */
+export function sheetNumber(pages: Page[], i: number): number {
+  const pre = (p: Page) => SHEET_KINDS[p.kind ?? "fiche"].prefix;
+  const me = pages[i];
+  if (!me) return i + 1;
+  const m = me.name.match(new RegExp(`(^|[_\\s-])${pre(me)}(\\d+)$`, "i"));
+  return m ? +m[2] : pages.slice(0, i + 1).filter((p) => pre(p) === pre(me)).length;
+}
+
 /** Prochain nom libre pour un type de feuille : P01, R02, E01, ER01… */
 export function nextSheetName(pages: Page[], kind: SheetKind): string {
   const pre = SHEET_KINDS[kind].prefix;
@@ -210,6 +221,8 @@ export interface Numbering {
   prefix1?: string;                    // devant les numéros de niveau 1 (« Chapitre »)
   suffixes?: [string, string, string]; // séparateur propre à chaque niveau (sinon suffix)
   bold?: boolean;                      // numéro en gras
+  /** Numéro de feuille ({{feuille}}) compté par type (P01, R01, S01…) ; absent : rang dans le document (anciens documents). */
+  sheets?: "type";
 }
 
 export interface Doc {
@@ -302,7 +315,7 @@ export function newDoc(name = "Sans titre"): Doc {
     data: { columns: [], rows: [] },
     fields: { atelier: name, "séquence": "", niveau: "5" },
     levelColors: { ...DEFAULT_LEVEL_COLORS },
-    numbering: { scheme: "decimal", restart: "doc", suffix: " " },
+    numbering: { scheme: "decimal", restart: "doc", suffix: " ", sheets: "type" },
   };
 }
 

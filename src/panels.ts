@@ -15,7 +15,8 @@ import { findVars, parseCsv, SCHEMES } from "./templates";
 import { refreshCompetences, compPicker, setFramer, setIsolated, isolated, subByCode } from "./competences";
 import { renderPage } from "./render";
 import { competencePill, themeColor, fixLevel, LEVELS, charteMasters, makeTable, applyTemplate, templateFor, TEMPLATES, TEMPLATE_PREFIX } from "./charte";
-import { startCharte, tableCells, layoutTable, growTable, variantOf, palette, TEXT_STYLES, applyTextStyle } from "./charte";
+import { tableCells, tableSizes, layoutTable, growTable, mergeCells, wholeRange, type Range } from "./tableau";
+import { startCharte, variantOf, palette, TEXT_STYLES, applyTextStyle } from "./charte";
 import { builtinItems, deleteItem, instantiate, saveItem, userItems, assetsOf, type LibItem } from "./library";
 import { embedAsset, relinkImage, canLinkFiles } from "./assets";
 import { imageManager } from "./imagemanager";
@@ -792,10 +793,15 @@ function refreshProps() {
   if (cells) {
     const list = (v: number[]) => v.map((x) => n1(toMm(x)).replace(".", ",")).join(" ; ");
     parts.push(psec("tabledit", `Tableau ${cells.length} × ${cells[0].length}`, `
-      <label class="fld wide"><span>Largeur de chaque colonne (mm)</span><input data-tab="w" value="${list(cells[0].map((c) => c.rect.w))}"></label>
-      <label class="fld wide"><span>Hauteur de chaque rangée (mm)</span><input data-tab="h" value="${list(cells.map((r) => r[0].rect.h))}"></label>
+      <label class="fld wide"><span>Largeur de chaque colonne (mm)</span><input data-tab="w" value="${list(tableSizes(cells).widths)}"></label>
+      <label class="fld wide"><span>Hauteur de chaque rangée (mm)</span><input data-tab="h" value="${list(tableSizes(cells).heights)}"></label>
       <div class="btnrow wrap"><button data-tab="row+">＋ Rangée</button><button data-tab="row-">− Rangée</button><button data-tab="col+">＋ Colonne</button><button data-tab="col-">− Colonne</button></div>
-      <p class="hint">Double-clic sur une case pour écrire dedans.</p>`));
+      <div class="merge-grid" style="grid-template-columns:repeat(${cells[0].length},1fr)" title="Glisser pour choisir les cases à fusionner">${cells.map((r, i) => r.map((c, j) => {
+        const [cs, rs] = c.group.span ?? [1, 1];
+        return c.group.visible ? `<span data-r="${i}" data-c="${j}" style="grid-area:${i + 1}/${j + 1}/span ${rs}/span ${cs}"></span>` : "";
+      }).join("")).join("")}</div>
+      <div class="btnrow"><button data-merge="1" disabled>Fusionner</button><button data-merge="" disabled>Séparer</button></div>
+      <p class="hint">Glissez sur la petite grille pour choisir des cases, puis Fusionner. Double-clic sur une case du tableau pour écrire dedans.</p>`));
   }
   if (one?.type === "image") {
     const a = store.doc.assets[one.asset];
@@ -858,13 +864,29 @@ function bindTable(el: HTMLElement, n: SceneNode) {
   const mm = (s: string) => s.split(/[;\s]+/).map((x) => fromMm(parseFloat(x.replace(",", ".")))).map((x) => (x > 0 ? x : NaN));
   el.querySelectorAll<HTMLInputElement>("input[data-tab]").forEach((inp) => {
     inp.onchange = () => {
-      const cur = tableCells(n)!, v = mm(inp.value.trim());
+      const v = mm(inp.value.trim());
       const read = (old: number[]) => old.map((x, i) => (v[i] > 0 ? v[i] : x)); // valeur absente ou fausse : inchangée
-      const w = cur[0].map((c) => c.rect.w), h = cur.map((r) => r[0].rect.h);
+      const { widths: w, heights: h } = tableSizes(tableCells(n)!);
       store.commit(() => layoutTable(n, inp.dataset.tab === "w" ? read(w) : w, inp.dataset.tab === "h" ? read(h) : h));
     };
     inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); };
   });
+  // choix des cases à fusionner sur la petite grille
+  const spots = [...el.querySelectorAll<HTMLElement>(".merge-grid span")], buttons = [...el.querySelectorAll<HTMLButtonElement>("[data-merge]")];
+  let from: HTMLElement | null = null, range: Range | null = null;
+  const pick = (a: HTMLElement, b: HTMLElement) => {
+    const r = [+a.dataset.r!, +b.dataset.r!], c = [+a.dataset.c!, +b.dataset.c!], cells = tableCells(n)!;
+    range = wholeRange(cells, { r0: Math.min(...r), r1: Math.max(...r), c0: Math.min(...c), c1: Math.max(...c) });
+    const g = range, inside = (s: HTMLElement) => +s.dataset.r! >= g.r0 && +s.dataset.r! <= g.r1 && +s.dataset.c! >= g.c0 && +s.dataset.c! <= g.c1;
+    spots.forEach((s) => s.classList.toggle("on", inside(s)));
+    buttons[0].disabled = spots.filter(inside).length < 2;
+    buttons[1].disabled = !cells.some((row, i) => row.some((x, j) => x.group.span && i >= g.r0 && i <= g.r1 && j >= g.c0 && j <= g.c1));
+  };
+  spots.forEach((s) => {
+    s.onpointerdown = (e) => { e.preventDefault(); from = s; pick(s, s); window.addEventListener("pointerup", () => (from = null), { once: true }); };
+    s.onpointerenter = () => { if (from) pick(from, s); };
+  });
+  buttons.forEach((b) => (b.onclick = () => { const g = range; if (g) store.commit(() => mergeCells(n, g, !!b.dataset.merge)); }));
   el.querySelectorAll<HTMLElement>("button[data-tab]").forEach((b) => (b.onclick = () =>
     store.commit(() => growTable(n, b.dataset.tab!.startsWith("row") ? "row" : "col", b.dataset.tab!.endsWith("+")))));
 }
@@ -1297,6 +1319,7 @@ function docProps() {
         <option value="page" ${d.numbering.restart === "page" ? "selected" : ""}>À chaque feuille</option>
         <option value="section" ${d.numbering.restart === "section" ? "selected" : ""}>À chaque partie</option></select></label>
       <label class="fld"><span>Après le numéro</span><select data-n="suffix">${[[" ", "espace"], [". ", "point"], [") ", "parenthèse"], [" – ", "tiret"], ["\t", "tabulation"]].map(([v, l]) => `<option value="${esc(v)}" ${d.numbering.suffix === v.replace("\\t", "\t") ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    <label class="fld wide"><span>Numéro de feuille {{feuille}}</span><select data-n="sheets"><option value="type" ${d.numbering.sheets === "type" ? "selected" : ""}>Par type (P01, R01, S01…)</option><option value="" ${d.numbering.sheets ? "" : "selected"}>À la suite dans tout le document</option></select></label>
     <p class="hint">Sélectionnez un texte puis choisissez « Titre numéroté : niveau 1, 2 ou 3 ».</p></section>
     <section><h4>Feuille « ${esc(p.name)} »</h4>
     <label class="fld wide"><span>Nom de la feuille (nom du PDF)</span><input data-p="name" value="${esc(p.name)}"></label>
@@ -1352,6 +1375,7 @@ function bindDocProps(el: HTMLElement) {
   });
   el.querySelectorAll<HTMLSelectElement>("[data-n]").forEach((inp) => {
     inp.onchange = () => store.commit(() => {
+      if (inp.dataset.n === "sheets") { if (inp.value) d.numbering.sheets = "type"; else delete d.numbering.sheets; return; }
       const k = inp.dataset.n as "scheme" | "restart" | "suffix";
       (d.numbering as unknown as Record<string, string>)[k] = k === "suffix" ? inp.value.replace("\\t", "\t") : inp.value;
       // réglage manuel : on quitte les séparateurs propres à la variante de charte

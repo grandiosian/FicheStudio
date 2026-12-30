@@ -1,6 +1,7 @@
 // Opérations d'édition sur le modèle (déplacer, redimensionner, grouper, aligner…).
 import { store } from "./store";
-import { apply, inv, mul, shapeToSubpaths, translate, type Box } from "./geom";
+import { apply, inv, isIdentity, mul, shapeToSubpaths, translate, type Box } from "./geom";
+import { layoutTable, tableCells, tableSizes } from "./tableau";
 import { newGroup, uid, walk, type GroupNode, type Mat, type SceneNode } from "./model";
 
 /** Applique une transformation exprimée dans le repère de la page à un nœud. */
@@ -24,6 +25,16 @@ export function transformNode(n: SceneNode, docM: Mat, parentCum: Mat, bake = tr
     const p = apply(G, { x: b.x, y: b.y }), q = apply(G, { x: b.x + b.w, y: b.y + b.h });
     b.x = Math.min(p.x, q.x); b.y = Math.min(p.y, q.y); b.w = Math.abs(q.x - p.x); b.h = Math.abs(q.y - p.y);
     return;
+  }
+  if (bake && axisAligned && G[0] > 0 && G[3] > 0) {
+    // tableau : on change ses colonnes et ses rangées, le texte garde son corps et se réagence
+    const cells = tableCells(n);
+    const flat = (x: SceneNode) => isIdentity(x.transform);
+    if (cells && n.type === "group" && n.children.every(flat) && cells.every((r) => r.every((c) => flat(c.group) && flat(c.rect) && flat(c.text)))) {
+      const { widths, heights } = tableSizes(cells);
+      layoutTable(n, widths.map((w) => w * G[0]), heights.map((h) => h * G[3]), apply(G, cells[0][0].rect));
+      return;
+    }
   }
   n.transform = mul(delta, T);
 }

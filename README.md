@@ -48,7 +48,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   (empilées ou côte à côte) séparées par une ligne de découpe ✂. Un gabarit (ex. « Atelier » :
   barre haute + barre basse avec pastille de niveau) s'ajoute à chaque partie ; « ＋ » crée une
   feuille avec le même gabarit et le même découpage, numérotée automatiquement
-  (`{{feuille}}` = 01, 02…). Sur une feuille découpée, le gabarit est posé **une seule fois**
+  (`{{feuille}}` = 01, 02… par type de feuille : P01, R01, S01 ; les documents plus anciens gardent la
+  numérotation à la suite, réglage « Numéro de feuille » des propriétés du document). Sur une feuille découpée, le gabarit est posé **une seule fois**
   (barre haute en haut de la 1re partie, barre basse en bas de la dernière) pour distribuer les
   parties au fil du cours ; « Gabarit posé : dans chaque partie » le répète (01a, 01b…).
   « Détacher le gabarit » le copie dans la feuille.
@@ -254,7 +255,9 @@ La charte ([docs/charte_ateliers.md](docs/charte_ateliers.md)) est intégrée :
 - **Tableau** (icône de la barre d'outils : grille à survoler pour choisir rangées × colonnes ; ou panneau Propriétés) : rangées, colonnes, rangée et colonne de titre, largeur, hauteur
   des cases. Le tableau est un dossier de calques : une rangée par groupe, chaque case = rectangle +
   texte ; en-têtes bleu clair, contours bleus. Tableau sélectionné : largeur de chaque colonne, hauteur de chaque
-  rangée, ajout ou retrait d'une rangée ou d'une colonne ;
+  rangée, ajout ou retrait d'une rangée ou d'une colonne ; petite grille à parcourir à la souris pour
+  **fusionner** des cases (les textes se suivent dans la case obtenue) ou les **séparer**. Agrandir le
+  tableau avec ses poignées change la taille des cases, pas celle du texte ;
 - nuancier de la charte sous chaque couleur, et **styles de texte de la charte** (corps, puces,
   titres, étiquettes…, interligne 1,12 et espace après 0,35 × corps).
 

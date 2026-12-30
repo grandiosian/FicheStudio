@@ -1,6 +1,6 @@
 // Variables {{nom}}, numérotation des titres (nomenclatures d'atelier), données CSV.
 import type { Doc, GroupNode, Mat, Numbering, Page, Paragraph, SceneNode, TextNode } from "./model";
-import { plainText, sectionRects, walk, SHEET_KINDS } from "./model";
+import { sheetNumber, plainText, sectionRects, walk, SHEET_KINDS } from "./model";
 
 const VAR = /\{\{\s*([^{}]+?)\s*\}\}/g;
 
@@ -14,18 +14,19 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
  *  (calques de la feuille : leur en-tête vaut pour toutes les parties, « Feuille 01 » et non « 01a »). */
 export function varsFor(doc: Doc, pageIndex: number, section = -1, row: Record<string, string> | null = null): Record<string, string> {
   const page = doc.pages[pageIndex];
+  const num = pad2(doc.numbering.sheets === "type" ? sheetNumber(doc.pages, pageIndex) : pageIndex + 1);
   const v: Record<string, string> = {
     document: doc.name,
     page: String(pageIndex + 1),
     pages: String(doc.pages.length),
-    feuille: pad2(pageIndex + 1),
+    feuille: num,
     partie: section >= 0 ? String(section + 1) : "",
     nom_feuille: page?.name ?? "",
     date: new Date().toLocaleDateString("fr-FR"),
     ...doc.fields,
     ...(page?.fields ?? {}),
   };
-  if ((page?.sections ?? 1) > 1 && section >= 0) v.feuille = `${pad2(pageIndex + 1)}${String.fromCharCode(97 + section)}`; // 01a, 01b…
+  if ((page?.sections ?? 1) > 1 && section >= 0) v.feuille = `${num}${String.fromCharCode(97 + section)}`; // 01a, 01b…
   v.couleur_niveau = doc.levelColors[v.niveau] ?? "#fcca30";
   const kind = page?.kind ?? "fiche";
   v.type_feuille = SHEET_KINDS[kind].label;

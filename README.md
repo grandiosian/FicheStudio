@@ -149,6 +149,14 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   (`api/fichestudio.php`) : il suit d'un ordinateur à l'autre (maison ↔ salle de classe). Pastille
   « ☁ Centrale · enregistré » / « envoi… » / « ⚠ non enregistré » (nouvel essai toutes les 10 s). Ouvert
   ailleurs (GitHub Pages, local), FicheStudio garde ses classes et l'avancement dans le navigateur.
+- **Ateliers de la classe et accès rapide** (même condition) : choisir une classe affiche **tous ses ateliers**
+  (ceux de son calendrier dans l'ordre, celui en cours en vert, puis les autres du niveau et les autres fiches papier),
+  avec l'endroit où la correction s'est arrêtée. Un clic affiche la fiche, ▶ lance la correction ; un atelier sans fiche
+  papier est grisé. En haut à gauche, **En cours** montre la classe du cours du moment et son atelier, avec un bouton
+  pour reprendre la correction (sinon le prochain cours du jour) ; relu chaque minute. Liste lue par
+  `api/fichestudio.php?ateliers`, sans rien modifier ; une Centrale plus ancienne garde l'affichage précédent.
+- **Barre de l'espace Présentation** : **Accueil** à gauche (même retour que « Feuille d'appel », avec la Centrale), et au
+  centre le widget **Présentation ▾**, dont le menu ramène à FicheStudio (l'éditeur).
 - **Documents de la Centrale** (même condition) : « ☁ Enregistrer » range le document ouvert sur la Centrale
   (`.fstudio`, images liées intégrées, dans `data/fichestudio/` du serveur, jamais public) ; « ☁ Ouvrir… » le
   rouvre depuis n'importe quel poste, pour projeter un atelier sans avoir le fichier Affinity sur l'ordinateur

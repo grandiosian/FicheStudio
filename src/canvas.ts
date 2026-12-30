@@ -7,6 +7,7 @@ import {
 import { isCorrection, newPath, newShape, newText, NONE, sectionRects, type Anchor, type Mat, type PathNode, type SceneNode, type Vec } from "./model";
 import { addToLayer, transformNode } from "./ops";
 import { isolateIds } from "./competences";
+import { tableCells } from "./tableau";
 import { applyTextStyle, TEXT_STYLES, themeColor } from "./charte";
 import { openTextEditor } from "./textedit";
 
@@ -369,7 +370,10 @@ function onDown(e: PointerEvent) {
     else {
       // textes à cadre : redimensionnés en direct (le texte se réagence au lieu d'être étiré)
       const texts = new Map<string, TextOrig>();
-      for (const n of store.selected()) if (n.type === "text" && n.frame && !n.locked) texts.set(n.id, { frame: { ...n.frame }, transform: [...n.transform] as Mat });
+      for (const n of store.selected()) if (!n.locked) {
+        if (n.type === "text" && n.frame) texts.set(n.id, { frame: { ...n.frame }, transform: [...n.transform] as Mat });
+        else if (n.type === "group" && tableCells(n)) texts.set(n.id, { rows: structuredClone(n.children), transform: [...n.transform] as Mat });
+      }
       drag = { kind: "scale", start: p, box, handle, M: [1, 0, 0, 1, 0, 0], texts };
     }
     return;
@@ -568,13 +572,14 @@ function previewTransform(M: Mat, skip?: Map<string, unknown>) {
   drawOverlay(M);
 }
 
-/** Cadre et position d'un texte au début de l'étirement. */
-interface TextOrig { frame: { x: number; y: number; w: number; h: number }; transform: Mat }
+/** Cadre d'un texte, ou rangées d'un tableau, et position au début de l'étirement. */
+interface TextOrig { frame?: { x: number; y: number; w: number; h: number }; rows?: SceneNode[]; transform: Mat }
 
 function restoreTexts(texts: Map<string, TextOrig>) {
   for (const [id, o] of texts) {
     const n = store.find(id)?.node;
-    if (n?.type === "text" && n.frame) { Object.assign(n.frame, o.frame); n.transform = [...o.transform] as Mat; }
+    if (n?.type === "group" && o.rows) { n.children = structuredClone(o.rows); n.transform = [...o.transform] as Mat; }
+    else if (n?.type === "text" && n.frame && o.frame) { Object.assign(n.frame, o.frame); n.transform = [...o.transform] as Mat; }
   }
 }
 

@@ -911,6 +911,7 @@ button.va-txt:hover { text-decoration: underline; }
 .ga-etape > header small, .ga-pied small, .ga-corps small { color: var(--muted); }
 .ga-etape.vide .hint { margin: 0; }
 .ga-cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ga-frise .ga-cartes { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }   /* souvent une seule carte : toute la largeur */
 .ga-carte { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); overflow: hidden; }
 .ga-carte:hover { border-color: var(--accent); } .ga-carte[draggable] { cursor: grab; } .ga-carte.dragging { opacity: .45; }
 .ga-ouvrir { flex: 1; display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px; align-items: start; padding: 9px; border: 0; border-radius: 0; background: none; text-align: left; white-space: normal; height: auto; }

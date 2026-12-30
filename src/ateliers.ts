@@ -216,7 +216,7 @@ export function ressemblance(a: string, b: string): number {
   return n >= 2 && s >= 0.75 ? s * 0.9 + 0.1 * (n / Math.max(x.size, y.size)) : 0;
 }
 
-export interface Etape { cle: string; sequence: number | null; ligne: CalendrierLigne | null; ateliers: Atelier[] }
+export interface Etape { cle: string; sequence: number | null; ligne: CalendrierLigne | null; ateliers: Atelier[]; aConfirmer?: boolean }
 
 /** Ordre du calendrier de la classe : une étape par ligne ; les ateliers qui n'y sont pas sont rendus à part. */
 export function selonCalendrier(l: Atelier[], cal: CalendrierLigne[]): { etapes: Etape[]; reste: Atelier[] } {
@@ -234,28 +234,49 @@ export function selonCalendrier(l: Atelier[], cal: CalendrierLigne[]): { etapes:
   return { etapes, reste: [...libres] };
 }
 
-/** Rangement fait à la main dans la vue : séquence choisie (0 = à placer) et ordre dans la séquence. */
-interface Places { seq: Record<string, number>; ordre: string[] }
-const K_PLACES = "fichestudio.ateliers.places";
-function places(): Places { try { return { seq: {}, ordre: [], ...JSON.parse(localStorage.getItem(K_PLACES) ?? "{}") }; } catch { return { seq: {}, ordre: [] }; } }
-const garderPlaces = (p: Places) => { try { localStorage.setItem(K_PLACES, JSON.stringify(p)); } catch { /* stockage indisponible */ } };
-export const sequenceDe = (a: Atelier) => places().seq[a.cle] ?? a.sequence ?? 0;
-export const deplace = (a: Atelier) => { const s = places().seq[a.cle]; return s !== undefined && s !== (a.sequence ?? 0); };
-/** Range un atelier dans une séquence, avant un autre (ou à la fin). `voisins` : la séquence telle qu'affichée. */
-export function placer(a: Atelier, seq: number, voisins: Atelier[], avant?: string) {
-  const p = places();
-  if (seq === (a.sequence ?? 0)) delete p.seq[a.cle]; else p.seq[a.cle] = seq;
-  const l = voisins.map((x) => x.cle).filter((c) => c !== a.cle);
-  const i = avant ? l.indexOf(avant) : -1;
-  l.splice(i < 0 ? l.length : i, 0, a.cle);
-  p.ordre = [...p.ordre.filter((c) => !l.includes(c)), ...l];
-  garderPlaces(p);
+/** Ordre de l'année, un seul atelier par séquence. Gardé sur ce poste dès qu'une carte est déplacée : `liste` par niveau, `dehors` = à placer. */
+interface Annee { liste: Record<string, string[]>; dehors: string[] }
+const K_ANNEE = "fichestudio.ateliers.annee";
+function annee(): Annee { try { return { liste: {}, dehors: [], ...JSON.parse(localStorage.getItem(K_ANNEE) ?? "{}") }; } catch { return { liste: {}, dehors: [] }; } }
+/** Ordre proposé : numéro écrit sur les feuilles, puis, quand plusieurs feuilles ont le même, ordre de `ateliers-base.json`. */
+const RANG = new Map((base as Resume[]).map((r, i) => [cleDe(r), i]));
+const rang = (a: Atelier) => RANG.get(a.cle) ?? 1e6;
+const propose = (l: Atelier[]) => l.filter((a) => a.sequence && !a.ancien)
+  .sort((a, b) => a.sequence! - b.sequence! || rang(a) - rang(b) || a.titre.localeCompare(b.titre, "fr"));
+
+/** Clés de l'année d'un niveau : la liste gardée, où un nouvel atelier entre à la suite de celui qui le précède dans l'ordre proposé.
+ *  Elle peut contenir des ateliers absents de l'écran (dossier pas encore rouvert), pour ne pas perdre leur place. */
+function clesAnnee(l: Atelier[], niveau: string): string[] {
+  const p = annee(), cles = [...(p.liste[niveau] ?? [])];
+  let avant = -1;
+  for (const a of propose(l)) {
+    if (p.dehors.includes(a.cle)) continue;
+    if (!cles.includes(a.cle)) cles.splice(avant + 1, 0, a.cle);
+    avant = cles.indexOf(a.cle);
+  }
+  return cles;
 }
 
-/** Ordre des séquences écrites sur les feuilles (« AT SEQ 02 »), trous compris. */
+/** Met un atelier à la séquence `seq` (0 = à placer) ; les autres se décalent. `l` : tous les ateliers du niveau. */
+export function placer(a: Atelier, seq: number, l: Atelier[]) {
+  const p = annee(), presents = new Set(l.map((x) => x.cle));
+  const cles = clesAnnee(l, a.niveau).filter((c) => c !== a.cle);
+  p.dehors = p.dehors.filter((c) => c !== a.cle);
+  if (seq) {
+    const suivant = cles.filter((c) => presents.has(c))[seq - 1];
+    cles.splice(suivant ? cles.indexOf(suivant) : cles.length, 0, a.cle);
+  } else p.dehors.push(a.cle);
+  p.liste[a.niveau] = cles;
+  try { localStorage.setItem(K_ANNEE, JSON.stringify(p)); } catch { /* stockage indisponible */ }
+}
+
+/** Un atelier par séquence, à la suite. `aConfirmer` : place choisie par FicheStudio parce que des feuilles ont le même numéro. */
 export function selonSequences(l: Atelier[]): { etapes: Etape[]; reste: Atelier[] } {
-  const p = places(), rang = (a: Atelier) => { const i = p.ordre.indexOf(a.cle); return i < 0 ? 1e6 : i; };
-  const tri = (s: number) => l.filter((a) => sequenceDe(a) === s).sort((a, b) => rang(a) - rang(b) || (a.ancien && b.ancien ? 0 : a.titre.localeCompare(b.titre, "fr")));   // premiers ateliers : dans l'ordre où ils ont été faits
-  const max = Math.max(0, ...l.map(sequenceDe));
-  return { etapes: Array.from({ length: max }, (_, i) => ({ cle: `s${i + 1}`, sequence: i + 1, ligne: null, ateliers: tri(i + 1) })), reste: tri(0) };
+  const niveau = l[0]?.niveau ?? "", parCle = new Map(l.map((a) => [a.cle, a]));
+  const rangee = clesAnnee(l, niveau).flatMap((c) => parCle.get(c) ?? []), parMain = !!annee().liste[niveau];
+  const partagee = (a: Atelier) => l.some((b) => b !== a && !b.ancien && b.sequence === a.sequence);
+  return {
+    etapes: rangee.map((a, i) => ({ cle: `s${i + 1}`, sequence: i + 1, ligne: null, ateliers: [a], aConfirmer: !parMain && partagee(a) })),
+    reste: l.filter((a) => !rangee.includes(a)),
+  };
 }

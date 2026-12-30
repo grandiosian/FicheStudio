@@ -1,9 +1,9 @@
 // « Mes ateliers » : tous les ateliers de 5e et de 4e sur un écran, dans l'ordre de l'année (calendrier de la classe dans la
-// Centrale, sinon séquence écrite sur les feuilles). Un clic ouvre la vue de l'atelier.
+// Centrale, sinon un atelier par séquence). Un clic ouvre la vue de l'atelier.
 import { store } from "./store";
 import {
-  ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, deplace, listerAteliers, miniatureDe, placer,
-  ressemblance, rouvrirSources, selonCalendrier, selonSequences, sequenceDe, type Atelier, type Etape, type Version,
+  ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, listerAteliers, miniatureDe, placer,
+  ressemblance, rouvrirSources, selonCalendrier, selonSequences, type Atelier, type Etape, type Version,
 } from "./ateliers";
 import { canPickDir } from "./docbrowser";
 import { centraleAdmin, centraleApi, chargerCalendriers, chargerCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
@@ -84,7 +84,8 @@ function rendre(root: HTMLElement, cx: Contexte) {
     pris.add(m.x.id);
     return m.x;
   };
-  const carte = (a: Atelier, triable: boolean, max: number) => {
+  /** `max` : nombre de séquences proposées dans le menu ; `seq` : la sienne (0 = à placer). */
+  const carte = (a: Atelier, triable: boolean, max: number, seq = 0) => {
     const n = pleins(compteDe(a)), num = numeriqueDe(a);
     // premiers ateliers : pas d'étapes lues, on montre le format et l'atelier actuel sur le même sujet
     const format = a.fichier.split(".").pop()!.toUpperCase().replace("AFDESIGN", "Affinity").replace("PPTX", "Diaporama");
@@ -96,15 +97,15 @@ function rendre(root: HTMLElement, cx: Contexte) {
           ${bande(n)}
           ${a.suite ? `<small style="display:block">Nouvelle version : ${esc(a.suite)}</small>` : ""}<span class="ga-tags">${num ? `<span class="ga-tag num" title="${esc(num.titre)}">TechnoStudio</span>` : ""}${a.outils.filter((o) => !num || o !== "TechnoStudio").map((o) => `<span class="ga-tag outil">${esc(o)}</span>`).join("")}${a.segpa ? `<span class="ga-tag">SEGPA</span>` : ""}${a.evaluation ? "" : `<span class="ga-tag alerte">Sans évaluation</span>`}</span></span>
       </button>
-      <span class="ga-pied">${triable ? `<select data-seq aria-label="Séquence de « ${esc(a.titre)} »" title="${deplace(a) ? "Séquence choisie par vous" : "Séquence écrite sur les feuilles"}">${Array.from({ length: Math.max(max + 1, 10) }, (_, i) => `<option value="${i}" ${i === sequenceDe(a) ? "selected" : ""}>${i ? `Séquence ${i}` : "À placer"}</option>`).join("")}</select>${deplace(a) ? `<small title="Les feuilles disent autre chose">feuilles : ${a.sequence ? `SEQ ${a.sequence}` : "aucune"}</small>` : ""}` : a.sequence ? `<small>feuilles : SEQ ${a.sequence}</small>` : ""}
+      <span class="ga-pied">${triable ? `<select data-seq aria-label="Séquence de « ${esc(a.titre)} »">${Array.from({ length: max + 1 }, (_, i) => `<option value="${i}" ${i === seq ? "selected" : ""}>${i ? `Séquence ${i}` : "À placer"}</option>`).join("")}</select>` : ""}${a.sequence && a.sequence !== seq ? `<small title="Numéro écrit sur les feuilles">feuilles : SEQ ${a.sequence}</small>` : ""}
         <span class="spacer"></span>${a.versions.length > 1 ? `<button data-detail>${nb(a.versions.length, "version")}</button>` : a.versions.length ? "" : `<small>fichier à relier</small>`}</span></article>`;
   };
   const etape = (e: Etape, max: number) => {
     const l = e.ligne;
     const titre = l ? (l.ouvre_le ? `${jour(l.ouvre_le)}${l.jusqu_au && l.jusqu_au !== l.ouvre_le ? ` → ${jour(l.jusqu_au)}` : ""}` : "Sans date") : `Séquence ${e.sequence}`;
-    const sous = l ? `${l.app === "*parcours" ? "Parcours · " : ""}${l.titre}${l.seances ? ` · ${nb(l.seances, "séance")}` : ""}` : e.ateliers.length > 1 ? `${e.ateliers.length} ateliers : dans quel ordre ?` : "";
+    const sous = l ? `${l.app === "*parcours" ? "Parcours · " : ""}${l.titre}${l.seances ? ` · ${nb(l.seances, "séance")}` : ""}` : e.aConfirmer ? "ordre à confirmer" : "";
     return `<li class="ga-etape ${e.ateliers.length ? "" : "vide"}" ${l ? "" : `data-depot="${e.sequence}"`}><header><h4>${esc(titre)}</h4>${sous ? `<small>${esc(sous)}</small>` : ""}</header>
-      <div class="ga-cartes">${e.ateliers.map((a) => carte(a, !l, max)).join("") || `<p class="hint">${l ? "Pas de feuille papier trouvée pour cette ligne du calendrier." : "Rien de prévu."}</p>`}</div></li>`;
+      <div class="ga-cartes">${e.ateliers.map((a) => carte(a, !l, max, e.sequence ?? 0)).join("") || `<p class="hint">${l ? "Pas de feuille papier trouvée pour cette ligne du calendrier." : "Rien de prévu."}</p>`}</div></li>`;
   };
   const niveau = (n: string) => {
     const l = tous.filter((a) => a.niveau === n), cl = classesDe(n);
@@ -113,15 +114,15 @@ function rendre(root: HTMLElement, cx: Contexte) {
     const reste = range.reste.filter((a) => !a.ancien), premiers = range.reste.filter((a) => a.ancien);
     const prevus = l.filter((a) => !premiers.includes(a));   // un premier atelier compte une fois placé dans l'année
     const corps = etapes.map((e) => etape(e, etapes.length)).join("");
-    const aPlacer = reste.map((a) => carte(a, !classe, etapes.length)).join("");
+    const aPlacer = reste.map((a) => carte(a, !classe, etapes.length + 1)).join("");
     const seuls = numeriques.filter((x) => chiffre(x.niveau ?? "") === n && /^[3-6]e/.test(x.niveau ?? "") && !pris.has(x.id));
     return `<section class="ga-niveau" data-niveau="${n}"><header><span class="va-niv" style="background:${couleur(n)}">${n}e</span>
         <span class="muted">${nb(prevus.length, "atelier")} · ${nb(prevus.reduce((t, a) => t + a.seances, 0), "séance")}</span><span class="spacer"></span>
-        <label>Ordre <select data-ordre>${cl.map((c) => `<option value="${esc(c.id)}" ${c === classe ? "selected" : ""}>Calendrier ${esc(c.court || c.nom)}</option>`).join("")}<option value="feuilles" ${classe ? "" : "selected"}>Séquences des feuilles</option></select></label></header>
+        <label>Ordre <select data-ordre>${cl.map((c) => `<option value="${esc(c.id)}" ${c === classe ? "selected" : ""}>Calendrier ${esc(c.court || c.nom)}</option>`).join("")}<option value="feuilles" ${classe ? "" : "selected"}>Un atelier par séquence</option></select></label></header>
       ${classe && centraleAdmin ? `<p class="hint">L'ordre et les dates se changent dans <a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>.</p>` : ""}
       ${l.length || etapes.length ? `<ol class="ga-frise">${corps}</ol>` : `<p class="hint">Aucun atelier de ce niveau pour l'instant.</p>`}
       ${reste.length || (!classe && l.length) ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>${classe ? "Pas dans ce calendrier" : "À placer"}</h4><div class="ga-cartes">${aPlacer || `<p class="hint">Glissez ici un atelier pas encore placé dans l'année.</p>`}</div></div>` : ""}
-      ${premiers.length ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>Premiers ateliers (2025-2026)</h4>${classe ? "" : `<p class="hint">Pour en refaire un cette année, glissez-le dans une séquence.</p>`}<div class="ga-cartes">${premiers.map((a) => carte(a, !classe, etapes.length)).join("")}</div></div>` : ""}
+      ${premiers.length ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>Premiers ateliers (2025-2026)</h4>${classe ? "" : `<p class="hint">Pour en refaire un cette année, glissez-le sur une séquence : les suivantes se décalent.</p>`}<div class="ga-cartes">${premiers.map((a) => carte(a, !classe, etapes.length + 1)).join("")}</div></div>` : ""}
       ${seuls.length ? `<p class="hint">Seulement dans TechnoStudio : ${seuls.map((x) => esc(x.titre)).join(", ")}.</p>` : ""}</section>`;
   };
 
@@ -183,13 +184,9 @@ function rendre(root: HTMLElement, cx: Contexte) {
   clic("[data-detail]", (el) => detail(atelierDe(el), ouvrir));
   root.querySelectorAll<HTMLSelectElement>("[data-ordre]").forEach((s) => (s.onchange = () => { vue.ordre[s.closest<HTMLElement>("[data-niveau]")!.dataset.niveau!] = s.value; garderVue(); cx.draw(); }));
 
-  // ranger : menu « Séquence », ou glisser la carte vers une autre séquence (ou avant une autre carte)
-  const voisins = (zone: HTMLElement) => [...zone.querySelectorAll<HTMLElement>("[data-cle]")].map(atelierDe);
-  root.querySelectorAll<HTMLSelectElement>("select[data-seq]").forEach((s) => (s.onchange = () => {
-    const a = atelierDe(s), zone = s.closest("[data-niveau]")!.querySelector<HTMLElement>(`[data-depot="${s.value}"]`);
-    placer(a, +s.value, zone ? voisins(zone) : []);
-    cx.draw();
-  }));
+  // ranger : menu « Séquence », ou glisser la carte sur une autre séquence ; les autres ateliers se décalent
+  const ranger = (el: HTMLElement, seq: number) => { const a = atelierDe(el); placer(a, seq, tous.filter((x) => x.niveau === a.niveau)); cx.draw(); };
+  root.querySelectorAll<HTMLSelectElement>("select[data-seq]").forEach((s) => (s.onchange = () => ranger(s, +s.value)));
   let glisse: HTMLElement | null = null;
   root.querySelectorAll<HTMLElement>("[draggable]").forEach((c) => {
     c.ondragstart = (e) => { glisse = c; c.classList.add("dragging"); e.dataTransfer!.effectAllowed = "move"; e.dataTransfer!.setData("text/plain", c.dataset.cle!); };
@@ -202,8 +199,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
     z.ondrop = (e) => {
       if (!ici()) return;
       e.preventDefault();
-      placer(atelierDe(glisse!), +z.dataset.depot!, voisins(z), (e.target as HTMLElement).closest<HTMLElement>("[data-cle]")?.dataset.cle);
-      cx.draw();
+      ranger(glisse!, +z.dataset.depot!);
     };
   });
   // miniatures des fichiers Affinity, l'une après l'autre

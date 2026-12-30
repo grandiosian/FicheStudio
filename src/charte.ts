@@ -2,7 +2,7 @@
 // gabarits et blocs aux mesures de la charte (feuille A4 de 2480 × 3508 px à 300 dpi).
 import {
   DEFAULT_LEVEL_COLORS, SHEET_KINDS, defaultStroke, newGroup, newLayer, newParagraph, newShape, NONE, solid, uid,
-  type Doc, type GroupNode, type Master, type Numbering, type Paragraph, type Run, type SceneNode, type TextNode,
+  type Doc, type GroupNode, type Master, type Numbering, type Paragraph, type Run, type SceneNode, type ShapeNode, type TextNode,
 } from "./model";
 
 const rgb = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
@@ -308,6 +308,8 @@ export function applyVariant(doc: Doc, v: CharteVariant, restyle: boolean) {
     for (const r of para.runs) { r.font = h.font; r.size = pt(h.size); r.weight = h.weight; r.color = h.color; }
   });
 }
+/** Document qui reçoit son premier modèle de la charte : la variante par défaut règle aussi la numérotation des titres. */
+export function startCharte(doc: Doc) { if (!doc.charte) applyVariant(doc, variantOf(doc), false); }
 function walkText(nodes: SceneNode[], fn: (p: Paragraph) => void) {
   for (const n of nodes) {
     if (n.type === "text") n.paragraphs.forEach(fn);
@@ -415,7 +417,6 @@ export interface TableOpts { rows: number; cols: number; header: boolean; header
  *  dans son propre groupe (rectangle + texte). En-têtes bleu clair, cellules contour bleu. */
 export function makeTable(o: TableOpts): GroupNode {
   const cw = o.width / o.cols, size = 12, stroke = 5;
-  const ty = (o.cellH - pt(size) * 1.12) / 2;
   const rows: SceneNode[] = [];
   for (let r = 0; r < o.rows; r++) {
     const isHead = o.header && r === 0;
@@ -425,12 +426,79 @@ export function makeTable(o: TableOpts): GroupNode {
       const x = c * cw, y = r * o.cellH;
       const label = isHead ? `Titre ${c + 1}` : head ? `Ligne ${o.header ? r : r + 1}` : "";
       const rect = box(x, y, cw, o.cellH, 0, head ? C.clair : C.blanc, stroke, C.bleu, "Case");
-      const t = text(x + 20, y + ty, cw - 40, pt(size) * 1.3, [[run(label, "Arial Narrow", size, C.bleu, head ? 700 : 400)]], head ? "center" : "left", head ? "Titre" : "Texte");
+      const t = text(x + 20, y, cw - 40, o.cellH, [[run(label, "Arial Narrow", size, C.bleu, head ? 700 : 400)]], head ? "center" : "left", head ? "Titre" : "Texte");
+      t.valign = "middle"; // le cadre du texte est toute la case
       cells.push(newGroup([rect, t], `Case ${r + 1}.${c + 1}`));
     }
     rows.push(newGroup(cells, isHead ? "Rangée de titre" : `Rangée ${o.header ? r : r + 1}`));
   }
   return newGroup(rows, `Tableau ${o.rows} × ${o.cols}`);
+}
+
+type Cell = { rect: ShapeNode; text: TextNode };
+/** Cases d'un tableau de la charte (rangées de cases, rectangle + texte), ou null si le groupe n'en est pas un. */
+export function tableCells(n: SceneNode): Cell[][] | null {
+  if (n.type !== "group" || !n.children.length) return null;
+  const rows: Cell[][] = [];
+  for (const r of n.children) {
+    if (r.type !== "group" || !r.children.length) return null;
+    const cells: Cell[] = [];
+    for (const c of r.children) {
+      if (c.type !== "group" || c.children.length !== 2) return null;
+      const [rect, t] = c.children;
+      if (rect.type !== "shape" || rect.kind !== "rect" || t.type !== "text" || !t.frame) return null;
+      cells.push({ rect, text: t });
+    }
+    if (rows.length && cells.length !== rows[0].length) return null;
+    rows.push(cells);
+  }
+  return rows;
+}
+
+/** Donne à un tableau ses largeurs de colonnes et hauteurs de rangées (px) ; les textes suivent leur case. */
+export function layoutTable(n: SceneNode, widths: number[], heights: number[]) {
+  const rows = tableCells(n);
+  if (!rows) return;
+  const x0 = rows[0][0].rect.x, y0 = rows[0][0].rect.y;
+  let y = y0;
+  rows.forEach((cells, i) => {
+    let x = x0;
+    cells.forEach(({ rect, text: t }, j) => {
+      const f = t.frame!, w = widths[j] ?? rect.w, h = heights[i] ?? rect.h;
+      const full = Math.abs(f.h - rect.h) < 1; // cadre de toute la case ; anciens tableaux : une ligne
+      f.x = x + (f.x - rect.x); f.y = y + (f.y - rect.y); f.w += w - rect.w; if (full) f.h = h;
+      Object.assign(rect, { x, y, w, h });
+      x += w;
+    });
+    y += heights[i] ?? cells[0].rect.h;
+  });
+}
+
+/** Ajoute (copie vide de la dernière) ou retire la dernière rangée ou colonne. */
+export function growTable(n: SceneNode, what: "row" | "col", add: boolean) {
+  const rows = tableCells(n);
+  if (!rows || n.type !== "group") return;
+  const copy = (g: SceneNode): SceneNode => {
+    const c = structuredClone(g);
+    const visit = (x: SceneNode) => {
+      x.id = uid();
+      if (x.type === "group") x.children.forEach(visit);
+      if (x.type === "text") x.paragraphs = [{ ...x.paragraphs[0], runs: [{ ...x.paragraphs[0].runs[0], text: "" }] }];
+    };
+    visit(c);
+    return c;
+  };
+  const widths = rows[0].map((c) => c.rect.w), heights = rows.map((r) => r[0].rect.h);
+  if (what === "row") {
+    if (add) { n.children.push(copy(n.children[n.children.length - 1])); heights.push(heights[heights.length - 1]); }
+    else if (rows.length > 1) { n.children.pop(); heights.pop(); }
+  } else {
+    if (!add && rows[0].length < 2) return;
+    for (const r of n.children) if (r.type === "group") { if (add) r.children.push(copy(r.children[r.children.length - 1])); else r.children.pop(); }
+    if (add) widths.push(widths[widths.length - 1]); else widths.pop();
+  }
+  n.children.forEach((r, i) => { if (r.type === "group") r.children.forEach((c, j) => (c.name = `Case ${i + 1}.${j + 1}`)); });
+  layoutTable(n, widths, heights);
 }
 
 /** Pastille de compétence (marge gauche, x = 8). */

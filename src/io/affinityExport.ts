@@ -162,7 +162,7 @@ export async function buildAffinityScript(doc: Doc, row: Record<string, string> 
       }
     }
     for (const l of p.layers) {
-      const it = await flatten(doc, l, [1, 0, 0, 1, 0, 0], { vars: varsFor(doc, pi, 0, row), numbers });
+      const it = await flatten(doc, l, [1, 0, 0, 1, 0, 0], { vars: varsFor(doc, pi, -1, row), numbers });
       if (it) layers.push(it);
     }
     const cuts = cutLines(p);

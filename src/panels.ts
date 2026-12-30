@@ -2,7 +2,7 @@
 import { store } from "./store";
 import { selectionBoxes, render as renderCanvas, zoomToFit, frameNode, nodeBox as nodeBoxOf, currentIsolation, enterIsolation, exitIsolation, isIsolated } from "./canvas";
 import {
-  DEFAULT_LEVEL_COLORS, newGroup, newLayer, newPage, uid, walk, NONE, solid, sectionRects, masterAreas, nextSheetName, SHEET_KINDS, type SheetKind,
+  isCorrection, DEFAULT_LEVEL_COLORS, newGroup, newLayer, newPage, uid, walk, NONE, solid, sectionRects, masterAreas, nextSheetName, SHEET_KINDS, type SheetKind,
   BLEND_MODES, type BlendMode, type Paint, type Paragraph, type Run, type SceneNode, type ShapeNode, type TextNode, type Page, type GroupNode,
 } from "./model";
 import { mul, rotateAt, rotationOf, scaleAt, translate, boxOfPoints, type Box } from "./geom";
@@ -15,7 +15,7 @@ import { findVars, parseCsv, SCHEMES } from "./templates";
 import { refreshCompetences, compPicker, setFramer, setIsolated, isolated, subByCode } from "./competences";
 import { renderPage } from "./render";
 import { competencePill, themeColor, fixLevel, LEVELS, charteMasters, makeTable, applyTemplate, templateFor, TEMPLATES, TEMPLATE_PREFIX } from "./charte";
-import { variantOf, PREFS, palette, TEXT_STYLES, applyTextStyle } from "./charte";
+import { startCharte, tableCells, layoutTable, growTable, variantOf, palette, TEXT_STYLES, applyTextStyle } from "./charte";
 import { builtinItems, deleteItem, instantiate, saveItem, userItems, assetsOf, type LibItem } from "./library";
 import { embedAsset, relinkImage, canLinkFiles } from "./assets";
 import { imageManager } from "./imagemanager";
@@ -92,7 +92,7 @@ export function copyCharteToLayers() {
   let n = 0;
   store.commit(() => {
     const d = store.doc;
-    d.charte ??= PREFS.variante;
+    startCharte(d);
     let first = true;
     for (const p of d.pages) {
       if (p.master && isCharteMaster(p.master)) p.master = null;
@@ -121,8 +121,9 @@ function refreshPages() {
     <ol class="page-list">${store.doc.pages.map((p, i) => `<li class="${!store.editingMaster && i === store.pageIndex ? "on" : ""}" data-i="${i}"><span class="num">${i + 1}</span><span class="kind-tag k-${p.kind ?? "fiche"}" title="${SHEET_KINDS[p.kind ?? "fiche"].label}">${SHEET_KINDS[p.kind ?? "fiche"].prefix}</span><span class="nm">${esc(p.name)}</span><span class="badge">${(p.sections ?? 1) > 1 ? `✂${p.sections}` : ""}${p.master ? " ▤" : ""}</span></li>`).join("")}</ol>
 `;
   el.querySelectorAll<HTMLElement>("li[data-i]").forEach((li) => {
-    li.onclick = () => goPage(+li.dataset.i!);
-    li.ondblclick = () => {
+    li.onclick = (e) => {
+      // double-clic : lu ici, le 1er clic ayant redessiné la liste
+      if (e.detail !== 2) { goPage(+li.dataset.i!); return; }
       const p = store.doc.pages[+li.dataset.i!];
       const name = prompt("Nom de la feuille (sert aussi à nommer les PDF)", p.name);
       if (name) store.commit(() => { p.name = name; });
@@ -257,7 +258,7 @@ function layerMenu(x: number, y: number, node: SceneNode, isLayer: boolean) {
     else if (a === "eye") store.commit(() => { node.visible = !node.visible; });
     else if (a === "lock") store.commit(() => { node.locked = !node.locked; });
     else if (a === "untpl" && g) store.commit(() => { g.children = g.children.filter((c) => !c.name.startsWith(TEMPLATE_PREFIX)); });
-    else if (b.dataset.tpl && g) store.commit(() => { applyTemplate(g, +b.dataset.tpl!, kind); store.doc.charte ??= PREFS.variante; });
+    else if (b.dataset.tpl && g) store.commit(() => { applyTemplate(g, +b.dataset.tpl!, kind); startCharte(store.doc); });
   };
 }
 
@@ -287,6 +288,21 @@ const STEP_ICON = `<span class="step-ic" title="Étape de correction">⏵</span>
 const expanded = new Set<string>(); // replié par défaut : un document importé compte des milliers d'objets
 
 /** Copie complète d'un calque (nouveaux identifiants), placée juste au-dessus et rendue active. */
+function correctionLayer() {
+  const cur = store.layer();
+  if (isCorrection(cur)) return;
+  // un corrigé déjà là (calque, ou sous-calque importé d'Affinity) : on ne le crée pas une seconde fois
+  const inside = cur.children.find(isCorrection);
+  const old = store.page.layers.find((l) => l.name === `${cur.name}_Corr`);
+  if (inside) { store.commit(() => { inside.visible = true; store.scope = null; store.selection = [inside.id]; }); return; }
+  store.commit(() => {
+    let l = old;
+    if (!l) { l = newLayer(`${cur.name}_Corr`); l.tag = CORR_TAG; store.page.layers.splice(store.page.layers.indexOf(cur) + 1, 0, l); }
+    l.visible = true;
+    store.activeLayer = l.id;
+    store.selection = [];
+  });
+}
 function duplicateLayer(g: GroupNode) {
   store.commit(() => {
     const ls = store.page.layers;
@@ -436,6 +452,7 @@ function refreshLayers() {
   el.innerHTML = `
     <div class="panel-head"><h3>Calques</h3>
       <button data-a="new" title="Nouveau calque">＋</button>
+      <button data-a="corr" title="Calque de correction du calque actif (« …_Corr ») : créé s'il n'existe pas, puis choisi. Le texte y est vert et gras ; il se révèle étape par étape en présentation.">✓ Corr</button>
       <button data-a="duplayer" title="Dupliquer le calque actif (copie complète, placée au-dessus)">⧉</button>
       <button data-a="up" title="Monter">▲</button>
       <button data-a="down" title="Descendre">▼</button>
@@ -471,6 +488,12 @@ function refreshLayers() {
       const a = (e.target as HTMLElement).closest<HTMLElement>("[data-a]")?.dataset.a;
       const node = isLayer ? store.page.layers.find((l) => l.id === id)! : store.find(id)?.node;
       if (!node) return;
+      // Double-clic lu ici : le 1er clic redessine la liste, l'évènement dblclick n'arrive jamais sur la ligne.
+      // Sur le nom (ou avec ⌥) : renommer sur place ; ailleurs sur la ligne : cadrer l'élément.
+      if (e.detail === 2 && !a) {
+        if (e.altKey || (e.target as HTMLElement).closest(".nm")) renameInline(li, node); else frameNode(id);
+        return;
+      }
       if (a === "tw") { expanded.has(id) ? expanded.delete(id) : expanded.add(id); refreshLayers(); return; }
       if (a === "eye" || a === "lock") return; // géré à l'appui (voir onmousedown)
       if (a === "tag") { tagPicker(e.target as HTMLElement, node.tag ?? null, (c) => store.commit(() => { node.tag = c; })); return; }
@@ -486,13 +509,6 @@ function refreshLayers() {
         store.select([id]);
       }
       rangeAnchor = id;
-    };
-    li.ondblclick = (e) => {
-      const node = isLayer ? store.page.layers.find((l) => l.id === id)! : store.find(id)?.node;
-      if (!node) return;
-      // double-clic sur le nom (ou ⌥ double-clic) : renommer sur place ; ailleurs sur la ligne : cadrer l'élément
-      if (e.altKey || (e.target as HTMLElement).closest(".nm")) { renameInline(li, node); return; }
-      frameNode(id);
     };
     // glisser-déposer : changer l'ordre des calques, ranger un élément dans un autre calque ou groupe
     li.draggable = true;
@@ -529,6 +545,7 @@ function refreshLayers() {
     store.page.layers.splice(L() + 1, 0, l);
     store.activeLayer = l.id;
   });
+  el.querySelector<HTMLElement>('[data-a="corr"]')!.onclick = () => correctionLayer();
   el.querySelector<HTMLElement>('[data-a="duplayer"]')!.onclick = () => duplicateLayer(store.layer());
   el.querySelector<HTMLElement>('[data-a="up"]')!.onclick = () => store.selection.length ? arrange("up") : store.commit(() => {
     const i = L(), ls = store.page.layers;
@@ -546,6 +563,7 @@ function refreshLayers() {
   };
 }
 
+const CORR_TAG = "#009646"; // vert des corrigés
 const TAGS = ["#e74c3c", "#e67e22", "#f1c40f", "#2ecc71", "#1abc9c", "#3498db", "#9b59b6", "#95a5a6"];
 function tagPicker(anchor: HTMLElement, cur: string | null, set: (c: string | null) => void) {
   document.querySelector(".tag-pop")?.remove();
@@ -755,7 +773,8 @@ function refreshProps() {
       <label class="fld"><span>Style</span><select data-k="dash">
         <option value="solid" ${dashKind === "solid" ? "selected" : ""}>Plein</option>
         <option value="dash" ${dashKind === "dash" ? "selected" : ""}>Tirets</option>
-        <option value="dot" ${dashKind === "dot" ? "selected" : ""}>Pointillés</option></select></label></div>`));
+        <option value="dot" ${dashKind === "dot" ? "selected" : ""}>Pointillés</option></select></label>
+      ${v.type === "path" && v.subpaths.some((sp) => !sp.closed) ? `<label class="fld"><span>Pointe de flèche</span><select data-k="arrow">${[["", "Aucune"], ["e", "À la fin"], ["s", "Au début"], ["se", "Aux deux bouts"]].map(([k, l]) => `<option value="${k}" ${k === `${v.stroke.arrowStart ? "s" : ""}${v.stroke.arrowEnd ? "e" : ""}` ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}</div>`));
     if (one?.type === "shape") {
       parts.push(psec("shape", "Forme", `<div class="grid2">
         <label class="fld"><span>Type</span><select data-k="kind">${(["rect", "ellipse", "triangle", "diamond", "arrow"] as const).map((k) => `<option value="${k}" ${one.kind === k ? "selected" : ""}>${{ rect: "Rectangle", ellipse: "Ellipse", triangle: "Triangle", diamond: "Losange", arrow: "Flèche" }[k]}</option>`).join("")}</select></label>
@@ -768,6 +787,15 @@ function refreshProps() {
   if (vecCount >= 1) {
     parts.push(psec("bool", "Opérations booléennes", `<div class="bool-row">${BOOL_OPS.map((o) => `<button data-bool="${o.op}" title="${o.label} — ${o.hint}" ${vecCount < 2 && o.op !== "divide" ? "disabled" : ""}>${BOOL_ICON[o.op]}<span>${o.label}</span></button>`).join("")}</div>
       <p class="hint">${vecCount < 2 ? "Sélectionnez au moins deux formes (Maj+clic) ; « Diviser » sépare aussi les parties d'une forme." : "Le résultat prend le style de l'objet du dessous. ⌘Z annule."}</p>`));
+  }
+  const cells = one ? tableCells(one) : null;
+  if (cells) {
+    const list = (v: number[]) => v.map((x) => n1(toMm(x)).replace(".", ",")).join(" ; ");
+    parts.push(psec("tabledit", `Tableau ${cells.length} × ${cells[0].length}`, `
+      <label class="fld wide"><span>Largeur de chaque colonne (mm)</span><input data-tab="w" value="${list(cells[0].map((c) => c.rect.w))}"></label>
+      <label class="fld wide"><span>Hauteur de chaque rangée (mm)</span><input data-tab="h" value="${list(cells.map((r) => r[0].rect.h))}"></label>
+      <div class="btnrow wrap"><button data-tab="row+">＋ Rangée</button><button data-tab="row-">− Rangée</button><button data-tab="col+">＋ Colonne</button><button data-tab="col-">− Colonne</button></div>
+      <p class="hint">Double-clic sur une case pour écrire dedans.</p>`));
   }
   if (one?.type === "image") {
     const a = store.doc.assets[one.asset];
@@ -794,6 +822,7 @@ function refreshProps() {
         <span class="sep"></span>
         ${(["left", "center", "right", "justify"] as const).map((a) => `<button data-act="al-${a}" class="ico-btn ${p?.align === a ? "on" : ""}" title="${{ left: "Aligné à gauche", center: "Centré", right: "Aligné à droite", justify: "Justifié" }[a]}">${TEXT_ALIGN_ICON[a]}</button>`).join("")}
       </div>
+      ${texts[0]?.frame ? `<label class="fld wide"><span>Position dans le cadre</span><select data-k="valign">${[["top", "En haut"], ["middle", "Au milieu"], ["bottom", "En bas"]].map(([k, l]) => `<option value="${k}" ${(texts[0].valign ?? "top") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
       <h5>Paragraphe</h5>
       <div class="grid2">
       ${field("Interligne", "lh", String(Math.round((p?.lineHeight ?? 1) * 100) / 100), "×")}
@@ -815,12 +844,29 @@ function refreshProps() {
   el.innerHTML = parts.join("");
   bindProps(el, nodes, b);
   bindSections(el);
+  if (one && cells) bindTable(el, one);
   el.querySelectorAll<HTMLButtonElement>("[data-bool]").forEach((btn) => (btn.onclick = async () => {
     const st = document.querySelector("#status");
     try { const msg = await booleanOp(btn.dataset.bool as BoolOp); if (st) st.textContent = msg; }
     catch (e) { console.error(e); if (st) st.textContent = `Opération impossible : ${(e as Error).message}`; }
   }));
   tableTool(el, false);
+}
+
+/** Section « Tableau » d'un tableau sélectionné : colonnes, rangées. */
+function bindTable(el: HTMLElement, n: SceneNode) {
+  const mm = (s: string) => s.split(/[;\s]+/).map((x) => fromMm(parseFloat(x.replace(",", ".")))).map((x) => (x > 0 ? x : NaN));
+  el.querySelectorAll<HTMLInputElement>("input[data-tab]").forEach((inp) => {
+    inp.onchange = () => {
+      const cur = tableCells(n)!, v = mm(inp.value.trim());
+      const read = (old: number[]) => old.map((x, i) => (v[i] > 0 ? v[i] : x)); // valeur absente ou fausse : inchangée
+      const w = cur[0].map((c) => c.rect.w), h = cur.map((r) => r[0].rect.h);
+      store.commit(() => layoutTable(n, inp.dataset.tab === "w" ? read(w) : w, inp.dataset.tab === "h" ? read(h) : h));
+    };
+    inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); };
+  });
+  el.querySelectorAll<HTMLElement>("button[data-tab]").forEach((b) => (b.onclick = () =>
+    store.commit(() => growTable(n, b.dataset.tab!.startsWith("row") ? "row" : "col", b.dataset.tab!.endsWith("+")))));
 }
 
 // ------------------------------------------------------------------ sections repliables du panneau
@@ -1004,7 +1050,7 @@ export function templatePicker(anchor: HTMLElement) {
     close();
     if (b.dataset.tpl) {
       const i = +b.dataset.tpl;
-      store.commit(() => { applyTemplate(store.layer(), i, kind, pickLevel || undefined); store.doc.charte ??= PREFS.variante; });
+      store.commit(() => { applyTemplate(store.layer(), i, kind, pickLevel || undefined); startCharte(store.doc); });
       document.dispatchEvent(new CustomEvent("status", { detail: `Modèle « ${TEMPLATES[i]}${pickLevel ? ` · ${pickLevel}e` : ""} » copié dans le calque « ${layer.name} ».` }));
     } else {
       const it = items.find((x) => x.id === b.dataset.it);
@@ -1151,6 +1197,13 @@ function bindProps(el: HTMLElement, nodes: SceneNode[], b: Box) {
       });
       else if (k === "sw" && !isNaN(num)) applyToVectors((n) => { n.stroke.width = fromPt(num); if (num > 0 && n.stroke.paint.type === "none") n.stroke.paint = solid("#1e2a44"); });
       else if (k === "dash") applyToVectors((n) => { n.stroke.dash = v === "dash" ? [3, 2] : v === "dot" ? [0.01, 2] : null; n.stroke.cap = v === "dot" ? "round" : n.stroke.cap; });
+      else if (k === "arrow") applyToVectors((n) => {
+        if (n.type !== "path") return;
+        const head = n.stroke.arrowEnd ?? n.stroke.arrowStart ?? { style: "triangle" as const, sx: 1, sy: 1 };
+        n.stroke.arrowStart = v.includes("s") ? { ...head } : undefined;
+        n.stroke.arrowEnd = v.includes("e") ? { ...head } : undefined;
+      });
+      else if (k === "valign") store.commit(() => walk(store.selected(), (n) => { if (n.type === "text" && n.frame) n.valign = v === "top" ? undefined : v as "middle"; }));
       else if (k === "kind") applyToVectors((n) => { if (n.type === "shape") n.kind = v as ShapeNode["kind"]; });
       else if (k === "radius" && !isNaN(num)) applyToVectors((n) => { if (n.type === "shape") n.radius = [fromMm(num), fromMm(num), fromMm(num), fromMm(num)]; });
       else if (k === "font") { if (!styleCommand("font", v)) applyToRuns((r) => { r.font = v; }); }
@@ -1234,6 +1287,7 @@ function docProps() {
       <label class="fld"><span>Séquence {{séquence}}</span><input data-f="séquence" value="${esc(d.fields["séquence"] ?? "")}" placeholder="AT SEQ 01 SEANCE 02"></label>
       <label class="fld"><span>Niveau {{niveau}}</span><select data-f="niveau">${levels.map((l) => `<option value="${l}" ${d.fields.niveau === l ? "selected" : ""}>${l}e</option>`).join("")}</select></label>
       <label class="fld"><span>Pastille du ${esc(d.fields.niveau ?? "")}e</span><input type="color" data-lc="${esc(d.fields.niveau ?? "5")}" value="${d.levelColors[d.fields.niveau ?? "5"] ?? "#fcca30"}"></label></div>
+    <label class="fld wide"><span>Résumé et objectif {{résumé}}</span><textarea data-f="résumé" rows="3" placeholder="Affiché dans le grand en-tête de la 1re feuille">${esc(d.fields["résumé"] ?? "")}</textarea></label>
     <p class="hint">${d.dpi} ppp · ${d.pages.length} feuille(s)</p></section>
     <section><h4>Numérotation des titres</h4>
     <label class="fld wide"><span>Nomenclature</span><select data-n="scheme">${(Object.keys(SCHEMES) as (keyof typeof SCHEMES)[]).map((k) => `<option value="${k}" ${d.numbering.scheme === k ? "selected" : ""}>${SCHEMES[k].label}</option>`).join("")}</select></label>
@@ -1286,8 +1340,11 @@ function bindDocProps(el: HTMLElement) {
   });
   const bg = el.querySelector<HTMLInputElement>('[data-d="bg"]');
   if (bg) liveColor(bg, "bg");
-  el.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-f]").forEach((inp) => {
-    inp.onchange = () => store.commit(() => { d.fields[inp.dataset.f!] = inp.value; });
+  el.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[data-f]").forEach((inp) => {
+    inp.onchange = () => store.commit(() => {
+      const k = inp.dataset.f!;
+      if (k === "résumé" && !inp.value.trim()) delete d.fields[k]; else d.fields[k] = inp.value; // vide : « …… » dans l'en-tête
+    });
   });
   el.querySelectorAll<HTMLInputElement>("[data-lc]").forEach((inp) => {
     inp.onchange = () => mutate(() => { d.levelColors[inp.dataset.lc!] = inp.value; });

@@ -87,6 +87,7 @@ export interface ShapeNode extends Base {
   corner?: "round" | "chamfer";              // forme des coins (rect) : arrondis par défaut, ou coupés
   param: number;                            // triangle/losange : position du sommet ; flèche : épaisseur
   head?: [number, number];                  // flèche : longueur de la pointe et décalage de sa base (× hauteur, comme Affinity)
+  headLeft?: [number, number];              // flèche : pointe de gauche ; `head` absent = flèche vers la gauche, présent = double flèche
   fill: Paint;
   stroke: Stroke;
   bind?: Binding;
@@ -103,6 +104,7 @@ export interface Run {
   opacity: number;
   leading?: number;  // interligne imposé par ces caractères (px) : la ligne prend le plus grand
   tracking?: number; // interlettrage, en fraction du corps (comme Affinity : -0,05 = resserré)
+  glyphFont?: string; // police de remplacement choisie par Affinity pour des caractères absents de la police (①, ✘, ↻)
   rise?: number;     // élévation au-dessus de la ligne de base (px) : exposant ; négatif : indice
 }
 export interface Paragraph {
@@ -374,4 +376,24 @@ export function sectionRects(p: Page): { x: number; y: number; w: number; h: num
     else out.push({ x: 0, y: (p.height / n) * i, w: p.width, h: p.height / n });
   }
   return out;
+}
+
+// ------------------------------------------------------------------ corrigés
+
+/** Calque ou groupe de correction (« P01_Corr »…). */
+export const isCorrection = (n: SceneNode) => n.type === "group" && /(_|\s|^)corr(ig[ée])?(_|\s|$)/i.test(n.name);
+/** Calque des pastilles de compétences (« P01_Comp »…), réservé à l'enseignant. */
+const isCompetences = (n: SceneNode) => n.type === "group" && /_comp$/i.test(n.name);
+
+export type DocVersion = "ecran" | "eleve" | "corrige";
+/** Document à exporter : tel qu'affiché, version élève (corrigés, étapes de correction et pastilles « _Comp » masqués)
+ *  ou corrigé (calques « _Corr » affichés). Le document ouvert n'est pas modifié ; les paragraphes restent partagés. */
+export function docVersion(doc: Doc, v: DocVersion): Doc {
+  if (v === "ecran") return doc;
+  const visit = <T extends SceneNode>(n: T): T => {
+    if (isCorrection(n)) return { ...n, visible: v === "corrige" };
+    if (v === "eleve" && (n.step || isCompetences(n))) return { ...n, visible: false };
+    return n.type === "group" ? { ...n, children: n.children.map(visit) } : n;
+  };
+  return { ...doc, pages: doc.pages.map((p) => ({ ...p, layers: p.layers.map(visit) })) };
 }

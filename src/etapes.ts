@@ -237,7 +237,7 @@ export function feuillesDe(doc: Doc): Feuille[] {
     (enCalques ? fiches.map((l) => [l]) : [page.layers]).forEach((layers, k) => {
       const nom = noms[k];
       const kind = enCalques ? SHEET_OF[layerKind(layers[0].name)] : page.kind ?? SHEET_OF[layerKind(page.name)];
-      const vars = varsFor(doc, i, 0);
+      const vars = varsFor(doc, i);
       const textes = textesDe(layers, numeros, doc, vars);
       const entete = gabarit ? textesDe(gabarit.layers, numeros, doc, vars) : [];
       const eleve = (l: GroupNode): GroupNode => ({ ...l, visible: enCalques || l.visible, children: l.children.filter((c) => !(c.type === "group" && CORR.test(c.name))) });

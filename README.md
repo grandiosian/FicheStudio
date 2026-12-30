@@ -30,7 +30,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   renommer, ordonner), cadres de texte riches (police, corps, gras, italique, souligné,
   couleur, alignement, interligne), images, alignement/répartition, magnétisme.
 - **Dessin vectoriel** : rectangle (coins arrondis), ellipse, triangle, losange, flèche,
-  ligne, plume de Bézier, édition des nœuds (A ; Alt-clic = point lisse/anguleux,
+  ligne (avec pointe de flèche au début, à la fin ou aux deux bouts), plume de Bézier, édition des nœuds (A ; Alt-clic = point lisse/anguleux,
   Suppr = retirer un nœud), conversion en courbes, masques, groupes.
 - **Opérations booléennes** (panneau de droite, plusieurs formes ou courbes sélectionnées) : Union,
   Soustraire (les objets du dessus retirés de celui du dessous), Intersection, Exclure, Diviser
@@ -73,11 +73,15 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   « ＋ Calque » y ajoutent vos propres blocs (gardés dans le navigateur).
 - **Numérotation des ateliers** : paragraphes « titre numéroté » de niveau 1 à 3, nomenclatures
   1 · 1.1 · 1.1.1 / I · a · 1 / A · A1 · A1.a / 1 · a · i, recommencée par document, feuille ou partie.
+- **Calque de correction** (bouton « ✓ Corr » du panneau Calques) : crée ou choisit le calque « …_Corr » du calque actif ;
+  un texte posé dedans prend le style « Réponse » (vert, gras). Dans un document à la charte, un nouveau texte prend
+  le style courant de la charte.
 - **Calques** : couleur d'étiquette par calque ou groupe (reprise depuis et vers Affinity).
 - **Images liées** : une image peut être liée (URL, ou fichier du disque dans Chrome/Edge) au lieu
   d'être copiée ; seule la référence est enregistrée. « Intégrer » / « Relier… » dans les propriétés.
 - **Exports** : PDF vectoriel intelligent (un fichier, un par feuille ou un par partie, nommés
-  d'après les feuilles, ZIP, série CSV, polices intégrées), impression du navigateur, SVG par
+  d'après les feuilles, ZIP, série CSV, polices intégrées ; **version élève, corrigé ou les deux**, dégradés et
+  pointes de flèche compris ; un caractère absent de la police, comme → ou ✓, est pris dans une autre), impression du navigateur, SVG par
   page, format natif **`.fstudio`** (les anciens `.fiche.json` s'ouvrent toujours), et **script Affinity**.
 - Annuler/rétablir (200 niveaux), sauvegarde automatique locale (IndexedDB).
 - **Barre d'outils** en groupes : sélection (V, A, H) · dessin (P, L, M, E) · texte (T) · insertion
@@ -249,7 +253,8 @@ La charte ([docs/charte_ateliers.md](docs/charte_ateliers.md)) est intégrée :
   avec une classe, les pastilles sont figées sur son numéro et sa couleur ;
 - **Tableau** (icône de la barre d'outils : grille à survoler pour choisir rangées × colonnes ; ou panneau Propriétés) : rangées, colonnes, rangée et colonne de titre, largeur, hauteur
   des cases. Le tableau est un dossier de calques : une rangée par groupe, chaque case = rectangle +
-  texte ; en-têtes bleu clair, contours bleus ;
+  texte ; en-têtes bleu clair, contours bleus. Tableau sélectionné : largeur de chaque colonne, hauteur de chaque
+  rangée, ajout ou retrait d'une rangée ou d'une colonne ;
 - nuancier de la charte sous chaque couleur, et **styles de texte de la charte** (corps, puces,
   titres, étiquettes…, interligne 1,12 et espace après 0,35 × corps).
 
@@ -317,16 +322,19 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
   suspendu, compté depuis le retrait gauche), espace entre deux paragraphes (le plus grand des deux, pas leur
   somme), taquets de tabulation, interlettrage, exposants et indices ; colonnes
   (largeur et gouttière) ; texte qui déborde du cadre masqué ; texte artistique jamais coupé.
-- Coupure des lignes : après un trait d'union ou une barre oblique suivie d'une lettre, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
+- Coupure des lignes : après un trait d'union, un tiret bas ou une barre oblique suivis d'une lettre, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
   fin de ligne ne décale pas les textes centrés ou à droite ; texte justifié aux espaces resserrés (80 %).
 - Traits : extrémités et jointures, pointes de flèche (triangle, barbelée), épaisseur uniforme même sur une
-  courbe étirée ; flèches (forme) avec longueur et décalage de pointe.
+  courbe étirée ; flèches (forme) avec longueur et décalage de chaque pointe (à droite, à gauche, double) ;
+  plusieurs contours sur un même tracé (trait foncé bordé de blanc) ; tirets équilibrés sur une ligne droite
+  (nombre entier de motifs, un demi-tiret à chaque bout).
+- Images enregistrées en pixels dans le .af (collées, sans fichier d'origine) ; QR codes redessinés d'après leur adresse.
+- Caractères absents de la police (✘, ↻, ①…) : dessinés avec la police de remplacement notée par Affinity, si le
+  poste l'a. Police de code absente (Menlo sous Windows) : remplacée par une police à chasse fixe.
 
 La composition du texte reprend celle d'Affinity (mesures faites dans Affinity 3.3) : capitales
 alignées sur le haut du cadre, interligne idéal de la police × interligne relatif, retraits,
-tabulations, espaces avant/après. Mesure sur les 36 feuilles de l'atelier « Réseau et impact du numérique »
-(5e et 4e), comparées à leur PDF exporté d'Affinity : 97 % des mots à moins de 0,3 mm. Écarts restants :
-crénage autour des espaces (« 5 A est »), caractères absents de la police (⇒, ✔…).
+tabulations, espaces avant/après, crénage autour des espaces.
 
 ## Retour vers Affinity
 

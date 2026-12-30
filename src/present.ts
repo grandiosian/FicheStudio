@@ -5,7 +5,7 @@ import { Projector } from "./projector";
 import { fitText, stepsHtml } from "./textfs";
 import { store } from "./store";
 import { renderPage } from "./render";
-import { findNode, IDENTITY, walk, type GroupNode, type Mat, type Page, type SceneNode, type Vec } from "./model";
+import { findNode, IDENTITY, walk, type GroupNode, type Mat, type Page, type SceneNode, type Vec, isCorrection } from "./model";
 import { apply, boxOfPoints, mul, shapeToSubpaths, subpathsBox, transformBox } from "./geom";
 import { findRefs, resourceIndex, type RefTarget } from "./reflinks";
 
@@ -32,7 +32,6 @@ const hasText = (node: SceneNode | undefined) => {
   if (node) walk([node], (n) => { if (!ok && n.type === "text" && n.visible !== false && n.paragraphs.some((p) => p.runs.some((r) => r.text.trim()))) ok = true; });
   return ok;
 };
-const isCorrection = (n: SceneNode) => n.type === "group" && /(_|\s|^)corr(ig[ée])?(_|\s|$)/i.test(n.name);
 
 /** Retrait suspendu (≤ 0) d'un texte dont la 1re ligne reste dans le cadre. */
 const hangingOut = (n: SceneNode | undefined) => n?.type !== "text" ? 0

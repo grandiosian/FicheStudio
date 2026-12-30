@@ -10,8 +10,9 @@ export function applyVars(s: string, vars: Record<string, string>): string {
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** Variables disponibles sur une partie de feuille, de la plus générale à la plus précise. */
-export function varsFor(doc: Doc, pageIndex: number, section = 0, row: Record<string, string> | null = null): Record<string, string> {
+/** Variables disponibles sur une partie de feuille, de la plus générale à la plus précise ; section -1 = feuille entière
+ *  (calques de la feuille : leur en-tête vaut pour toutes les parties, « Feuille 01 » et non « 01a »). */
+export function varsFor(doc: Doc, pageIndex: number, section = -1, row: Record<string, string> | null = null): Record<string, string> {
   const page = doc.pages[pageIndex];
   const v: Record<string, string> = {
     document: doc.name,

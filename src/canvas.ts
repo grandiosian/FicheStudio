@@ -4,10 +4,10 @@ import { renderPage } from "./render";
 import {
   apply, boxOfPoints, fmt, inv, mul, rotateAt, scaleAt, subpathsToD, translate, type Box,
 } from "./geom";
-import { newPath, newShape, newText, NONE, sectionRects, type Anchor, type Mat, type PathNode, type SceneNode, type Vec } from "./model";
+import { isCorrection, newPath, newShape, newText, NONE, sectionRects, type Anchor, type Mat, type PathNode, type SceneNode, type Vec } from "./model";
 import { addToLayer, transformNode } from "./ops";
 import { isolateIds } from "./competences";
-import { themeColor } from "./charte";
+import { applyTextStyle, TEXT_STYLES, themeColor } from "./charte";
 import { openTextEditor } from "./textedit";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -650,6 +650,10 @@ function finishCreate(tool: string, a: Vec, b: Vec, _e: PointerEvent) {
   if (tool === "text") {
     const frame = tiny ? { x: a.x, y: a.y, w: Math.min(1400, store.page.width - a.x - 50), h: 120 } : r;
     const t = newText(frame, "");
+    // document à la charte : texte courant, ou réponse (vert, gras) dans un calque de correction
+    const corr = isCorrection(store.drawLayer());
+    const st = TEXT_STYLES.find((s) => s.id === (corr ? "reponse" : "corps"));
+    if (st && (corr || store.doc.charte)) t.paragraphs.forEach((p) => applyTextStyle(p, st));
     addToLayer(t);
     setTool("select");
     openTextEditor(t.id);

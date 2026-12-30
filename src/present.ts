@@ -37,6 +37,14 @@ const hasText = (node: SceneNode | undefined) => {
 const hangingOut = (n: SceneNode | undefined) => n?.type !== "text" ? 0
   : Math.min(0, ...n.paragraphs.map((p) => ((p.leftIndent ?? 0) + (p.firstIndent ?? 0) >= -0.01 ? p.firstIndent ?? 0 : 0)));
 
+/** Flèche à large pointe : l'ancien import la dessinait plus étroite (0,37 fois). Sa boîte est ramenée à cette largeur pour le tri. */
+function narrowHead(n: SceneNode | undefined, b: Vec & { w: number; h: number }) {
+  if (n?.type !== "path" || ![n.stroke.arrowStart, n.stroke.arrowEnd].some((a) => a?.style === "triangle" && a.sy > a.sx * 1.2 && a.sy < a.sx * 1.6)) return b;
+  const pts = n.subpaths.flatMap((q) => q.points.map((v) => apply(n.transform, v))), span = (v: number[]) => Math.max(...v) - Math.min(...v);
+  const kx = span(pts.map((v) => v.x)) < 1 ? 0.373 : 1, ky = span(pts.map((v) => v.y)) < 1 ? 0.373 : 1;   // droite : la pointe seule fait la largeur
+  return { x: b.x + (b.w * (1 - kx)) / 2, y: b.y + (b.h * (1 - ky)) / 2, w: b.w * kx, h: b.h * ky };
+}
+
 /** Fonds d'un corrigé (« Masque pointilles », « Fond correction »…) : une forme pleine posée sous une réponse, pour
  *  cacher les pointillés ou l'énoncé. Révélée seule, elle effacerait l'énoncé sans rien montrer : elle apparaît donc en
  *  même temps que le premier texte (ordre de lecture) posé dessus. Renvoie fond → texte.
@@ -257,7 +265,8 @@ class Presenter {
       // Rangs stables : l'ancien import décalait à gauche les listes à retrait suspendu, qui passaient donc avant le
       // cadre dessiné autour d'elles. On garde cet ordre, sinon l'avancement enregistré montrerait le cadre sans la réponse.
       for (const id of stepIds) {
-        const b = boxes.get(id), out = b ? hangingOut(findNode(page, id)?.node) : 0;
+        const b = boxes.get(id), node = findNode(page, id)?.node, out = b ? hangingOut(node) : 0;
+        if (b) boxes.set(id, narrowHead(node, b));
         if (b && out && stepIds.some((k) => { const c = boxes.get(k); return k !== id && c && !hasText(findNode(page, k)?.node) && c.x <= b.x && c.x + c.w >= b.x + b.w && Math.abs(c.y - b.y) <= 20; })) boxes.set(id, { ...b, x: b.x + out });
       }
       this.steps = stepIds.filter((id) => boxes.get(id)).sort((a, b) => {

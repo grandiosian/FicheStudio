@@ -152,25 +152,62 @@ export function shapeToD(s: ShapeNode): string {
 }
 
 // ---------------------------------------------------------------- pointes de flèche
-// Formes d'Affinity (repère unité, pointe en (1 ; 0,5)) ; le trait s'arrête au creux (« ancre »).
-const ARROW: Record<ArrowHead["style"], { pts: [number, number][]; anchor: number; across: number }> = {
-  barbed: { pts: [[0, 0], [1, 0.5], [0, 1], [0.5, 0.5]], anchor: 0.5, across: 1 },
-  triangle: { pts: [[0, 0], [1, 0.5], [0, 1]], anchor: 0.2, across: 1 },
-};
-const ARROW_UNIT = 2.8; // longueur de la pointe en épaisseurs de trait (mesuré dans Affinity)
+// Mesurées dans Affinity (25 styles tracés avec un trait de 20 px) : une pointe pleine mesure 3 épaisseurs de
+// trait de long et de large, à l'échelle sx / sy près. Repère de travail : pointe en (0 ; 0), u vers l'arrière.
+const ARROW_UNIT = 3;
 
-/** Extrémité d'un chemin ouvert : point final et direction sortante (unitaire). */
-function pathEnd(sp: SubPath, atEnd: boolean): { p: Vec; d: Vec } | null {
+/** Contour de la pointe (u en arrière de l'extrémité, v en travers) et longueur de trait à retirer dessous. */
+function headShape(ah: ArrowHead, w: number): { pts: [number, number][]; cut: number } {
+  const L = ARROW_UNIT * w * ah.sx, H = (ARROW_UNIT * w * ah.sy) / 2;
+  switch (ah.style) {
+    case "barbed": return { pts: [[L, -H], [0, 0], [L, H], [L / 2, 0]], cut: L / 2 };
+    case "curved": {
+      const back = Array.from({ length: 9 }, (_, i) => { const t = 1 - i / 4; return [L * (1 - 0.2 * (1 - t * t)), H * t] as [number, number]; });
+      return { pts: [[0, 0], ...back], cut: 0.8 * L };
+    }
+    case "chevron": {
+      // deux branches de l'épaisseur du trait : l'axe s'arrête avant la pointe pour laisser la place à l'onglet
+      const a = L / 2, len = Math.hypot(a, H) || 1, ex = (w / 2) * (H / len), ey = (w / 2) * (a / len);
+      const tip = (w / 2) * (len / H);
+      return { pts: [[0, 0], [tip + a - ex, H + ey], [tip + a + ex, H - ey], [2 * tip, 0], [tip + a + ex, ey - H], [tip + a - ex, -H - ey]], cut: tip };
+    }
+    case "disc": return { pts: Array.from({ length: 32 }, (_, i) => { const t = (i * Math.PI) / 16; return [(L / 2) * (1 - Math.cos(t)), H * Math.sin(t)] as [number, number]; }), cut: L / 2 };
+    case "square": return { pts: [[0, -H], [0, H], [L, H], [L, -H]], cut: L / 2 };
+    case "bar": return { pts: [[0, -2 * w * ah.sy], [0, 2 * w * ah.sy], [w, 2 * w * ah.sy], [w, -2 * w * ah.sy]], cut: w / 2 };
+    default: return { pts: [[L, -H], [0, 0], [L, H]], cut: 0.8 * L };
+  }
+}
+
+/** Extrémité d'un chemin ouvert, coupée à la distance `k` de son bout : bout `p`, point de coupe `q`, direction de
+ *  la pointe `d` (de la coupe vers le bout : sur une courbe, Affinity pose la pointe sur la corde, pas sur la
+ *  tangente) et poignées du morceau qui reste. */
+function cutEnd(sp: SubPath, atEnd: boolean, k: number): { p: Vec; q: Vec; d: Vec; near?: Vec; far?: Vec } | null {
   const pts = sp.points;
   if (sp.closed || pts.length < 2) return null;
   const a = atEnd ? pts[pts.length - 1] : pts[0];
   const b = atEnd ? pts[pts.length - 2] : pts[1];
-  // tangente : poignée de l'extrémité, sinon celle du point voisin, sinon le point voisin lui-même
   const near = atEnd ? a.in : a.out, far = atEnd ? b.out : b.in;
-  const ok = (v?: Vec) => !!v && Math.hypot(v.x - a.x, v.y - a.y) > 1e-6;
-  const q = ok(near) ? near! : ok(far) ? far! : b;
-  const len = Math.hypot(a.x - q.x, a.y - q.y);
-  return len > 1e-9 ? { p: { x: a.x, y: a.y }, d: { x: (a.x - q.x) / len, y: (a.y - q.y) / len } } : null;
+  const p = { x: a.x, y: a.y };
+  const dir = (q: Vec) => { const l = Math.hypot(p.x - q.x, p.y - q.y); return l > 1e-9 ? { x: (p.x - q.x) / l, y: (p.y - q.y) / l } : null; };
+  const mix = (u: Vec, v: Vec, t: number) => ({ x: u.x + (v.x - u.x) * t, y: u.y + (v.y - u.y) * t });
+  if ((near || far) && k > 0) {
+    const c1 = near ?? p, c2 = far ?? b;
+    const split = (t: number) => {
+      const p01 = mix(p, c1, t), p12 = mix(c1, c2, t), p23 = mix(c2, b, t), l = mix(p01, p12, t), r = mix(p12, p23, t);
+      return { q: mix(l, r, t), near: r, far: p23 };
+    };
+    const away = (t: number) => { const { q } = split(t); return Math.hypot(q.x - p.x, q.y - p.y); };
+    let hi = 0;
+    while (hi < 1 && away(hi) < k) hi += 1 / 64;
+    if (hi <= 1 && away(hi) >= k) {
+      let lo = Math.max(0, hi - 1 / 64);
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (away(m) < k) lo = m; else hi = m; }
+      const c = split(hi), d = dir(c.q);
+      if (d) return { p, d, ...c };
+    }
+  }
+  const d = (near && dir(near)) || (far && dir(far)) || dir(b);
+  return d && { p, d, q: { x: p.x - d.x * k, y: p.y - d.y * k } };
 }
 
 /** Chemins des pointes de flèche (à remplir avec la couleur du trait). */
@@ -179,11 +216,10 @@ export function arrowHeadsD(sps: SubPath[], s: Stroke): string {
   for (const sp of sps) {
     for (const [ah, atEnd] of [[s.arrowStart, false], [s.arrowEnd, true]] as const) {
       if (!ah) continue;
-      const e = pathEnd(sp, atEnd);
+      const f = headShape(ah, s.width), e = cutEnd(sp, atEnd, f.cut);
       if (!e) continue;
-      const f = ARROW[ah.style], L = ARROW_UNIT * s.width * ah.sx, W = ARROW_UNIT * s.width * ah.sy * f.across;
       const nrm = { x: -e.d.y, y: e.d.x };
-      const pts = f.pts.map(([u, v]) => ({ x: e.p.x + e.d.x * (u - 1) * L + nrm.x * (v - 0.5) * W, y: e.p.y + e.d.y * (u - 1) * L + nrm.y * (v - 0.5) * W }));
+      const pts = f.pts.map(([u, v]) => ({ x: e.p.x - e.d.x * u + nrm.x * v, y: e.p.y - e.d.y * u + nrm.y * v }));
       out.push(`M${pts.map((p) => `${fmt(p.x)},${fmt(p.y)}`).join(" L")} Z`);
     }
   }
@@ -198,14 +234,14 @@ export function trimForArrows(sps: SubPath[], s: Stroke): SubPath[] {
     const pts = sp.points.map((p) => ({ ...p, in: p.in && { ...p.in }, out: p.out && { ...p.out } }));
     for (const [ah, atEnd] of [[s.arrowStart, false], [s.arrowEnd, true]] as const) {
       if (!ah) continue;
-      const e = pathEnd(sp, atEnd);
+      const e = cutEnd({ ...sp, points: pts }, atEnd, headShape(ah, s.width).cut);
       if (!e) continue;
-      const k = (1 - ARROW[ah.style].anchor) * ARROW_UNIT * s.width * ah.sx;
-      const a = pts[atEnd ? pts.length - 1 : 0];
-      const dx = -e.d.x * k, dy = -e.d.y * k;
-      a.x += dx; a.y += dy;
+      const a = pts[atEnd ? pts.length - 1 : 0], b = pts[atEnd ? pts.length - 2 : 1], dx = e.q.x - a.x, dy = e.q.y - a.y;
+      a.x = e.q.x; a.y = e.q.y;
       const h = atEnd ? a.in : a.out;
-      if (h) { h.x += dx; h.y += dy; }
+      if (e.near) {
+        if (atEnd) { a.in = e.near; b.out = e.far; } else { a.out = e.near; b.in = e.far; }
+      } else if (h) { h.x += dx; h.y += dy; }
     }
     return { ...sp, points: pts };
   });

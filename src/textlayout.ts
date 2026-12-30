@@ -24,9 +24,34 @@ export const cssFont = (r: Pick<Run, "italic" | "weight" | "size" | "font" | "gl
 // Interligne idéal mesuré dans Affinity (em) : le canevas ne donne pas l'interligne typographique (lineGap).
 const IDEAL: Record<string, number> = { Arial: 1.15, "Arial Narrow": 1.1475, "Arial Black": 1.41, Helvetica: 1.15, Menlo: 1.1641 };
 
+// Symboles qu'Affinity prend dans une police du Mac (①, ★, ₂…) : chasse et interligne idéal (em), mesurés dans Affinity.
+// Sur un poste sans cette police, le symbole de remplacement est mis à la même largeur : les lignes se coupent au même endroit.
+const SYMBOLS: Record<string, { adv: number; ideal: number; other?: Record<string, number> }> = {
+  "Apple SD Gothic Neo": { adv: 0.865, ideal: 1.2, other: { "✓": 0.546, "₂": 0.339, "₃": 0.339 } },
+  "Menlo": { adv: 0.602, ideal: 1.1641 },
+  "STIX Two Math": { adv: 0.855, ideal: 1.25, other: { "⏸": 0.63, "⎓": 0.935 } },
+  "PingFang SC": { adv: 1, ideal: 1.4 },
+  "Apple Symbols": { adv: 0.739, ideal: 1.15 },
+};
+const standIns = new WeakMap<Run, { key: string; run: Run }>();
+/** Fragment tel qu'il s'affiche : corps corrigé si la police du symbole manque sur ce poste. */
+function shown(r: Run, text: string): Run {
+  const t = r.glyphFont ? SYMBOLS[r.glyphFont] : undefined, body = text.trim();
+  if (!t || !body) return r;
+  const key = JSON.stringify([body, r]);
+  let c = standIns.get(r);
+  if (c?.key !== key) {
+    ctx.font = cssFont(r);
+    const k = (Array.from(body).reduce((n, ch) => n + (t.other?.[ch] ?? t.adv), 0) * r.size) / (ctx.measureText(body).width || 1);
+    c = { key, run: Math.abs(k - 1) > 0.02 && k > 0.3 && k < 3 ? { ...r, size: r.size * k } : r };
+    standIns.set(r, c);
+  }
+  return c.run;
+}
+
 interface Metrics { cap: number; ideal: number; asc: number; desc: number }
 const metricCache = new Map<string, Metrics>();
-export function fontMetrics(r: Pick<Run, "italic" | "weight" | "font">): Metrics {
+export function fontMetrics(r: Pick<Run, "italic" | "weight" | "font"> & { glyphFont?: string }): Metrics {
   const key = `${r.font}|${r.weight}|${r.italic}`;
   let m = metricCache.get(key);
   if (!m) {
@@ -42,7 +67,7 @@ export function fontMetrics(r: Pick<Run, "italic" | "weight" | "font">): Metrics
 /** Interligne d'une ligne formée de ces fragments (absolu, relatif au corps ou à l'interligne idéal ; un interligne
  *  propre aux caractères l'emporte : la ligne prend le plus grand, les autres fragments gardent celui du paragraphe). */
 export function lineLeading(p: Paragraph, runs: Run[]): number {
-  const natural = runs.map((r) => (p.leadingOf === "size" ? 1 : fontMetrics(r).ideal) * r.size);
+  const natural = runs.map((r) => (p.leadingOf === "size" ? 1 : Math.max(fontMetrics(r).ideal, SYMBOLS[r.glyphFont ?? ""]?.ideal ?? 0)) * r.size);
   const base = p.leading ?? Math.max(0, ...natural) * (p.lineHeight || 1);
   return runs.some((r) => r.leading) ? Math.max(...runs.map((r) => r.leading ?? base)) : base;
 }
@@ -50,7 +75,6 @@ export function lineLeading(p: Paragraph, runs: Run[]): number {
 /** Écart entre deux paragraphes : le plus grand des deux espaces, pas leur somme (réglage par défaut d'Affinity). */
 export const paraGap = (after: number, before: number) => Math.max(after, before);
 
-const FIT = 0.03; // px de dépassement toléré avant de couper la ligne
 
 const kernCache = new Map<string, number>();
 let probe: HTMLSpanElement | null = null;
@@ -76,7 +100,8 @@ function spaceKern(r: Run, a: string, b: string): number {
   return k * r.size;
 }
 
-function measure(r: Run, s: string): number {
+export function measure(run: Run, s: string): number {
+  const r = shown(run, s);
   let kern = 0;
   if (s.length > 1 && /\S/.test(s)) for (let i = s.indexOf(" "); i >= 0; i = s.indexOf(" ", i + 1)) {
     if (i) kern += spaceKern(r, s[i - 1], " ");
@@ -90,7 +115,8 @@ function measure(r: Run, s: string): number {
 export interface LineSpan { run: Run; text: string; x: number; width: number }
 export interface Line { y: number; spans: LineSpan[]; width: number; height: number; para: Paragraph; last: boolean; wordSpacing?: number }
 
-/** `cut` : la ligne peut se couper juste avant ce fragment de mot (après un trait d'union, un tiret bas ou une barre oblique, comme Affinity). */
+/** `cut` : la ligne peut se couper juste avant ce fragment de mot (après un trait d'union, un tiret bas ou une barre oblique, comme Affinity ;
+ *  mais « ? », « ! » et « : » passent seuls à la ligne après une espace simple). */
 type Token = { run: Run; text: string; kind: "word" | "space" | "tab" | "break"; cut?: boolean };
 
 function tokens(p: Paragraph): Token[] {
@@ -104,7 +130,8 @@ function tokens(p: Paragraph): Token[] {
   return out;
 }
 
-export function layoutText(t: TextNode): Line[] {
+/** Lignes composées ; `keepTabs` garde les tabulations parmi les fragments (l'export Affinity a besoin de leur largeur). */
+export function layoutText(t: TextNode, keepTabs = false): Line[] {
   const lines: Line[] = [];
   const frame = t.frame;
   const width = frame && !t.noWrap ? frame.w : Infinity;
@@ -115,6 +142,9 @@ export function layoutText(t: TextNode): Line[] {
     const left = p.leftIndent ?? 0, right = p.rightIndent ?? 0, first = p.firstIndent ?? 0;
     const tab = p.tabStop && p.tabStop > 1 ? p.tabStop : 50;
     const avail = width - right;
+    // px tolérés avant de couper : presque rien, et un peu moins que rien sur une longue ligne (les chasses d'Affinity
+    // sont plus larges d'un dix-millième : un mot qui entre à 0,2 px près sur 2 100 px passe à la ligne chez lui)
+    const FIT = Number.isFinite(avail) ? 0.03 - avail * 1.55e-4 : 0.03;
     const fallback = p.runs[0];
     const toks = tokens(p);
     let cur: LineSpan[] = [];
@@ -171,7 +201,6 @@ export function layoutText(t: TextNode): Line[] {
         x += w + k;
       };
       const w = measure(tk.run, tk.text);
-      // tolérance infime : les chasses du navigateur et d'Affinity diffèrent de quelques centièmes
       // un mot peut réunir plusieurs fragments de styles différents (« (1) » avec le 1 en gras) : la ligne ne se
       // coupe jamais entre eux, sinon une virgule ou une parenthèse passe seule à la ligne
       const wordStart = tk.kind === "word" && (toks[ti - 1]?.kind !== "word" || !!tk.cut);
@@ -222,7 +251,8 @@ export function layoutText(t: TextNode): Line[] {
     else if (a === "right") shift = -l.width;
     const x0 = (frame ? frame.x : 0) + shift;
     for (const s of l.spans) s.x += x0;
-    l.spans = l.spans.filter((s) => s.text !== "\t");
+    if (!keepTabs) l.spans = l.spans.filter((s) => s.text !== "\t");
+    for (const s of l.spans) if (s.run.glyphFont) s.run = shown(s.run, s.text);
   }
   // alignement vertical dans le cadre : du haut des capitales à la dernière ligne de base (le texte qui déborde reste calé en haut)
   if (frame && lines.length && t.valign && t.valign !== "top") {
@@ -234,7 +264,11 @@ export function layoutText(t: TextNode): Line[] {
   // texte en trop masqué : les lignes dont la ligne de base passe sous le cadre (la 1re reste toujours)
   if (frame && t.hideOverflow) {
     const k = lines.findIndex((l, i) => i > 0 && l.y > frame.y + frame.h + 1);
-    if (k > 0) lines.length = k;
+    if (k > 0) {
+      const l = lines[k], one = l.spans.length === 1 && l.spans[0].text.trim().length === 1;
+      if (t.overCol && one && k === lines.length - 1) { l.y = lines[0].y; l.spans[0].x = frame.x + t.overCol; } // passe en haut de la colonne vide
+      else lines.length = k;
+    }
   }
   return lines;
 }

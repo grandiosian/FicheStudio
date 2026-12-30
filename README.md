@@ -314,8 +314,8 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
   TIFF / PSD en PNG (sips). Sur le site publié, ces images apparaissent comme liens à relier.
 - Formes avec texte (« TxtS ») importées ; mots plus longs que la ligne coupés au bord du cadre et
   espace avant du premier paragraphe ignoré en haut du cadre, comme Affinity.
-- Textes penchés (perspective) ou étirés : lettres déformées comme dans Affinity (l'export vers Affinity ne
-  garde que leur rotation et leur taille).
+- Textes penchés (perspective) ou étirés : lettres déformées comme dans Affinity (et rendues telles
+  quelles à Affinity par l'export).
 - Police absente du poste (Helvetica Neue hors du Mac, Arial Narrow…) : remplacée par une police proche (Arial).
 - Texte artistique à l'échelle réelle (groupes × sa propre transformation) ; masques attachés aux
   images et groupes ; alignement vertical des cadres (haut / milieu / bas) ; soulignement ; listes à puces
@@ -327,13 +327,13 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
   (largeur et gouttière) ; texte qui déborde du cadre masqué ; texte artistique jamais coupé.
 - Coupure des lignes : après un trait d'union, un tiret bas ou une barre oblique suivis d'une lettre, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
   fin de ligne ne décale pas les textes centrés ou à droite ; texte justifié aux espaces resserrés (80 %).
-- Traits : extrémités et jointures, pointes de flèche (triangle, barbelée), épaisseur uniforme même sur une
-  courbe étirée ; flèches (forme) avec longueur et décalage de chaque pointe (à droite, à gauche, double) ;
+- Traits : extrémités et jointures, pointes de flèche (triangle, triangle à dos courbe, barbelée, chevron, rond, carré,
+  barre ; posées sur la corde d'une courbe), épaisseur uniforme même sur une courbe étirée ; flèches (forme) avec longueur et décalage de chaque pointe (à droite, à gauche, double) ;
   plusieurs contours sur un même tracé (trait foncé bordé de blanc) ; tirets équilibrés sur une ligne droite
   (nombre entier de motifs, un demi-tiret à chaque bout).
 - Images enregistrées en pixels dans le .af (collées, sans fichier d'origine) ; QR codes redessinés d'après leur adresse.
 - Caractères absents de la police (✘, ↻, ①…) : dessinés avec la police de remplacement notée par Affinity, si le
-  poste l'a. Police de code absente (Menlo sous Windows) : remplacée par une police à chasse fixe.
+  poste l'a, sinon avec une autre police qui contient le signe. Police de code absente (Menlo sous Windows) : remplacée par une police à chasse fixe.
 
 La composition du texte reprend celle d'Affinity (mesures faites dans Affinity 3.3) : capitales
 alignées sur le haut du cadre, interligne idéal de la police × interligne relatif, retraits,
@@ -345,7 +345,10 @@ tabulations, espaces avant/après, crénage autour des espaces.
 (panneau Scripts, ou par Claude via la passerelle Affinity), il crée un **nouveau document
 .af natif** : calques, formes, courbes, textes riches, images et masques sont recréés avec
 les objets d'Affinity, puis Fichier › Enregistrer sous… Les rectangles à coins arrondis
-arrivent en courbes (le SDK d'Affinity ignore les rayons de coins à la création). Une image liée introuvable
+arrivent en courbes (le SDK d'Affinity ignore les rayons de coins à la création). Repris aussi : taille de chaque
+feuille, dégradés, pointes de flèche, soulignement, interlettrage, interligne propre à un mot, texte artistique,
+texte qui déborde masqué, calques verrouillés. Un objet réduit à un point est ignoré. Le SDK ne sait pas poser de taquets de tabulation : une tabulation
+devient une espace de la largeur exacte. Une image liée introuvable
 laisse un aplat gris nommé « Image manquante : … » et n'empêche plus l'export.
 
 ## Organisation
@@ -366,7 +369,7 @@ laisse un aplat gris nommé « Image manquante : … » et n'empêche plus l'exp
 ## Limites actuelles
 
 - Opérations booléennes (union, soustraction…) non disponibles.
-- Dégradés : orientation simplifiée à l'import ; exportés vers Affinity et en PDF en couleur unie.
+- Dégradés : orientation simplifiée à l'import d'un .af.
 - Polices `.ttc` (collections) non prises en charge à l'import de polices : utiliser les `.ttf`/`.otf`.
 - Calques de pixels peints, calques de réglage et effets Affinity ne sont pas importés
   (signalés dans la barre d'état).

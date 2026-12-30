@@ -317,16 +317,19 @@ ajouté dans FicheStudio : calques et éléments créés après l'import, compé
   suspendu, compté depuis le retrait gauche), espace entre deux paragraphes (le plus grand des deux, pas leur
   somme), taquets de tabulation, interlettrage, exposants et indices ; colonnes
   (largeur et gouttière) ; texte qui déborde du cadre masqué ; texte artistique jamais coupé.
-- Coupure des lignes : après un trait d'union ou une barre oblique suivie d'une lettre, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
+- Coupure des lignes : après un trait d'union, un tiret bas ou une barre oblique suivis d'une lettre, jamais au milieu d'un mot fait de plusieurs styles ; l'espace de
   fin de ligne ne décale pas les textes centrés ou à droite ; texte justifié aux espaces resserrés (80 %).
 - Traits : extrémités et jointures, pointes de flèche (triangle, barbelée), épaisseur uniforme même sur une
-  courbe étirée ; flèches (forme) avec longueur et décalage de pointe.
+  courbe étirée ; flèches (forme) avec longueur et décalage de chaque pointe (à droite, à gauche, double) ;
+  plusieurs contours sur un même tracé (trait foncé bordé de blanc) ; tirets équilibrés sur une ligne droite
+  (nombre entier de motifs, un demi-tiret à chaque bout).
+- Images enregistrées en pixels dans le .af (collées, sans fichier d'origine) ; QR codes redessinés d'après leur adresse.
+- Caractères absents de la police (✘, ↻, ①…) : dessinés avec la police de remplacement notée par Affinity, si le
+  poste l'a. Police de code absente (Menlo sous Windows) : remplacée par une police à chasse fixe.
 
 La composition du texte reprend celle d'Affinity (mesures faites dans Affinity 3.3) : capitales
 alignées sur le haut du cadre, interligne idéal de la police × interligne relatif, retraits,
-tabulations, espaces avant/après. Mesure sur les 36 feuilles de l'atelier « Réseau et impact du numérique »
-(5e et 4e), comparées à leur PDF exporté d'Affinity : 97 % des mots à moins de 0,3 mm. Écarts restants :
-crénage autour des espaces (« 5 A est »), caractères absents de la police (⇒, ✔…).
+tabulations, espaces avant/après, crénage autour des espaces.
 
 ## Retour vers Affinity
 

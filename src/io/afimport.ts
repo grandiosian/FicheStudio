@@ -1,4 +1,5 @@
 // Document Affinity -> modèle FicheStudio.
+import { qrMatrix } from "../qrcode";
 import { AfArchive, KsStream, type KsObj, type KsValue } from "./afread";
 import {
   IDENTITY, NONE, newDoc, newLayer, uid,
@@ -91,10 +92,11 @@ class Importer {
     return NONE;
   }
 
-  stroke(n: KsObj, cum: Mat): Stroke {
+  stroke(n: KsObj, cum: Mat, index?: number): Stroke {
     const lines = (n.LILn as KsValue[] | undefined) ?? [];
     const lfills = (n.LIFl as KsValue[] | undefined) ?? [];
-    const ld = this.res(lines[(n.LICr as number) ?? 0] ?? lines[0]);
+    const at = index ?? (n.LICr as number) ?? 0;
+    const ld = this.res(lines[at] ?? lines[0]);
     const ls = this.res(ld?.LDeL);
     let width = (ls?.Wght as number) ?? 0;
     if (!ld?.LDSc) width /= scaleOf(cum); // épaisseur absolue sauf « mettre à l'échelle avec l'objet »
@@ -103,7 +105,7 @@ class Importer {
     const raw = (ls?.Data as KsValue[] | undefined) ?? [4, [0, 0, 1, 0]];
     const flat = (Array.isArray(raw[1]) ? [raw[0], ...(raw[1] as number[])] : raw) as (number | undefined)[];
     const [, cap, join, type = 1] = flat;
-    const paint = lfills.length ? this.paint(lfills[0]) : NONE;
+    const paint = lfills.length ? this.paint(lfills[at] ?? lfills[0]) : NONE;
     // pointes de flèche (LSAr.Styl : 0-2 triangles, 4 barbelée ; les autres styles en triangle)
     const head = (v: KsValue | undefined): ArrowHead | null => {
       const a = this.res(v ?? null);
@@ -164,6 +166,16 @@ class Importer {
         const g: GroupNode = { ...this.base(n, out.name), type: "group", transform: [...IDENTITY], children: [wrap], mask: out };
         out.visible = true; out.opacity = 1;
         return g;
+      }
+      // plusieurs contours sur le même tracé (trait foncé bordé de blanc) : un tracé par contour, le premier dessous
+      const lines = ((n.LILn as KsValue[] | undefined) ?? []).length;
+      if (out && lines > 1 && (out.type === "path" || out.type === "shape")) {
+        const one = out, sum = one.type === "shape" ? cum : parentCum;
+        const layers = Array.from({ length: lines }, (_, i) => ({ ...structuredClone(one), id: uid(), visible: true, opacity: 1, blend: undefined, fill: i ? NONE : one.fill, stroke: this.stroke(n, sum, i) }))
+          .filter((l) => l.fill.type !== "none" || (l.stroke.width > 0 && l.stroke.paint.type !== "none"));
+        out = layers.length > 1
+          ? { ...this.base(n, one.name), transform: [...IDENTITY] as Mat, type: "group", children: layers, mask: null }
+          : { ...one, stroke: (layers[0] ?? one).stroke };
       }
     } else if (cls === "TxtF" || cls === "TxtA") out = this.text(n, parentCum);
     else if (cls === "TxtS") {
@@ -256,6 +268,23 @@ class Importer {
       transform = rot;
       rbase = Math.min(box.w, box.h); // rayon relatif au petit côté de la boîte étirée
     }
+    if (shp.$class === "SpQR") {
+      const url = (isObj(shp.payl) ? (shp.payl as KsObj)["url "] : null) as string | null;
+      const grid = url ? qrMatrix(url) : null;
+      if (grid) {
+        // les carrés noirs d'une même ligne sont réunis : moins de points, et pas de filet blanc entre eux
+        const side = Math.min(box.w, box.h) / grid.length;
+        const x0 = box.x + (box.w - side * grid.length) / 2, y0 = box.y + (box.h - side * grid.length) / 2;
+        const subpaths: SubPath[] = [];
+        grid.forEach((row, r) => row.forEach((on, c) => {
+          if (!on || row[c - 1]) return;
+          let e = c; while (row[e]) e++;
+          const [l, t, rr, bb] = [x0 + c * side, y0 + r * side, x0 + e * side, y0 + (r + 1) * side];
+          subpaths.push({ closed: true, points: [{ x: l, y: t }, { x: rr, y: t }, { x: rr, y: bb }, { x: l, y: bb }] });
+        }));
+        return { ...this.base(n, "QR code"), transform, type: "path", subpaths, fill: this.fill(n), stroke: this.stroke(n, mul(parentCum, transform)) };
+      }
+    }
     const kinds: Record<string, ShapeKind> = { ShNR: "rect", ShpE: "ellipse", ShpT: "triangle", ShpD: "diamond", ShDA: "arrow" };
     const kind = kinds[shp.$class ?? ""] ?? "rect";
     if (!kinds[shp.$class ?? ""]) this.note(`forme ${shp.$class} importée comme rectangle`);
@@ -266,12 +295,14 @@ class Importer {
     const cr: [number, number, number, number] = [r0, r0, r0, r0];
     const param = kind === "arrow" ? ((shp.Thck as number) ?? 0.4) : ((shp["Pos "] as number) ?? 0.5);
     // flèche (ShDA) : pointe droite RPr1 = longueur, RPr2 = décalage de sa base (× hauteur)
-    const head: [number, number] | null = kind === "arrow" ? [(shp.RPr1 as number) ?? 0.5, (shp.RPr2 as number) ?? 0] : null;
-    if (kind === "arrow" && (shp.LSty as number) > 0) this.note("flèche double importée avec une seule pointe");
+    // (LSty / RSty : pointe de chaque côté, 0 = aucune ; par défaut, une seule à droite)
+    const leftOn = kind === "arrow" && (shp.LSty as number) > 0, rightOn = kind === "arrow" && (shp.RSty as number | undefined) !== 0;
+    const head: [number, number] | null = rightOn ? [(shp.RPr1 as number) ?? 0.5, (shp.RPr2 as number) ?? 0] : null;
+    const headLeft: [number, number] | null = leftOn ? [(shp.LPr1 as number) ?? 0.5, (shp.LPr2 as number) ?? 0] : null;
     const cum = mul(parentCum, transform);
     return {
       ...this.base(n, "Forme"), transform, type: "shape", kind, ...box,
-      radius: kind === "rect" ? cr : [0, 0, 0, 0], ...(kind === "rect" && ctype === 1 ? { corner: "chamfer" as const } : {}), ...(head ? { head } : {}), param, fill: this.fill(n), stroke: this.stroke(n, cum),
+      radius: kind === "rect" ? cr : [0, 0, 0, 0], ...(kind === "rect" && ctype === 1 ? { corner: "chamfer" as const } : {}), ...(head ? { head } : {}), ...(headLeft ? { headLeft } : {}), param, fill: this.fill(n), stroke: this.stroke(n, cum),
     };
   }
 
@@ -280,6 +311,13 @@ class Importer {
     const w = bm?.BmpW as number, h = bm?.BmpH as number;
     const src = isObj(bm?.Bckg) ? (bm!.Bckg as KsObj).path as string : null;
     const key = src ? this.assetBySrc.get(src) : undefined;
+    if (w && h && !key && !src && bm!.Frmt === 0) {
+      // image collée ou placée en pixels : aucun fichier, la définition complète est dans les tuiles du .af
+      const tiles = [1, 2, 3, 4].map((c) => ((bm![`Idx${c}`] as KsValue[] | undefined) ?? []).map((t) => (this.res(t)?.Data as KsObj | undefined)?.path).join()).join("|");
+      let at = this.pixels.get(tiles)?.key; // une image recopiée sur plusieurs feuilles partage ses tuiles
+      if (!at) this.pixels.set(tiles, { key: (at = uid("a")), bm: bm! });
+      return { ...this.base(n, (n.Desc as string) || "Image"), type: "image", asset: at, w, h };
+    }
     if (!w || !h || !key) { this.note("image sans fichier source (pixels) ignorée"); return null; }
     return { ...this.base(n, (n.Desc as string) || this.assets[key].name), type: "image", asset: key, w, h };
   }
@@ -400,7 +438,7 @@ class Importer {
 
   runStyle(item: KsValue | null | undefined, scale: number): Run {
     const g = this.res(item ?? null);
-    const font = this.res(g?.DFnt);
+    const font = this.res(g?.DFnt), instead = this.res(g?.RFnt)?.Famy as string | undefined;
     const objs = (g?.Objs as KsValue[] | undefined) ?? [];
     const p = objs.length ? this.paint(objs[0]) : null;
     const col = p && p.type === "solid" ? p : { color: "#000000", opacity: 1 };
@@ -415,6 +453,8 @@ class Importer {
       underline: (((g?.Ints as number[] | undefined) ?? [0])[0] ?? 0) > 0, // GAtt.Ints[0] : soulignement
       color: col.color,
       opacity: col.opacity,
+      // RFnt : police qui dessine vraiment ces caractères quand la police choisie ne les a pas (vide sinon)
+      ...(instead && instead !== font?.Famy ? { glyphFont: instead } : {}),
       // GAtt.Ints[2] : exposant (1) ou indice (2), dessinés à 58,3 % du corps et décalés d'un tiers (mesuré dans Affinity)
       ...(sup ? { rise: (sup === 1 ? 0.333 : -0.333) * size } : {}),
       // GAtt.Doub[4] : interlettrage (fraction du corps)
@@ -423,6 +463,40 @@ class Importer {
       ...(((g?.Ints as number[] | undefined) ?? [])[4] === 1 && ((g?.Doub as number[] | undefined) ?? [])[13] > 0
         ? { leading: (g!.Doub as number[])[13] * scale } : {}),
     };
+  }
+
+  /** Images en pixels rencontrées à l'import, à décoder ensuite (la lecture des tuiles est asynchrone). */
+  pixels = new Map<string, { key: string; bm: KsObj }>();
+
+  /** Décode les images en pixels : un plan par canal (R, V, B, alpha) en tuiles de 256 × 256.
+   *  Sta<n> : état de chaque tuile (4 = données, rangées à la suite dans Idx<n> ; 2 = pleine ; sinon vide). */
+  async loadPixels() {
+    const T = 256;
+    for (const { bm, key } of this.pixels.values()) {
+      const w = bm.BmpW as number, h = bm.BmpH as number;
+      try {
+        const img = new ImageData(w, h);
+        for (let c = 0; c < 4; c++) {
+          const cols = bm[`TWi${c + 1}`] as number, sta = nums(bm[`Sta${c + 1}`]) ?? [], idx = (bm[`Idx${c + 1}`] as KsValue[] | undefined) ?? [];
+          let k = 0;
+          for (let i = 0; i < sta.length; i++) {
+            let d: Uint8Array | null = null;
+            if (sta[i] === 4) {
+              const path = (this.res(idx[k++])?.Data as KsObj | undefined)?.path as string | undefined;
+              const e = path ? this.arc.byName(path) : undefined;
+              if (!e) throw new Error("tuile absente");
+              d = await this.arc.extract(e);
+            } else if (sta[i] !== 2) continue;
+            const x0 = (i % cols) * T, y0 = Math.floor(i / cols) * T, x1 = Math.min(w, x0 + T), y1 = Math.min(h, y0 + T);
+            for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) img.data[(y * w + x) * 4 + c] = d ? d[(y - y0) * T + x - x0] : 255;
+          }
+        }
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        cv.getContext("2d")!.putImageData(img, 0, 0);
+        this.assets[key] = { mime: "image/png", data: cv.toDataURL("image/png"), name: "Image du document.png" };
+      } catch { this.note("image en pixels illisible"); }
+    }
   }
 
   /** Dossier du fichier .af sur le disque (s'il est connu) : aide à retrouver les images liées. */
@@ -463,7 +537,7 @@ const BLND: Record<number, BlendMode> = {
 
 const sameStyle = (a: Run, b: Run) =>
   a.font === b.font && a.size === b.size && a.weight === b.weight && a.italic === b.italic && a.color === b.color && a.opacity === b.opacity
-  && a.underline === b.underline && a.leading === b.leading && a.tracking === b.tracking && a.rise === b.rise;
+  && a.underline === b.underline && a.leading === b.leading && a.tracking === b.tracking && a.glyphFont === b.glyphFont && a.rise === b.rise;
 
 function hsl(h: number, s: number, l: number): [number, number, number] {
   if (!s) return [l, l, l];
@@ -553,6 +627,7 @@ export async function importAffinity(buf: ArrayBuffer, name: string, opts: { dir
       sections: 1, split: "h", master: null, fields: {},
     });
   }
+  await im.loadPixels();
   const doc: Doc = {
     ...newDoc(name.replace(/\.(af|afdesign|afpub|afphoto)$/i, "")), dpi,
     pages, assets: im.assets,

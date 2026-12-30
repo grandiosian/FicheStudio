@@ -4,7 +4,7 @@ import type { Doc, GroupNode } from "./model";
 
 /** À augmenter quand la lecture des fichiers Affinity progresse (`io/afimport.ts`) : à la synchronisation suivante, les ateliers lus
  *  par une version plus ancienne sont comparés de nouveau, même si leur fichier n'a pas changé. */
-export const LECTEUR_AF = 1;
+export const LECTEUR_AF = 2;
 
 /** Ce que FicheStudio ajoute à une fiche sans la retoucher (reporté à chaque réimport), et ce qui change à chaque lecture. */
 const IGNORES = new Set(["id", "visible", "locked", "comp", "step", "tag", "isLayer", "anchor"]);

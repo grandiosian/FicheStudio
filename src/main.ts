@@ -8,6 +8,8 @@ import { openPresentSpace, initPresentSpace, demandeCentrale, enregistrerSurCent
 import { initVueAtelier, openVueAtelier } from "./vueatelier";
 import { initGestionnaire, openGestionnaire } from "./gestionnaire";
 import { docBrowser } from "./docbrowser";
+import { brancherSelecteur, selecteurHtml } from "./selecteur";
+import { centraleDocs } from "./presentspace";
 import { centraleApi, chargerDocument, nomDocumentCentrale } from "./centrale";
 import { reimportAffinity } from "./reimport";
 import { imageManager } from "./imagemanager";
@@ -258,6 +260,7 @@ const ACTIONS: Record<string, () => void | Promise<void>> = {
   atelier: () => { closeTextEditor(); store.editingMaster = null; openVueAtelier(); },
   ateliers: () => { closeTextEditor(); store.editingMaster = null; openGestionnaire(); },
   docs: () => docBrowser(openFile),
+  cdocs: () => centraleDocs(openFile),
   images: () => imageManager((msg, err) => { status(msg, !!err); checkLinks(); }),
   reimport: async () => {
     closeTextEditor();
@@ -405,12 +408,35 @@ function libellesCentrale() {
     ex.innerHTML = `Exporter .fstudio<small>copie du document à télécharger</small>`;
     menu.after(ex);
   }
+  const ouvrir = document.querySelector<HTMLElement>('.menu [data-act="open"]');
+  if (ouvrir) {
+    const b = document.createElement("button");
+    b.dataset.act = "cdocs";
+    b.innerHTML = `Ouvrir depuis la Centrale…<small>fiches enregistrées, accessibles depuis tout poste</small>`;
+    ouvrir.before(b);
+  }
   const side = document.querySelector<HTMLElement>('#export [data-act="save"]');
   if (side) side.title = "Enregistrer sur la Centrale (⌘S)";
 }
 
+/** Barre en trois zones, le sélecteur Présentation / FicheStudio au centre (comme dans l'espace Présentation). */
+function selecteurAuCentre() {
+  const bar = $("#topbar"), gauche = document.createElement("div"), droite = document.createElement("div"), centre = document.createElement("div");
+  gauche.className = droite.className = "tb-zone";
+  droite.classList.add("tb-droite");
+  let zone = gauche;
+  for (const el of [...bar.children]) {
+    zone.append(el);
+    if (el.id === "tabs") zone = droite;   // logo, annuler et onglets à gauche ; le reste à droite
+  }
+  centre.innerHTML = selecteurHtml("edition");
+  bar.append(gauche, centre, droite);
+  brancherSelecteur(centre, () => ACTIONS.presentmenu());
+}
+
 function buildTopbar() {
   libellesCentrale();
+  selecteurAuCentre();
   document.querySelectorAll<HTMLElement>("[data-act]").forEach((b) => {
     b.onclick = () => { b.closest("details")?.removeAttribute("open"); ACTIONS[b.dataset.act!]?.(); };
   });

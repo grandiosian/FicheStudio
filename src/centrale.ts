@@ -206,3 +206,18 @@ export async function retirerDocument(nom: string): Promise<void> {
 }
 /** Nom accepté par la Centrale : lettres, chiffres, espace, _ - . ( ) ' */
 export const nomDocumentCentrale = (n: string) => n.replace(/\.fstudio$/i, "").replace(/[^\p{L}\p{N} _.()'-]+/gu, "_").replace(/^[.\s]+/, "").slice(0, 120) || "Document";
+
+// --- Ateliers de chaque classe et cours du moment (espace Présentation) : lecture seule ---
+/** groupe : au calendrier de la classe, autre atelier de son niveau, ou fiche papier seule. fichier : document de la
+ *  Centrale (vide sans fiche papier) ; devine : trouvé par son nom, pas choisi par l'enseignant ; present : rangé sur la Centrale. */
+export interface CentraleAtelier {
+  cle: string; titre: string; groupe: "calendrier" | "niveau" | "fiche"; etat: "encours" | "passe" | "avenir" | "";
+  ouvre_le: string; jusqu_au: string; fichier: string; devine: boolean; present: boolean;
+}
+export interface CoursDuMoment { cible: string; intitule: string; debut: string; fin: string; moment: "encours" | "fini" | "prochain" }
+export interface AteliersClasses { cours: CoursDuMoment | null; ateliers: Record<string, CentraleAtelier[]> }
+/** null : Centrale plus ancienne, qui ne connaît pas cette demande. */
+export async function chargerAteliers(): Promise<AteliersClasses | null> {
+  const d = await lireJson(await fetch(`${centraleApi}?ateliers`, { cache: "no-store", credentials: "same-origin" }));
+  return d.ateliers ? { cours: d.cours ?? null, ateliers: d.ateliers } : null;
+}

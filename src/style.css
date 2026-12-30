@@ -823,3 +823,74 @@ details.psec > summary:hover { color: var(--text); }
 .tree li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .tree li.drop-in { background: var(--accent-2); outline: 1px dashed var(--accent); outline-offset: -1px; }
 .tree input.rename { flex: 1; min-width: 60px; font: inherit; padding: 0 3px; border: 1px solid var(--accent); border-radius: 3px; background: var(--panel); color: inherit; }
+
+/* ---------- vue de l'atelier ---------- */
+.atelier-btn { font-weight: 600; white-space: nowrap; }
+#atelier { position: fixed; inset: 0; z-index: 40; background: var(--bg); color: var(--text); display: flex; flex-direction: column;
+  --papier: #a9c1f5; --ordi: #02c731; --deux: #3fd0c9; --tablette: #9be15d; --materiel: #f5a51e; }
+#atelier .ps-title { display: inline-flex; align-items: center; gap: 7px; }
+#atelier .ps-title svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; }
+.va-main { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px 40px; }
+.va-main > section { max-width: 1280px; margin: 0 auto 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+.va-main .muted { color: var(--muted); font-size: 12px; }
+.va-titre { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.va-titre h2 { margin: 0; font-size: 20px; }
+.va-niv { padding: 2px 9px; border-radius: 999px; font-weight: 800; color: #152238; }
+.va-resume { margin: 8px 0; max-width: 90ch; color: var(--muted); }
+.va-bande { display: flex; gap: 2px; height: 10px; margin: 8px 0; border-radius: 5px; overflow: hidden; }
+.va-bande i { min-width: 4px; }
+.va-bande .s-papier, .va-barre.s-papier { background: var(--papier); } .va-bande .s-ordi, .va-barre.s-ordi { background: var(--ordi); }
+.va-bande .s-deux, .va-barre.s-deux { background: linear-gradient(135deg, var(--ordi) 50%, var(--papier) 50%); }
+.va-bande .s-tablette, .va-barre.s-tablette { background: var(--tablette); } .va-bande .s-materiel, .va-barre.s-materiel { background: var(--materiel); }
+.va-outils { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.va-legende { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.va-sup { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 6px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #10203f; white-space: nowrap; }
+.va-sup svg, .va-barre svg, .va-lien svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.va-sup.s-papier, .va-choix.s-papier { background: var(--papier); } .va-sup.s-ordi, .va-choix.s-ordi { background: var(--ordi); }
+.va-sup.s-deux, .va-choix.s-deux { background: var(--deux); } .va-sup.s-tablette, .va-choix.s-tablette { background: var(--tablette); }
+.va-sup.s-materiel, .va-choix.s-materiel { background: var(--materiel); }
+.va-filtre { display: inline-flex; } .va-filtre button { border-radius: 0; padding: 5px 14px; }
+.va-filtre button:first-child { border-radius: 8px 0 0 8px; } .va-filtre button:last-child { border-radius: 0 8px 8px 0; }
+.va-lien { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; }
+.va-lien a { color: #8fb6ff; }
+.va-plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
+.va-plan a { padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--text); text-decoration: none; font-size: 12px; }
+.va-plan a:hover { border-color: var(--accent); }
+.va-plan small { display: block; color: var(--muted); }
+.va-plan .va-bande { margin: 6px 0 0; height: 8px; }
+.va-seance { scroll-margin-top: 10px; }
+.va-seance > header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 10px; }
+.va-seance h3 { margin: 0; font-size: 16px; }
+.va-frise { display: grid; grid-template-columns: 72px 1fr; gap: 6px 8px; align-items: center; margin: 4px 0 14px; }
+.va-qui { font-size: 12px; font-weight: 700; }
+.va-piste { position: relative; height: 34px; background: var(--panel-2); border-radius: 7px; }
+.va-barre { position: absolute; top: 3px; bottom: 3px; display: flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 5px; border-right: 2px solid var(--panel-2); color: #10203f; font-size: 12px; white-space: nowrap; overflow: hidden; background: #c3c9d6; }
+.va-passe { padding: 1px 7px; border-radius: 999px; background: #fff; color: #10203f; font-style: normal; font-size: 11px; font-weight: 700; }
+.va-feuille { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 18px; padding: 12px 0; border-top: 1px solid var(--line); }
+.va-mini { display: block; align-self: start; padding: 6px; background: var(--panel-2); text-align: left; }
+.va-page { display: block; background: #fff; border-radius: 3px; overflow: hidden; }
+.va-page svg { display: block; width: 100%; height: 100%; }
+.va-nom { display: block; margin-top: 6px; font-size: 12px; overflow-wrap: anywhere; }
+.va-mission { margin: 0 0 8px; }
+.va-etapes, .va-etapes ul { list-style: none; margin: 0; padding: 0; }
+.va-etapes ul { grid-column: 1 / -1; }
+.va-etape { display: grid; grid-template-columns: 118px minmax(0, 1fr) auto auto; gap: 2px 10px; align-items: start; padding: 3px 0; }
+.va-etape.p1 .va-txt { padding-left: 18px; } .va-etape.p2 .va-txt { padding-left: 36px; }
+.va-etape.p0:not(:first-child) { border-top: 1px dashed var(--line); }
+.va-choix { width: 118px; height: 24px; border: 0; border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 700; color: #10203f; cursor: pointer; }
+.va-choix.s-mix { background: var(--panel-2); color: var(--text); }
+.va-choix option { background: #fff; color: #10203f; }
+.va-txt { background: none; border: 0; padding: 2px 0; text-align: left; line-height: 1.4; }
+button.va-txt:hover { text-decoration: underline; }
+.va-etape.p0 > .va-txt { font-weight: 600; }
+.va-tags { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding-top: 2px; }
+.va-outil, .va-res { padding: 1px 7px; border-radius: 5px; font-size: 11px; white-space: nowrap; }
+.va-outil { background: rgba(2,199,49,.2); color: #8cf0a6; } .va-res { background: rgba(255,140,0,.2); color: #ffc27a; }
+.va-num { min-width: 98px; padding-top: 3px; font-size: 11px; text-align: right; color: var(--muted); }
+.va-num.oui { color: #8fb6ff; } .va-num.manip { color: #8cf0a6; }
+.va-annexes { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.va-seul { padding: 8px 0; border-top: 1px solid var(--line); }
+.va-liste { list-style: none; margin: 0 0 10px; padding: 0; max-height: 45vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.va-liste button { width: 100%; text-align: left; padding: 7px 10px; } .va-liste small { display: block; color: var(--muted); }
+.va-err { color: #ff8a80; margin: 0 0 8px; }
+@media (max-width: 900px) { .va-feuille { grid-template-columns: 90px minmax(0, 1fr); } .va-etape { grid-template-columns: 118px minmax(0, 1fr); } .va-tags, .va-num { grid-column: 2; justify-content: flex-start; text-align: left; } }

@@ -135,6 +135,15 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   affiche la ressource : sa feuille, cadrée sur l'encadré titré « Ressource 9 » quand il existe (R04 contient les
   ressources 8 et 9). Le bouton **↩ Revenir à la correction** (ou →, ←, Échap, R) ramène à la feuille, à l'étape et
   au zoom d'où l'on venait ; pendant le détour, l'avancement de la classe ne bouge pas et 🏁 marque la correction.
+- **Vue de l'atelier** (bouton « ▦ Atelier ») : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
+  miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes
+  « ORDI » / « PAPIER » de la charte (les deux sur la même ligne : PC + papier) ; une étape sans étiquette est « Papier »,
+  ou « PC + papier » si sa consigne cite un logiciel. On le corrige dans la liste devant l'étape : le choix est enregistré dans le
+  document, pas sur la feuille. Quand la feuille indique « Binôme A : minutes 9 à 22 », une frise montre quand chaque binôme
+  passe du papier à l'écran. Filtre Papier / PC ; un clic sur une étape ou une miniature ouvre la feuille. Fonctionne avec un
+  fichier Affinity (une fiche par calque) comme avec des feuilles séparées.
+  **Version numérique…** met un atelier TechnoStudio (liste de la Centrale, ou fichier `.json`) en face des étapes papier de
+  même numéro : on voit ce qui est déjà en ligne et ce qui reste à convertir.
 - **Espace Présentation** (bouton « ▶ Présentation ») : document à présenter (onglets ouverts ou
   explorateur de documents), feuilles à projeter, et **classes** (ex. 5eA, 4eB) avec leur niveau.
   L'avancement de la correction est enregistré pour chaque classe et chaque document : barre

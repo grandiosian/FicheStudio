@@ -27,12 +27,12 @@ export function layerKind(name: string): LayerKind {
   if (tok("R\\d{1,3}") || /RESSOURCE/.test(n)) return "ressource";
   return "autre";
 }
-const SHEET_OF: Record<LayerKind, SheetKind> = { peda: "peda", prof: "prof", page: "fiche", ressource: "ressource", synthese: "synthese", eval: "eval", evalres: "evalres", autre: "fiche" };
+export const SHEET_OF: Record<LayerKind, SheetKind> = { peda: "peda", prof: "prof", page: "fiche", ressource: "ressource", synthese: "synthese", eval: "eval", evalres: "evalres", autre: "fiche" };
 
 const isCorrection = (n: SceneNode) => n.type === "group" && /(_|\s|^)corr(ig[ée])?(_|\s|$)/i.test(n.name);
 
 /** Nom court de la feuille : « AT_Radar_P03 » -> « P03 » quand un préfixe commun existe. */
-function shortNames(names: string[]): string[] {
+export function shortNames(names: string[]): string[] {
   if (names.length < 2) return names;
   let pre = names[0];
   for (const n of names) while (!n.startsWith(pre)) pre = pre.slice(0, -1);

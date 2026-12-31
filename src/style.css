@@ -16,7 +16,7 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 body {
   display: grid;
-  grid-template: "top top top top" 40px "tools left stage right" 1fr "tools left status right" 24px / 44px 230px 1fr 270px;
+  grid-template: "top top top top" 48px "tools left stage right" 1fr "tools left status right" 24px / 44px 230px 1fr 270px;
 }
 button, input, select { font: inherit; color: inherit; }
 button { background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 8px; cursor: pointer; }
@@ -30,8 +30,8 @@ code { background: #1b1f27; padding: 0 4px; border-radius: 3px; }
 code.ok { color: #7ee0a0; }
 code.missing { color: #ffb86b; }
 
-#topbar { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.brand { font-size: 15px; margin-right: 10px; letter-spacing: .3px; }
+#topbar { grid-area: top; }
+.brand { white-space: nowrap; font-size: 15px; margin-right: 10px; letter-spacing: .3px; }
 .brand b { color: var(--accent); }
 #docname { margin-left: 12px; color: var(--muted); }
 .spacer { flex: 1; }
@@ -216,7 +216,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tree li.layer.active .nm { color: #fff; }
 
 /* ---- mode Présentation ---- */
-.present-btn { background: var(--accent-2); border-color: var(--accent); font-weight: 600; margin-right: 8px; }
 .step-ic { margin-left: 4px; color: #ffb86b; font-size: 10px; }
 #present { position: fixed; inset: 0; z-index: 200; background: #15181e; color: #fff; }
 #present svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
@@ -526,8 +525,6 @@ details.psec > summary:hover { color: var(--text); }
 
 /* ---------- espace Présentation ---------- */
 #pspace { position: fixed; inset: 0; z-index: 40; background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
-.ps-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.ps-title { font-weight: 800; font-size: 16px; color: #fff; background: var(--accent); padding: 4px 12px; border-radius: 8px; }
 .ps-doc { color: var(--muted); }
 .ps-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 1fr; }
 .ps-classes { border-right: 1px solid var(--line); background: var(--panel); padding: 14px; overflow: auto; }
@@ -830,33 +827,33 @@ details.psec > summary:hover { color: var(--text); }
 #present .pbar button.big svg { flex: none; }
 #present .pbar button.big span { white-space: normal; text-align: center; line-height: 1.1; max-width: 100%; }
 
-/* Barre du haut de l'espace Présentation : icônes au trait, libellé à côté */
-.ps-title { display: inline-flex; align-items: center; gap: 6px; }
-.ps-title svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
-.ps-head button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 9px; white-space: nowrap; }
-.ps-head button svg { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-/* barre en trois zones : Accueil et document, sélecteur au centre, rien à droite */
-#pspace .ps-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-.ps-g { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.ps-head button.ps-accueil { flex: none; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
-.ps-widget { position: relative; }
-.ps-widget summary { cursor: pointer; list-style: none; }
-.ps-widget summary::-webkit-details-marker { display: none; }
-.ps-widget .menu-body { top: 38px; left: 50%; transform: translateX(-50%); min-width: 250px; }
-.ps-widget .menu-body button { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; height: auto; padding: 8px 10px; white-space: normal; color: var(--text); }
-.ps-widget .menu-body button > span { display: flex !important; flex-direction: column; flex: 1; }
-.ps-widget .menu-body svg { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.ps-widget .menu-body .ici { background: var(--panel-2); cursor: default; }
-.ps-widget .menu-body i { font-style: normal; color: var(--accent); font-weight: 700; }
-#topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-.tb-zone { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.tb-droite { justify-content: flex-end; }
-#topbar .ps-title { font-size: 14px; }
-@media (max-width: 1250px) { .ps-g { gap: 6px; } .ps-head .ps-title { font-size: 14px; } }
-@media (max-width: 1000px) { .ps-head .ps-g .ps-sync { display: none; } }
-@media (max-width: 1000px) { .ps-head .ps-g button span { display: none; } .ps-head button { padding: 0 9px; } }
-.ps-head { flex-wrap: wrap; row-gap: 8px; }
-.ps-head .ps-doc { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Barre du haut, la même dans les quatre parties : Accueil et document à gauche, parties au centre, état à droite */
+#topbar, .ps-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; height: 48px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.ps-head { flex: none; }
+.tb-zone, .ps-g { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ps-g { gap: 10px; }
+.tb-droite, .ps-d { justify-content: flex-end; }
+.ps-docs { flex: 0 1 auto; min-width: 0; max-width: 420px; height: 32px; padding: 0 8px; border-radius: 8px; font-weight: 600; text-overflow: ellipsis; }
+.parties { display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--bg); }
+.parties button, .ps-accueil, .barre-partie button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; white-space: nowrap; }
+.parties button { border-color: transparent; background: none; color: var(--muted); font-weight: 600; }
+.parties button:hover { color: var(--text); background: var(--panel-2); }
+.parties button.ici { background: var(--accent-2); border-color: var(--accent); color: #fff; cursor: default; }
+.parties button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+/* « Mes ateliers » sert à choisir, les trois autres montrent l'atelier choisi */
+.parties > i { display: none; }
+.parties > i:first-of-type { display: block; width: 7px; height: 7px; margin: 0 7px 0 3px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.parties svg, .ps-accueil svg, .barre-partie button svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ps-accueil { flex: none; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+#topbar .ps-accueil { padding: 0 9px; } #topbar .ps-accueil span { display: none; }   /* les onglets ont besoin de la place */
+/* outils propres à une partie, sous la barre commune */
+.barre-partie { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.barre-partie .ps-doc { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1150px) { .ps-accueil { padding: 0 9px; } .ps-accueil span { display: none; } .parties button { padding: 0 9px; } }
+/* éditeur étroit : la place revient aux onglets (⌘Z et ⌘⇧Z restent) */
+@media (max-width: 1150px) { #topbar [data-act="undo"], #topbar [data-act="redo"] { display: none; } }
+@media (max-width: 900px) { .parties button:not(.ici) span, .ps-head .ps-sync { display: none; } }
+@media (max-width: 600px) { .parties button span { display: none; } }
 /* arborescence des calques : glisser-déposer et renommage sur place */
 .tree li.dragging { opacity: .45; }
 .tree li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
@@ -865,11 +862,8 @@ details.psec > summary:hover { color: var(--text); }
 .tree input.rename { flex: 1; min-width: 60px; font: inherit; padding: 0 3px; border: 1px solid var(--accent); border-radius: 3px; background: var(--panel); color: inherit; }
 
 /* ---------- vue de l'atelier ---------- */
-.atelier-btn { font-weight: 600; white-space: nowrap; }
 #atelier, #ateliers { position: fixed; inset: 0; z-index: 40; background: var(--bg); color: var(--text); display: flex; flex-direction: column;
   --papier: #a9c1f5; --ordi: #02c731; --deux: #3fd0c9; --tablette: #9be15d; --materiel: #f5a51e; }
-#atelier .ps-title, #ateliers .ps-title { display: inline-flex; align-items: center; gap: 7px; }
-#atelier .ps-title svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; }
 .va-main { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px 40px; }
 .va-main > section { max-width: 1280px; margin: 0 auto 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
 .va-main .muted { color: var(--muted); font-size: 12px; }

@@ -8,7 +8,7 @@ import { openPresentSpace, initPresentSpace, demandeCentrale, enregistrerSurCent
 import { initVueAtelier, openVueAtelier } from "./vueatelier";
 import { initGestionnaire, openGestionnaire } from "./gestionnaire";
 import { docBrowser } from "./docbrowser";
-import { brancherSelecteur, selecteurHtml } from "./selecteur";
+import { accueilHtml, aller, brancherEntete, initNavigation, partie, partiesHtml } from "./navigation";
 import { centraleDocs } from "./presentspace";
 import { centraleApi, chargerDocument, nomDocumentCentrale } from "./centrale";
 import { reimportAffinity } from "./reimport";
@@ -270,9 +270,6 @@ const ACTIONS: Record<string, () => void | Promise<void>> = {
     status(`Script Affinity téléchargé : exécutez-le dans Affinity pour obtenir un .af natif.${lost ? ` ${lost} image(s) introuvable(s) remplacée(s) par un aplat gris : reliez-les dans « Images… ».` : ""}`, !!lost);
   },
   present: () => { closeTextEditor(); store.editingMaster = null; startPresentation(); },
-  presentmenu: () => { closeTextEditor(); store.editingMaster = null; openPresentSpace(); },
-  atelier: () => { closeTextEditor(); store.editingMaster = null; openVueAtelier(); },
-  ateliers: () => { closeTextEditor(); store.editingMaster = null; openGestionnaire(); },
   docs: () => docBrowser(openFile),
   cdocs: () => centraleDocs(openFile),
   images: () => imageManager((msg, err) => { status(msg, !!err); checkLinks(); }),
@@ -433,8 +430,8 @@ function libellesCentrale() {
   if (side) side.title = "Enregistrer sur la Centrale (⌘S)";
 }
 
-/** Barre en trois zones, le sélecteur Présentation / FicheStudio au centre (comme dans l'espace Présentation). */
-function selecteurAuCentre() {
+/** Barre en trois zones, les parties au centre (la même barre dans chaque partie). */
+function partiesAuCentre() {
   const bar = $("#topbar"), gauche = document.createElement("div"), droite = document.createElement("div"), centre = document.createElement("div");
   gauche.className = droite.className = "tb-zone";
   droite.classList.add("tb-droite");
@@ -443,14 +440,15 @@ function selecteurAuCentre() {
     zone.append(el);
     if (el.id === "tabs") zone = droite;   // logo, annuler et onglets à gauche ; le reste à droite
   }
-  centre.innerHTML = selecteurHtml("edition");
+  gauche.insertAdjacentHTML("afterbegin", accueilHtml());
+  centre.innerHTML = partiesHtml("fichestudio");
   bar.append(gauche, centre, droite);
-  brancherSelecteur(centre, () => ACTIONS.presentmenu());
+  brancherEntete(bar);
 }
 
 function buildTopbar() {
   libellesCentrale();
-  selecteurAuCentre();
+  partiesAuCentre();
   document.querySelectorAll<HTMLElement>("[data-act]").forEach((b) => {
     b.onclick = () => { b.closest("details.menu")?.removeAttribute("open"); ACTIONS[b.dataset.act!]?.(); };
   });
@@ -526,6 +524,8 @@ function onKey(e: KeyboardEvent) {
   if (isEditingText() || isTyping()) return;
   const mod = e.metaKey || e.ctrlKey;
   const k = e.key.toLowerCase();
+  // une autre partie est affichée : pas de raccourci qui changerait la feuille cachée dessous (Suppr, flèches…)
+  if (partie() !== "fichestudio" && !(mod && ("sop".includes(k) || (k === "z" && partie() === "atelier")))) return;
   if (mod && k === "z") { e.preventDefault(); e.shiftKey ? store.redo() : store.undo(); return; }
   if (mod && k === "y") { e.preventDefault(); store.redo(); return; }
   if (mod && k === "s") { e.preventDefault(); void save(); return; }
@@ -552,6 +552,7 @@ function onKey(e: KeyboardEvent) {
     return;
   }
   if (e.key === "Enter") {
+    if ((e.target as HTMLElement).closest?.(".parties")) return;   // changer de partie au clavier
     if (store.tool === "pen") { finishPen(); return; }
     const n = store.selected()[0];
     if (n?.type === "text") { e.preventDefault(); openTextEditor(n.id); }
@@ -630,6 +631,7 @@ async function start() {
   initPresentSpace(openFile);
   initVueAtelier(openFile);
   initGestionnaire(openFile);
+  initNavigation({ ateliers: openGestionnaire, atelier: openVueAtelier, presentation: openPresentSpace }, () => { closeTextEditor(); store.editingMaster = null; });
   await loadCharteInit(); // préférences de la charte avant de créer ou restaurer les documents
   const saved = await loadLocal();
   const docs = (saved?.docs ?? []).filter((d) => d?.format === "fichestudio" && d.pages?.length);
@@ -690,6 +692,7 @@ async function ouvrirDepuisLien() {
     history.replaceState(null, "", location.pathname + location.search);   // un rechargement ne recrée pas de document
     if (isPresenting()) stopPresentation();
     closeTextEditor();
+    aller("fichestudio");
     store.openTab(newDoc(q.get("nom") || "Nouvel atelier"));
     status("Nouvel atelier : choisissez un modèle de la charte, ou partez de la page blanche.");
     setTimeout(() => document.querySelector<HTMLElement>('[data-cmd="templates"]')?.click(), 50);
@@ -702,6 +705,7 @@ async function ouvrirDepuisLien() {
     if (isPresenting()) stopPresentation();
     closeTextEditor();
     store.editingMaster = null;
+    aller("fichestudio");
     const ouvert = store.tabs.findIndex((t, i) => nomDocumentCentrale((i === store.activeTab ? store.doc : t.doc).name) === nom);
     if (ouvert >= 0) { store.switchTab(ouvert); status(`« ${nom} » était déjà ouvert : version de cet onglet (⌘S pour l'enregistrer sur la Centrale).`); return; }
     try { await openFile(await chargerDocument(nom)); status(`« ${nom} » ouvert depuis la Centrale. ⌘S pour y enregistrer vos modifications.`); }

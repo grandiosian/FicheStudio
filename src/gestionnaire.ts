@@ -11,7 +11,8 @@ import { canPickDir } from "./docbrowser";
 import { centraleAdmin, centraleApi, centraleGarde, revenirDocument, chargerCalendriers, chargerCentrale, nomDocumentCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
 import { listerNumeriques, type NumeriqueListe } from "./numerique";
 import type { Support } from "./etapes";
-import { bande, esc, legende, nb, openVueAtelier, total } from "./vueatelier";
+import { bande, esc, legende, nb, total } from "./vueatelier";
+import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation";
 
 type Numerique = NumeriqueListe;
 const K_VUE = "fichestudio.ateliers.vue";
@@ -32,12 +33,12 @@ const jour = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR"
 const pleins = (n: ReturnType<typeof compteDe>) => n as Record<Support, number>;
 
 export function openGestionnaire() {
-  document.querySelector("#ateliers")?.remove();
   const root = document.createElement("div");
   root.id = "ateliers";
   document.body.appendChild(root);
   let message = "", fermees = 0;
-  const close = () => { root.remove(); window.removeEventListener("keydown", onKey, true); };
+  const close = () => { root.remove(); window.removeEventListener("keydown", onKey, true); sortir(); };
+  entrer("ateliers", close);
   const onKey = (e: KeyboardEvent) => {
     if (document.querySelector(".modal")) return;
     if (e.key === "Escape") { close(); return; }
@@ -137,15 +138,15 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
   const choisir = canPickDir();
   root.innerHTML = `
-    <header class="ps-head"><span class="ps-title">☷ Mes ateliers</span>
-      <span class="ps-doc ga-etat" role="status">${esc(cx.message)}</span>
+    ${enteteHtml("ateliers", "")}
+    <div class="barre-partie">
       <span class="va-filtre" role="group" aria-label="Niveau affiché">${["", ...niveaux].map((n) => `<button data-niv="${n}" class="${vue.niveau === n ? "on" : ""}" aria-pressed="${vue.niveau === n}">${n ? `${n}e` : "5e et 4e"}</button>`).join("")}</span>
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
       ${synchro ? `<button data-k="synchro" class="primary-inline" title="Compare vos fichiers Affinity avec FicheStudio et montre la liste de ce qui a changé. Rien n'est envoyé ni remplacé avant votre accord.">⇅ Synchroniser</button>` : ""}
       ${synchro && choisir ? "" : choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
         : `<label class="ga-fichier" ${synchro ? "hidden" : ""}>Choisir un dossier…<input type="file" webkitdirectory multiple hidden></label>`}
       ${nEnvoi ? `<button data-k="envoyer" class="primary-inline" title="Copie sur votre Centrale, visible de vous seul, les ateliers qui n'y sont pas encore. Rien n'y est remplacé.">☁ Tout envoyer sur la Centrale (${nEnvoi})</button>` : ""}
-      <button data-k="close" title="Revenir à l'édition (Échap)">Édition</button></header>
+      <span class="ps-doc ga-etat" role="status">${esc(cx.message)}</span></div>
     <main class="va-main">
       <div class="ga-tete"><span class="va-legende">${legende(sommes)}</span>
         ${aRelier ? `<span class="muted">${aRelier === 1 ? "1 fichier à relier" : `${aRelier} fichiers à relier`} : « ${synchro ? "Synchroniser" : choisir ? "Ajouter un dossier" : "Choisir un dossier"} », puis le dossier qui contient 4EME et 5EME, pour voir les miniatures et ouvrir les feuilles.</span>` : ""}</div>
@@ -176,10 +177,10 @@ function rendre(root: HTMLElement, cx: Contexte) {
       try { await ouvrirFichier(await v.lire()); } catch (e) { dire(`${v.fichier} : ${(e as Error).message}`); return; }
       if (store.doc === avant) { dire(`Impossible d'ouvrir ${v.fichier}.`); return; }
     }
-    cx.close();
-    if (!v.resume.ancien) openVueAtelier();   // un ancien dessin s'ouvre dans l'éditeur
+    if (!root.isConnected) return;   // une autre partie a été choisie pendant l'ouverture
+    aller(v.resume.ancien ? "fichestudio" : "atelier");   // un ancien dessin s'ouvre dans l'éditeur
   };
-  clic('[data-k="close"]', cx.close);
+  brancherEntete(root);
   clic('[data-k="dossier"]', () => void cx.agir(() => ajouterDossier(dire)));
   clic('[data-k="fichiers"]', () => void cx.agir(() => ajouterFichiers(dire)));
   clic('[data-k="envoyer"]', (el) => {

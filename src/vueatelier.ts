@@ -6,7 +6,7 @@ import { renderPage } from "./render";
 import { fines, lireAtelier, supportGlobal, SUPPORTS, type Etape, type Feuille, type Seance, type Support } from "./etapes";
 import { chargerNumerique, etapeNumerique, feuilleNumerique, lienNumerique, listerNumeriques, planNumerique } from "./numerique";
 import { docBrowser } from "./docbrowser";
-import { openGestionnaire } from "./gestionnaire";
+import { aller, brancherEntete, documentsHtml, enteteHtml, entrer, sortir } from "./navigation";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -30,7 +30,6 @@ let ouvrirFichier: (f: File) => Promise<void> = async () => {};
 export function initVueAtelier(ouvrir: (f: File) => Promise<void>) { ouvrirFichier = ouvrir; }
 
 export function openVueAtelier() {
-  document.querySelector("#atelier")?.remove();
   const root = document.createElement("div");
   root.id = "atelier";
   document.body.appendChild(root);
@@ -44,7 +43,8 @@ export function openVueAtelier() {
   };
   const minis = new Map<string, string>();   // miniatures : dessinées une fois par ouverture
   const off = store.on((why) => { if (why === "doc") minis.clear(); if (why !== "selection" && why !== "live") draw(); });
-  const close = () => { off(); root.remove(); window.removeEventListener("keydown", onKey, true); };
+  const close = () => { off(); root.remove(); window.removeEventListener("keydown", onKey, true); sortir(); };
+  entrer("atelier", close);
   const draw = () => { if (root.isConnected) render(root, close, minis); };
   window.addEventListener("keydown", onKey, true);
   draw();
@@ -146,15 +146,11 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
 
   const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
   root.innerHTML = `
-    <header class="ps-head">
-      <span class="ps-title">${svg("M4 5h7v6H4z M13 5h7v6h-7z M4 13h7v6H4z M13 13h7v6h-7z")}Vue de l'atelier</span>
-      <span class="ps-doc">${esc(doc.name)}</span>
-      <select class="ps-tabs" title="Ateliers ouverts">${store.tabs.map((t, i) => `<option value="${i}" ${i === store.activeTab ? "selected" : ""}>${esc((i === store.activeTab ? doc : t.doc).name)}</option>`).join("")}</select>
-      <button data-k="tous" title="Tous les ateliers de 5e et de 4e, dans l'ordre de l'année">${svg("M4 5h4v4H4z M4 15h4v4H4z M11 7h9 M11 17h9")}<span>Mes ateliers</span></button>
+    ${enteteHtml("atelier", documentsHtml())}
+    <div class="barre-partie">
       <button data-k="docs" title="Ouvrir un autre atelier (.af, .fstudio)">${svg("M3.5 6.5h6l2 2h9v10h-17z")}<span>Documents…</span></button>
       <button data-k="num" title="Mettre l'atelier TechnoStudio en face des étapes papier">${ICO.ordi}<span>Version numérique…</span></button>
-      <button data-k="close" title="Revenir à l'édition (Échap)">${svg("M4 20l4-1L19 8l-3-3L5 16z M14 7l3 3")}<span>Édition</span></button>
-    </header>
+    </div>
     <main class="va-main">
       <section class="va-tete">
         <div class="va-titre"><h2>${esc(titre)}</h2>${niveau ? `<span class="va-niv" style="background:${esc(doc.levelColors[niveau] ?? "#8a93a6")}">${niveau}e</span>` : ""}
@@ -174,18 +170,16 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
   root.querySelector<HTMLElement>(".va-main")!.scrollTop = haut;
 
   const on = (sel: string, f: (el: HTMLElement) => void) => root.querySelectorAll<HTMLElement>(sel).forEach((el) => (el.onclick = (e) => { e.preventDefault(); f(el); }));
-  on('[data-k="close"]', close);
-  on('[data-k="tous"]', () => { close(); openGestionnaire(); });
+  brancherEntete(root);
   on('[data-k="docs"]', () => docBrowser(ouvrirFichier, "Choisir l'atelier à voir"));
   on('[data-k="num"]', () => void choisirNumerique());
   on('[data-k="delier"]', () => store.commit(() => { delete doc.atelier!.numerique; }));
   on('[data-k="maj"]', () => void relier(() => chargerNumerique(n!.id)));
   on("[data-f]", (el) => { filtre = el.dataset.f as Filtre; render(root, close, minis); });
   on("[data-seance]", (el) => root.querySelector(`#va-s${el.dataset.seance}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  root.querySelector<HTMLSelectElement>(".ps-tabs")!.onchange = (e) => store.switchTab(+(e.target as HTMLSelectElement).value);
   on("[data-aller]", (el) => {
     const f = toutes.find((x) => x.id === el.dataset.aller)!;
-    close();
+    aller("fichestudio");
     allerA(f, el.dataset.node);
   });
   root.querySelectorAll<HTMLSelectElement>("select[data-cle]").forEach((s) => (s.onchange = () => {

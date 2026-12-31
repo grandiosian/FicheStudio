@@ -143,7 +143,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   affiche la ressource : sa feuille, cadrée sur l'encadré titré « Ressource 9 » quand il existe (R04 contient les
   ressources 8 et 9). Le bouton **↩ Revenir à la correction** (ou →, ←, Échap, R) ramène à la feuille, à l'étape et
   au zoom d'où l'on venait ; pendant le détour, l'avancement de la classe ne bouge pas et 🏁 marque la correction.
-- **Mes ateliers** (bouton « ☷ Mes ateliers ») : tous les ateliers de 5e et de 4e sur un écran, dans l'ordre de l'année. Chaque
+- **Mes ateliers** (1re partie de la barre) : tous les ateliers de 5e et de 4e sur un écran, dans l'ordre de l'année. Chaque
   carte donne les séances, la part papier / PC, les logiciels, la version SEGPA et l'atelier TechnoStudio correspondant ; un
   clic ouvre la vue de l'atelier. **Ordre** : le calendrier d'une classe (ouvert depuis la Centrale ; les ateliers absents sont
   listés à part), sinon **un seul atelier par séquence**, à la suite : l'ordre proposé part du numéro écrit sur les feuilles
@@ -163,7 +163,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   document, qui garde son nom. La version remplacée reste sur la Centrale (« versions » de la carte : « Remettre la version
   d'avant »). Chrome et Edge refusent de relier le Bureau entier : y choisir les fichiers eux-mêmes. Avant l'envoi, les cartes viennent d'un répertoire de
   départ (`src/ateliers-base.json` : titres et nombres d'étapes, sans contenu).
-- **Vue de l'atelier** (bouton « ▦ Atelier ») : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
+- **Vue de l'atelier** (« Atelier » dans la barre) : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
   miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes
   « ORDI » / « PAPIER » de la charte (les deux sur la même ligne : PC + papier) ; une étape sans étiquette est « Papier »,
   ou « PC + papier » si sa consigne cite un logiciel. On le corrige dans la liste devant l'étape : le choix est enregistré dans le
@@ -172,7 +172,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   fichier Affinity (une fiche par calque) comme avec des feuilles séparées.
   **Version numérique…** met un atelier TechnoStudio (liste de la Centrale, ou fichier `.json`) en face des étapes papier de
   même numéro : on voit ce qui est déjà en ligne et ce qui reste à convertir.
-- **Espace Présentation** (bouton « ▶ Présentation ») : document à présenter (onglets ouverts ou
+- **Espace Présentation** (« Présentation » dans la barre) : document à présenter (onglets ouverts ou
   explorateur de documents), feuilles à projeter, et **classes** (ex. 5eA, 4eB) avec leur niveau.
   L'avancement de la correction est enregistré pour chaque classe et chaque document : barre
   d'avancement par feuille (à faire, en cours, corrigée), « Reprendre » là où la classe s'était
@@ -192,10 +192,11 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   papier est grisé. En haut à gauche, **En cours** montre la classe du cours du moment et son atelier, avec un bouton
   pour reprendre la correction (sinon le prochain cours du jour) ; relu chaque minute. Liste lue par
   `api/fichestudio.php?ateliers`, sans rien modifier ; une Centrale plus ancienne garde l'affichage précédent.
-- **Sélecteur au centre de la barre** : **Présentation ▾** ou **FicheStudio ▾** selon l'espace affiché ; son menu passe de
-  l'un (présenter, corriger) à l'autre (créer, modifier), les documents ouverts restent ouverts. Dans l'espace Présentation
-  ouvert depuis la Centrale, **Accueil** à gauche ramène à la feuille d'appel de la classe ; ouvrir et
-  enregistrer une fiche se font dans FicheStudio.
+- **Navigation** : la même barre, à la même place, dans les quatre parties : **Mes ateliers › Atelier · FicheStudio ·
+  Présentation**. « Mes ateliers » sert à choisir ; les trois autres montrent l'atelier ouvert (vue d'ensemble, modification
+  des fiches, classe). La partie affichée est en bleu, un clic passe à n'importe quelle autre, les documents restent ouverts et
+  Échap ramène à FicheStudio. À gauche, le document ouvert (la liste passe à un autre) et, depuis la Centrale, **Accueil** :
+  dans Présentation, il ramène à la feuille d'appel de la classe. Les outils propres à une partie sont juste sous la barre.
 - **Documents de la Centrale** (même condition) : « Enregistrer » (⌘S) range le document ouvert sur la Centrale
   (`.fstudio`, images liées intégrées, dans `data/fichestudio/` du serveur, jamais public) ; « Ouvrir depuis la Centrale… » (menu FicheStudio) le
   rouvre depuis n'importe quel poste, pour projeter un atelier sans avoir le fichier Affinity sur l'ordinateur

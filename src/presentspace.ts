@@ -4,10 +4,10 @@ import { store } from "./store";
 import { SHEET_KINDS, uid, type Page } from "./model";
 import { countSteps, startPresentation, pinDefaultLabel, type PresPin } from "./present";
 import { DEFAULT_LEVEL_COLORS } from "./model";
-import { centraleApi, centraleAdmin, accueilCentrale, toutEnvoyer, chargerCentrale, envoyerAvancement, avecEnAttente, etatEnvoi, suivreEnvoi, type CentraleCours,
+import { centraleApi, centraleAdmin, toutEnvoyer, chargerCentrale, envoyerAvancement, avecEnAttente, etatEnvoi, suivreEnvoi, type CentraleCours,
   chargerAteliers, type AteliersClasses, type CentraleAtelier, listerDocuments, chargerDocument, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
 import { assetBytes } from "./assets";
-import { brancherSelecteur, selecteurHtml } from "./selecteur";
+import { brancherEntete, documentsHtml, enteteHtml, entrer, quitter, sortir } from "./navigation";
 
 /** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale). */
 export interface Classe { id: string; name: string; level: string; sub?: boolean; etab?: string }
@@ -50,9 +50,7 @@ async function retourFeuille() {
   try { await toutEnvoyer(); } catch { /* le keepalive de la fermeture prendra le relais */ }
   const seance = seanceRetour && current === classeImposee ? `&seance=${encodeURIComponent(seanceRetour)}` : "";
   const adresse = current ? `#feuille=${encodeURIComponent(current)}${seance}` : "";
-  const accueil = accueilCentrale();
-  if (accueil) { accueil.retour(adresse); return; }   // ouvert par-dessus l'accueil : rien à recharger
-  location.href = `${centraleAdmin}${adresse}`;
+  quitter(adresse);
 }
 
 /** Enregistre l'avancement d'une classe pour le document ouvert (Centrale ou navigateur). */
@@ -124,11 +122,6 @@ async function ouvrirFiche(fichier: string, redraw: () => void, corriger: boolea
 let dual: boolean = load("fichestudio.dualView", false);
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-/** Icônes au trait de la barre du haut (même dessin que la barre de présentation). */
-const PI = {
-  accueil: "M4 11 12 4l8 7 M6 9.5V20h12V9.5 M10 20v-5.5h4V20",
-};
-const pic = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 /** Le document est repéré par son nom (celui du fichier) : il garde son avancement d'une ouverture à l'autre. */
 const docKey = () => store.doc.name;
 /** Une feuille est repérée par son nom (P01, R02…), stable quand on rouvre le fichier .af. */
@@ -156,21 +149,20 @@ let openFileFn: (f: File) => Promise<void> = async () => {};
 export function initPresentSpace(openFile: (f: File) => Promise<void>) { openFileFn = openFile; }
 
 export function openPresentSpace() {
-  document.querySelector("#pspace")?.remove();
   const root = document.createElement("div");
   root.id = "pspace";
   document.body.appendChild(root);
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || document.querySelector("#present") || document.querySelector(".modal")) return;
-    const menu = root.querySelector<HTMLDetailsElement>(".ps-widget[open]");
-    if (menu) menu.open = false; else close();
+    close();
   };
-  const close = () => { root.remove(); window.removeEventListener("keydown", onKey); };
+  const close = () => { root.remove(); window.removeEventListener("keydown", onKey); sortir(); };
+  entrer("presentation", close);
   window.addEventListener("keydown", onKey);
   const draw = () => {
     if (!root.isConnected) return;
     const haut = [".ps-classes", ".ps-main"].map((q) => root.querySelector(q)?.scrollTop ?? 0);   // la liste ne remonte pas à chaque clic
-    render(root, close, draw);
+    render(root, draw);
     [".ps-classes", ".ps-main"].forEach((q, i) => { const el = root.querySelector(q); if (el) el.scrollTop = haut[i]; });
   };
   if (viaCentrale) {
@@ -199,7 +191,7 @@ function syncBadge(): string {
     : `<span class="ps-sync err" title="Gardé sur ce poste ; nouvel essai toutes les 10 s">⚠ Avancement non enregistré</span>`;
 }
 
-function render(root: HTMLElement, close: () => void, redraw: () => void) {
+function render(root: HTMLElement, redraw: () => void) {
   const doc = store.doc;
   // (pendant le chargement depuis la Centrale, la liste est vide : on garde la classe retenue)
   if (current && centrale.etat !== "chargement" && !classes.some((c) => c.id === current)) current = "";
@@ -278,14 +270,7 @@ function render(root: HTMLElement, close: () => void, redraw: () => void) {
       <h3 class="ps-sub">Fiche affichée · ${esc(doc.name)}</h3>`;
 
   root.innerHTML = `
-    <header class="ps-head">
-      <div class="ps-g">
-      ${centraleAdmin ? `<button data-k="accueil" class="ps-accueil" title="Revenir à l'accueil de la Centrale, sur la feuille d'appel de la classe choisie">${pic(PI.accueil)}<span>Accueil</span></button>` : ""}
-      <span class="ps-doc">${esc(doc.name)} · ${doc.pages.length} feuille(s)</span>
-      ${syncBadge()}
-      </div>
-      ${selecteurHtml("presentation")}
-    </header>
+    ${enteteHtml("presentation", documentsHtml(), syncBadge())}
     <div class="ps-body">
       <aside class="ps-classes">
         ${rapide}
@@ -341,7 +326,7 @@ function render(root: HTMLElement, close: () => void, redraw: () => void) {
     </div>`;
 
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s);
-  brancherSelecteur(root, close);
+  brancherEntete(root, { accueil: () => void retourFeuille(), document: () => { ouvertureErreur = ""; redraw(); } });
   root.querySelectorAll<HTMLElement>(".ps-classes li[data-c], .ps-matrix .mr").forEach((li) => (li.onclick = (e) => {
     if ((e.target as HTMLElement).closest("button")) return;
     current = li.dataset.c!; save(K_CUR_, current); ouvertureErreur = ""; redraw();
@@ -450,7 +435,6 @@ function render(root: HTMLElement, close: () => void, redraw: () => void) {
   };
   $<HTMLInputElement>('[data-k="dual"]')!.onchange = (e) => { dual = (e.target as HTMLInputElement).checked; save("fichestudio.dualView", dual); };
   $<HTMLElement>('[data-k="start"]')!.onclick = () => launch(chosen[0]?.i, 0);
-  $<HTMLElement>('[data-k="accueil"]')?.addEventListener("click", () => void retourFeuille());
   root.querySelectorAll<HTMLElement>("[data-sdel]").forEach((b) => (b.onclick = () => {
     if (!cls || !dp?.sessions || !confirm("Supprimer cette séance de l'historique ?")) return;
     dp.sessions.splice(+b.dataset.sdel!, 1);

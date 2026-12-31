@@ -161,7 +161,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   images comprises (photos de plus de 600 Ko réduites à 1 800 px), les anciens PDF, diaporamas et dessins tels quels ; réservé au
   compte enseignant, ils s'ouvrent ensuite sur tout ordinateur sans choisir de dossier. Rien n'est supprimé, et l'avancement des
   classes n'est pas touché. Une fiche retouchée dans FicheStudio est gardée ; si elle a changé aussi dans Affinity, on choisit la version
-  (celle de FicheStudio par défaut). Un atelier créé dans FicheStudio n'est ni comparé ni remplacé. Un atelier dont la
+  (celle de FicheStudio par défaut). Un atelier créé dans FicheStudio n'est ni comparé ni remplacé.
+  Les fiches empilées en calques sur une même page deviennent une feuille chacune, pour que la Présentation les montre toutes. Un atelier dont la
   correction est commencée et dont les étapes changeraient est signalé et n'est pas coché. Un fichier renommé reste relié à son
   document, qui garde son nom. La version remplacée reste sur la Centrale (« versions » de la carte : « Remettre la version
   d'avant »). Chrome et Edge refusent de relier le Bureau entier : y choisir les fichiers eux-mêmes. Avant l'envoi, les cartes viennent d'un répertoire de

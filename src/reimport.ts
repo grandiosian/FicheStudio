@@ -4,7 +4,7 @@
 // gabarits et réglages du document.
 import { importAffinity } from "./io/afimport";
 import { buildPages, layerKind, shortNames } from "./layerpages";
-import { empreinteFiche } from "./fiches";
+import { clesDesFiches, empreinteFiche } from "./fiches";
 import { cloneNode } from "./ops";
 import { walk, type Doc, type GroupNode, type Page, type SceneNode } from "./model";
 import { assetTrash, store } from "./store";
@@ -101,11 +101,11 @@ const aAjout = (n: SceneNode, lot: number): boolean => n.type === "group" && n.c
 /** Synchronisation : une fiche retouchée dans FicheStudio n'est pas écrasée. `choix` : version prise quand elle a changé des deux
  *  côtés. `intact` : document jamais réenregistré depuis son import (utile aux documents d'avant les empreintes de fiches). */
 export interface Synchro { choix: "fichestudio" | "affinity"; intact: boolean }
-type Regle = Synchro & { old: Doc; fresh: Doc; r: Fusion };
+type Regle = Synchro & { old: Doc; fresh: Doc; r: Fusion; cles: Map<GroupNode, string> };
 
 /** Garder la fiche `l` de FicheStudio plutôt que `n`, celle du fichier Affinity ? */
 function garderFiche(l: GroupNode, n: GroupNode, lot: number, nom: string, g: Regle): boolean {
-  const ici = empreinteFiche(l, g.old.assets), la = empreinteFiche(n, g.fresh.assets), base = g.old.source?.fiches?.[l.name];
+  const ici = empreinteFiche(l, g.old.assets), la = empreinteFiche(n, g.fresh.assets), base = g.old.source?.fiches?.[g.cles.get(l) ?? l.name];
   if (ici === la) return true;
   // sans empreinte : seuls un élément ajouté ou un autre texte montrent une retouche (le lecteur d'Affinity a changé depuis)
   const retouchee = base ? ici !== base : !g.intact && (aAjout(l, lot) || texteDe(l) !== texteDe(n));
@@ -167,12 +167,13 @@ export interface Fusion { pages: Page[]; kept: number; retirees: string[]; nouve
 export function mergeReimport(old: Doc, fresh: Doc, synchro?: Synchro): Fusion {
   const lot = importTime(old);
   const r: Fusion = { pages: [], kept: 0, retirees: [], nouvelles: [], sansFeuille: [], conflits: [], absentes: [] };
-  const g = synchro && { ...synchro, old, fresh, r };
+  const cles = clesDesFiches(old.pages), neuves = clesDesFiches(fresh.pages);   // deux fiches du même nom (recto, verso) restent distinctes
+  const g = synchro && { ...synchro, old, fresh, r, cles };
   // « Calques → feuilles » : la feuille vient d'un calque du fichier, retrouvé par son nom
   const fiches = new Map<string, { page: Page; layer: GroupNode }>();
-  for (const page of fresh.pages) if (page.layers.length > 1) for (const layer of page.layers) if (layerKind(layer.name) !== "autre" && !fiches.has(layer.name)) fiches.set(layer.name, { page, layer });
-  const decoupees = new Map(old.pages.flatMap((p) => { const l = p.kind && p.layers.find((x) => fiches.has(x.name)); return l ? [[p, l] as const] : []; }));
-  const eclatees = new Set([...decoupees.values()].map((l) => fiches.get(l.name)!.page));
+  for (const page of fresh.pages) if (page.layers.length > 1) for (const layer of page.layers) if (layerKind(layer.name) !== "autre" && !fiches.has(neuves.get(layer)!)) fiches.set(neuves.get(layer)!, { page, layer });
+  const decoupees = new Map(old.pages.flatMap((p) => { const l = p.kind && p.layers.find((x) => fiches.has(cles.get(x)!)); return l ? [[p, l] as const] : []; }));
+  const eclatees = new Set([...decoupees.values()].map((l) => fiches.get(cles.get(l)!)!.page));
   // feuille faite dans FicheStudio (aucun de ses calques ne vient de l'import), ou découpée d'un calque renommé depuis : gardée telle quelle
   const main = (p: Page) => !decoupees.has(p) && ((!!p.kind && eclatees.size > 0) || p.layers.every((l) => calqueAjoute(l, lot, old)));
   const paires = apparier(old.pages.filter((p) => !decoupees.has(p) && !main(p)), fresh.pages);
@@ -182,7 +183,7 @@ export function mergeReimport(old: Doc, fresh: Doc, synchro?: Synchro): Fusion {
   for (const op of old.pages) {
     const l = decoupees.get(op), np = paires.get(op);
     if (l) {
-      const f = fiches.get(l.name)!, neuf = cloneNode(f.layer);
+      const f = fiches.get(cles.get(l)!)!, neuf = cloneNode(f.layer);
       walk([neuf], (n) => { if (n.type === "group" && CORR.test(n.name)) n.visible = false; });   // corrigés masqués, comme au découpage
       const x = reporter(op, [neuf], idTime(l.id), old, g);
       r.kept += x.kept;
@@ -195,16 +196,16 @@ export function mergeReimport(old: Doc, fresh: Doc, synchro?: Synchro): Fusion {
       r.pages.push(p);
     } else if (main(op)) { r.pages.push(op); r.kept++; } else if (g) { r.pages.push(op); r.absentes.push(op.name); } else r.retirees.push(op.name);
   }
-  const noms = new Set(old.pages.map((p) => p.name)), faites = new Set([...decoupees.values()].map((l) => l.name));
+  const noms = new Set(old.pages.map((p) => p.name)), faites = new Set([...decoupees.values()].map((l) => cles.get(l)!));
   fresh.pages.forEach((np, i) => {
     if (place.has(np)) return;
     if (eclatees.has(np)) {
-      const reste = np.layers.filter((l) => fiches.get(l.name)?.layer === l && !faites.has(l.name));
+      const reste = np.layers.filter((l) => fiches.has(neuves.get(l)!) && !faites.has(neuves.get(l)!));
       // déjà dans le fichier au dernier import : l'enseignant a choisi de ne pas en faire une feuille
-      const neuves = g ? reste.filter((l) => !old.source?.fiches?.[l.name]) : [];
-      r.sansFeuille.push(...reste.filter((l) => !neuves.includes(l)).map((l) => l.name));
-      const courts = shortNames(np.layers.filter((l) => fiches.get(l.name)?.layer === l).map((l) => l.name)), rangs = np.layers.filter((l) => fiches.get(l.name)?.layer === l);
-      for (const l of neuves) {
+      const ajoutees = g ? reste.filter((l) => !old.source?.fiches?.[neuves.get(l)!]) : [];
+      r.sansFeuille.push(...reste.filter((l) => !ajoutees.includes(l)).map((l) => l.name));
+      const courts = shortNames(np.layers.filter((l) => fiches.has(neuves.get(l)!)).map((l) => l.name)), rangs = np.layers.filter((l) => fiches.has(neuves.get(l)!));
+      for (const l of ajoutees) {
         const [p] = buildPages(np, [l], { layerIds: [], corrections: "hidden", removeSource: false, pruneAssets: false, target: "this" });
         p.name = courts[rangs.indexOf(l)];
         for (let n = 2; noms.has(p.name); n++) p.name = `${courts[rangs.indexOf(l)]} (${n})`;

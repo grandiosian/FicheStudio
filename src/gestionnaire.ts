@@ -284,6 +284,7 @@ function montrerSynchro(x: Examen, act: Actions) {
   const effet = (m: MiseAJour, e: Effet) => {
     const dec = e.decalages.map((d) => `${esc(d.classe)}, ${esc(d.feuille)}, étape ${d.fait} / ${d.total} : ${d.nouveau === null ? "la feuille n'existe plus" : d.nouveau === d.total ? "les étapes changent" : `${nb(d.nouveau, "étape")} maintenant`}`);
     return [
+      e.separees ? `Fiches empilées en calques : ${nb(e.separees, "feuille")} séparées, pour les montrer toutes en présentation` : "",
       e.feuilles.length ? `Feuilles changées : ${liste(e.feuilles)}` : "", m.images.length ? `Images changées : ${liste(m.images)}` : "", e.nouvelles.length ? `Nouvelles feuilles : ${liste(e.nouvelles)}` : "",
       e.absentes.length ? `Plus dans le fichier Affinity, gardées ici : ${liste(e.absentes)}` : "", e.sansFeuille.length ? `Dans le fichier Affinity, sans feuille ici : ${liste(e.sansFeuille)}` : "",
       e.kept ? `${nb(e.kept, "ajout")} fait${s1(e.kept)} dans FicheStudio : gardé${s1(e.kept)}` : "",

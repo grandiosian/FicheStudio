@@ -9,6 +9,7 @@ import { kvGet, kvSet } from "./docbrowser";
 import { aEnvoyer, integrer } from "./envoi";
 import { LECTEUR_AF } from "./fiches";
 import { boxOfPoints, mul, shapeToSubpaths, subpathsBox, transformBox, unionBox, type Box } from "./geom";
+import { separerFiches } from "./layerpages";
 import { IDENTITY, type Doc, type Mat, type Page, type SceneNode } from "./model";
 import { etapesCorrection } from "./present";
 import { appliquer, mergeReimport, type Fusion, type Synchro } from "./reimport";
@@ -17,7 +18,7 @@ import { store } from "./store";
 export interface Decalage { classe: string; feuille: string; fait: number; total: number; nouveau: number | null }   // nouveau null : feuille retirée
 type Choix = Synchro["choix"];
 /** Ce qui changerait pour un atelier, selon la version gardée pour les fiches retouchées des deux côtés. */
-export interface Effet extends Pick<Fusion, "kept" | "nouvelles" | "absentes" | "sansFeuille"> { feuilles: string[]; decalages: Decalage[] }
+export interface Effet extends Pick<Fusion, "kept" | "nouvelles" | "absentes" | "sansFeuille"> { feuilles: string[]; separees: number; decalages: Decalage[] }   // separees : fiches empilées qui deviennent des feuilles
 export interface MiseAJour {
   paire: Paire; images: string[];        // images changées
   conflits: string[];                    // fiches retouchées des deux côtés
@@ -114,15 +115,16 @@ export async function examiner(ateliers: Atelier[], progres: Progres): Promise<E
       const effet = (choix: Choix): Effet => {
         const f = mergeReimport(doc, structuredClone(neuf), { choix, intact: intact(p, doc) });
         conflits = f.conflits;
-        return { kept: f.kept, nouvelles: f.nouvelles, absentes: f.absentes, sansFeuille: f.sansFeuille,
-          feuilles: f.pages.filter((x) => avant.has(x.id) && avant.get(x.id) !== empreinte(x, noms)).map((x) => x.name), decalages: decalagesDe(doc.pages, f.pages, p.doc.nom, donnees) };
+        const s = separerFiches(f.pages);
+        return { kept: f.kept, nouvelles: f.nouvelles, absentes: f.absentes, sansFeuille: f.sansFeuille, separees: s.separees,
+          feuilles: f.pages.filter((x) => avant.has(x.id) && avant.get(x.id) !== empreinte(x, noms)).map((x) => x.name), decalages: decalagesDe(doc.pages, s.pages, p.doc.nom, donnees) };
       };
       const effets = { fichestudio: effet("fichestudio"), affinity: effet("affinity") };
       // enregistré de nouveau sans changement (zoom, calque actif…)
-      if (!conflits.length && !changees.length && !effets.affinity.feuilles.length && !effets.affinity.nouvelles.length) { sansChangement(); continue; }
+      if (!conflits.length && !changees.length && !effets.affinity.feuilles.length && !effets.affinity.nouvelles.length && !effets.affinity.separees) { sansChangement(); continue; }
       out.modifies.push({ paire: p, images: [...new Set(changees)], conflits, effets, choix: "fichestudio", ouvert: onglets(p.doc.nom).some(({ d }) => contenu(d) !== la) });
     } catch (e) {
-      const rien: Effet = { kept: 0, nouvelles: [], absentes: [], sansFeuille: [], feuilles: [], decalages: [] };
+      const rien: Effet = { kept: 0, nouvelles: [], absentes: [], sansFeuille: [], feuilles: [], separees: 0, decalages: [] };
       out.modifies.push({ paire: p, images: [], conflits: [], effets: { fichestudio: rien, affinity: rien }, choix: "fichestudio", ouvert: false, erreur: (e as Error).message });
     }
   }
@@ -151,7 +153,7 @@ export async function mettreAJour(l: MiseAJour[], progres: Progres): Promise<Bil
       const fusion = mergeReimport(doc, neuf, { choix, intact: intact(p, doc) });
       if (ouverts.some(({ d }) => contenu(d) !== la)) throw new Error("ouvert dans un onglet avec un autre contenu ; fermez l'onglet puis recommencez");
       const retirees: Doc["assets"] = {}, avant = { ...doc.assets };
-      appliquer(doc, neuf, fusion.pages, retirees);
+      appliquer(doc, neuf, separerFiches(fusion.pages).pages, retirees);
       const manque = await integrer(doc, images);
       // image absente des dossiers : la copie déjà sur la Centrale sert encore, si son nom ne prête pas à confusion
       const nom = (s: string) => s.split("/").pop()!.normalize("NFC").toLowerCase(), noms: string[] = [];

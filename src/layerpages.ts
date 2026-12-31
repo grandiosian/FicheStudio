@@ -18,7 +18,7 @@ export type LayerKind = "peda" | "prof" | "page" | "ressource" | "synthese" | "e
 export function layerKind(name: string): LayerKind {
   const n = name.toUpperCase();
   const tok = (re: string) => new RegExp(`(^|[_\\s-])${re}([_\\s-]|$)`).test(n);
-  if (/FICHE\s*_?PEDA|FICHEPEDA/.test(n)) return "peda";
+  if (/FICHE[\s_-]*PEDA/.test(n)) return "peda";
   if (tok("PROF")) return "prof";
   if (tok("S\\d{1,3}") || /SYNTH/.test(n)) return "synthese";
   if (tok("ER\\d{1,3}") || /(?<![A-Z])EVAL\w*[_\s-]*(R\d|RES)/.test(n)) return "evalres";
@@ -75,6 +75,28 @@ export function buildPages(src: Page, layers: GroupNode[], opts: LayerPagesOptio
       fields: { ...(src.fields ?? {}) },
     };
   });
+}
+
+/** Fiches empilées en calques sur une même page (fichier Affinity) → une feuille par fiche, dans l'ordre des calques : la
+ *  Présentation montre des feuilles, et n'afficherait sinon que le calque visible. Les corrigés sont gardés, masqués.
+ *  Un document déjà découpé n'est pas touché ; un calque sans fiche (« ARCHIVE… ») reste dans le fichier Affinity. */
+export function separerFiches(pages: Page[]): { pages: Page[]; separees: number } {
+  const out: Page[] = [], noms = new Set<string>();
+  let separees = 0;
+  const fichesDe = (p: Page) => (p.kind ? [] : p.layers.filter((l) => layerKind(l.name) !== "autre" && !/^ARCHIVE/i.test(l.name) && !/_(corr|comp)$/i.test(l.name)));
+  for (const p of pages) if (fichesDe(p).length < 2) noms.add(p.name);
+  for (const p of pages) {
+    const fiches = fichesDe(p);
+    if (fiches.length < 2) { out.push(p); continue; }
+    for (const q of buildPages(p, fiches, { layerIds: [], corrections: "hidden", removeSource: false, pruneAssets: false, target: "this" })) {
+      const nom = q.name;   // l'avancement des classes est repéré par le nom de la feuille : jamais deux fois le même
+      for (let n = 2; noms.has(q.name); n++) q.name = `${nom} (${n})`;
+      noms.add(q.name);
+      out.push(q);
+      separees++;
+    }
+  }
+  return { pages: out, separees };
 }
 
 /** Convertit les calques choisis de la feuille courante. Renvoie un résumé. */

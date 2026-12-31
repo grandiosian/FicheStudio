@@ -3,6 +3,7 @@
 import { carteCentrale, imagesDesDossiers, nomPiece, nomsCentrale, ouvrirDoc, type Atelier, type Progres } from "./ateliers";
 import { linkedPath, rangerImages, trouverImage } from "./assets";
 import { ajouterDocument, ajouterPiece, enregistrerResume, listerDocuments, listerPieces, nomDocumentCentrale } from "./centrale";
+import { separerFiches } from "./layerpages";
 import type { Doc } from "./model";
 
 export interface Bilan { envoyes: string[]; gardes: string[]; images: { titre: string; noms: string[] }[]; echecs: { titre: string; erreur: string }[]; octets: number }
@@ -89,6 +90,7 @@ export async function envoyerSurCentrale(liste: Atelier[], progres: Progres): Pr
         nouveau = false;
         if (!presents.has(nom)) {
           const doc = await ouvrirDoc(await v.lire()), manquantes = await integrer(doc, images);
+          doc.pages = separerFiches(doc.pages).pages;
           const json = JSON.stringify(doc);
           nouveau = await ajouterDocument(nom, json);
           if (nouveau) {

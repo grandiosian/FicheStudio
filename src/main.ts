@@ -438,8 +438,9 @@ function partiesAuCentre() {
   let zone = gauche;
   for (const el of [...bar.children]) {
     zone.append(el);
-    if (el.id === "tabs") zone = droite;   // logo, annuler et onglets à gauche ; le reste à droite
+    if (el.id === "tabs") zone = droite;   // logo et onglets à gauche ; le reste à droite
   }
+  droite.prepend(...gauche.querySelectorAll('[data-act="undo"], [data-act="redo"]'));   // la place de gauche revient aux onglets
   gauche.insertAdjacentHTML("afterbegin", accueilHtml());
   centre.innerHTML = partiesHtml("fichestudio");
   bar.append(gauche, centre, droite);

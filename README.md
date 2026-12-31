@@ -195,7 +195,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
 - **Navigation** : la même barre, à la même place, dans les quatre parties : **Mes ateliers › Atelier · FicheStudio ·
   Présentation**. « Mes ateliers » sert à choisir ; les trois autres montrent l'atelier ouvert (vue d'ensemble, modification
   des fiches, classe). La partie affichée est en bleu, un clic passe à n'importe quelle autre, les documents restent ouverts et
-  Échap ramène à FicheStudio. À gauche, le nom du document ouvert (dans Atelier, la liste passe à un autre document ouvert, comme les onglets de FicheStudio) et, depuis la Centrale, **Accueil** :
+  Échap ramène à FicheStudio. L'onglet « Atelier » porte le nom de l'atelier ouvert, dans toutes les parties, ou « Aucun atelier sélectionné ».
+  À gauche, depuis la Centrale, **Accueil** :
   dans Présentation, il ramène à la feuille d'appel de la classe. Les outils propres à une partie sont juste sous la barre.
 - **Documents de la Centrale** (même condition) : « Enregistrer » (⌘S) range le document ouvert sur la Centrale
   (`.fstudio`, images liées intégrées, dans `data/fichestudio/` du serveur, jamais public) ; « Ouvrir depuis la Centrale… » (menu FicheStudio) le

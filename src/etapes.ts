@@ -285,3 +285,12 @@ export function supportGlobal(e: Etape): Support | null {
   const l = new Set(fines([e]).map((x) => x.support));
   return l.size === 1 ? [...l][0] : null;
 }
+
+/** Titre écrit sur les feuilles, sinon celui du document, sinon le nom du fichier sans « AT_ ». */
+export function titreAtelier(doc: Doc): string {
+  const lu = lireAtelier(doc).seances.flatMap((s) => s.feuilles).find((f) => f.atelier)?.atelier;
+  const champ = doc.fields.atelier !== doc.name ? doc.fields.atelier : "";
+  return lu || champ || doc.name.replace(/^AT[_-]+/i, "").replace(/_+/g, " ").trim() || doc.name;
+}
+/** Page blanche de départ : aucun atelier n'a été ouvert ni commencé. */
+export const atelierVide = (doc: Doc) => doc.name === "Sans titre" && !doc.masters.length && doc.pages.every((p) => p.layers.every((l) => !l.children.length));

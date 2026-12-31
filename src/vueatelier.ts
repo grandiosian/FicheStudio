@@ -3,10 +3,10 @@
 import { store } from "./store";
 import { SHEET_KINDS, type Doc } from "./model";
 import { renderPage } from "./render";
-import { fines, lireAtelier, supportGlobal, SUPPORTS, type Etape, type Feuille, type Seance, type Support } from "./etapes";
+import { atelierVide, fines, lireAtelier, supportGlobal, SUPPORTS, titreAtelier, type Etape, type Feuille, type Seance, type Support } from "./etapes";
 import { chargerNumerique, etapeNumerique, feuilleNumerique, lienNumerique, listerNumeriques, planNumerique } from "./numerique";
 import { docBrowser } from "./docbrowser";
-import { aller, brancherEntete, documentsHtml, enteteHtml, entrer, sortir } from "./navigation";
+import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -105,6 +105,15 @@ function miniature(doc: Doc, f: Feuille, k: number): string {
 
 function render(root: HTMLElement, close: () => void, minis: Map<string, string>) {
   const doc = store.doc;
+  if (atelierVide(doc)) {
+    root.innerHTML = `${enteteHtml("atelier")}<main class="va-main"><section class="va-vide"><h2>Aucun atelier sélectionné</h2>
+      <p class="muted">Choisissez un atelier pour voir ses séances et ses étapes.</p>
+      <div class="btnrow"><button class="primary-inline" data-k="choisir">Choisir dans Mes ateliers</button><button data-k="docs">Ouvrir un document…</button></div></section></main>`;
+    brancherEntete(root);
+    root.querySelector<HTMLElement>('[data-k="choisir"]')!.onclick = () => aller("ateliers");
+    root.querySelector<HTMLElement>('[data-k="docs"]')!.onclick = () => docBrowser(ouvrirFichier, "Choisir l'atelier à voir");
+    return;
+  }
   const { seances, annexes } = lireAtelier(doc);
   const n = doc.atelier?.numerique;
   const feuilles = seances.flatMap((s) => s.feuilles);
@@ -116,7 +125,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
   const resume = feuilles.find((f) => f.resume)?.resume ?? "";
   // un fichier Affinity importé porte le niveau par défaut (5e) : la pastille de la feuille passe avant
   const niveau = feuilles.find((f) => f.niveau)?.niveau ?? doc.name.match(/(?:^|[^0-9])([3-6])e(?![a-z])/i)?.[1] ?? String(doc.fields.niveau ?? "").match(/[3-6]/)?.[0];
-  const titre = feuilles.find((f) => f.atelier)?.atelier || doc.fields.atelier || doc.name;
+  const titre = titreAtelier(doc);
 
   const etape = (e: Etape, f: Feuille, prof = 0): string => {
     if (!reste(e)) return "";
@@ -146,7 +155,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
 
   const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
   root.innerHTML = `
-    ${enteteHtml("atelier", documentsHtml())}
+    ${enteteHtml("atelier")}
     <div class="barre-partie">
       <button data-k="docs" title="Ouvrir un autre atelier (.af, .fstudio)">${svg("M3.5 6.5h6l2 2h9v10h-17z")}<span>Documents…</span></button>
       <button data-k="num" title="Mettre l'atelier TechnoStudio en face des étapes papier">${ICO.ordi}<span>Version numérique…</span></button>

@@ -138,7 +138,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
   const choisir = canPickDir();
   root.innerHTML = `
-    ${enteteHtml("ateliers", "")}
+    ${enteteHtml("ateliers")}
     <div class="barre-partie">
       <span class="va-filtre" role="group" aria-label="Niveau affiché">${["", ...niveaux].map((n) => `<button data-niv="${n}" class="${vue.niveau === n ? "on" : ""}" aria-pressed="${vue.niveau === n}">${n ? `${n}e` : "5e et 4e"}</button>`).join("")}</span>
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}

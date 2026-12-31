@@ -2,6 +2,8 @@
 // choisir ; Atelier, FicheStudio et Présentation montrent le document ouvert. L'éditeur est toujours dessous : les autres
 // parties sont des écrans posés dessus, un seul à la fois.
 import { saveLocal, store } from "./store";
+import { atelierVide, titreAtelier } from "./etapes";
+import type { Doc } from "./model";
 import { accueilCentrale, centraleAdmin } from "./centrale";
 
 export type Partie = "ateliers" | "atelier" | "fichestudio" | "presentation";
@@ -23,11 +25,15 @@ export const partie = () => ici;
 
 let ouvreurs: Partial<Record<Partie, () => void>> = {}, avantDePartir = () => {};
 /** `avant` : à faire avant de changer de partie (terminer la saisie d'un texte). */
-export function initNavigation(o: typeof ouvreurs, avant: () => void) { ouvreurs = o; avantDePartir = avant; }
+export function initNavigation(o: typeof ouvreurs, avant: () => void) {
+  ouvreurs = o; avantDePartir = avant;
+  store.on((why) => { if (why === "doc") relireNom(); });
+}
 
 export function aller(p: Partie) {
   if (p === ici) return;
   avantDePartir();
+  relireNom();
   if (p === "fichestudio") fermer?.(); else ouvreurs[p]?.();
 }
 /** Une partie s'affiche : celle d'avant est fermée. `close` doit appeler `sortir`. */
@@ -39,19 +45,35 @@ export function sortir() { ici = "fichestudio"; fermer = null; }
 
 // ------------------------------------------------------------------ barre du haut
 
+/** Nom de l'atelier ouvert, gardé par document : lire toutes les feuilles à chaque clic serait trop lent. */
+let noms = new WeakMap<Doc, string>();
+const nomAtelier = () => {
+  const doc = store.doc;
+  if (!noms.has(doc)) noms.set(doc, atelierVide(doc) ? "" : titreAtelier(doc));
+  return noms.get(doc)!;
+};
+const AUCUN = "Aucun atelier sélectionné";
+const titre = (x: (typeof PARTIES)[number]) => (x.id === "atelier" ? `${nomAtelier() || AUCUN}\n${x.aide}` : x.aide);
+
+/** L'onglet « Atelier » porte le nom de l'atelier ouvert ; sa largeur est fixe, pour que la barre ne bouge jamais. */
 export const partiesHtml = (p: Partie) => `<nav class="parties" aria-label="Parties">${PARTIES.map((x) =>
-  `<button data-partie="${x.id}" title="${x.aide}" aria-label="${x.nom}" ${x.id === p ? `class="ici" aria-current="page"` : ""}>${dessin(x.icone)}<span>${x.nom}</span></button>`).join(`<i aria-hidden="true"></i>`)}</nav>`;
+  `<button data-partie="${x.id}" title="${esc(titre(x))}" ${x.id === p ? `class="ici" aria-current="page"` : ""}>${dessin(x.icone)}<span>${x.nom}${x.id === "atelier" ? `<small>${esc(nomAtelier() || AUCUN)}</small>` : ""}</span></button>`).join(`<i aria-hidden="true"></i>`)}</nav>`;
+
+/** Un autre document est affiché, ou ses feuilles ont pu changer : le nom est relu dans chaque barre. */
+function relireNom() {
+  noms = new WeakMap();
+  document.querySelectorAll<HTMLElement>('[data-partie="atelier"]').forEach((b) => {
+    b.title = titre(PARTIES[1]);
+    b.querySelector("small")!.textContent = nomAtelier() || AUCUN;
+  });
+}
 
 export const accueilHtml = () => (centraleAdmin
   ? `<button data-k="accueil" class="ps-accueil" title="Revenir à l'accueil de la Centrale">${dessin("M4 11 12 4l8 7 M6 9.5V20h12V9.5 M10 20v-5.5h4V20")}<span>Accueil</span></button>` : "");
 
-/** Atelier ouvert ; la liste passe à un autre document ouvert. */
-export const documentsHtml = () => `<select class="ps-docs" title="Atelier ouvert (la liste montre tous les documents ouverts)" aria-label="Atelier ouvert">${store.tabs.map((t, i) =>
-  `<option value="${i}" ${i === store.activeTab ? "selected" : ""}>${esc((i === store.activeTab ? store.doc : t.doc).name)}</option>`).join("")}</select>`;
-
-/** Barre du haut d'une partie, la même que dans l'éditeur : Accueil et document à gauche, parties au centre, état à droite. */
-export const enteteHtml = (p: Partie, gauche: string, droite = "") =>
-  `<header class="ps-head"><div class="ps-g">${accueilHtml()}${gauche}</div>${partiesHtml(p)}<div class="ps-g ps-d">${droite}</div></header>`;
+/** Barre du haut d'une partie, la même que dans l'éditeur : Accueil à gauche, parties au centre, état à droite. */
+export const enteteHtml = (p: Partie, droite = "") =>
+  `<header class="ps-head"><div class="ps-g">${accueilHtml()}</div>${partiesHtml(p)}<div class="ps-g ps-d">${droite}</div></header>`;
 
 /** Branche la barre contenue dans `root` ; `accueil` remplace l'action par défaut. */
 export function brancherEntete(root: HTMLElement, o: { accueil?: () => void } = {}) {
@@ -62,8 +84,6 @@ export function brancherEntete(root: HTMLElement, o: { accueil?: () => void } = 
   }));
   const a = root.querySelector<HTMLElement>('[data-k="accueil"]');
   if (a) a.onclick = o.accueil ?? (() => quitter(""));
-  const d = root.querySelector<HTMLSelectElement>(".ps-docs");
-  if (d) d.onchange = () => store.switchTab(+d.value);
 }
 
 /** Accueil de la Centrale (adresse : « #feuille=… » pour une feuille d'appel). */

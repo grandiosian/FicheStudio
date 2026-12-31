@@ -303,7 +303,7 @@ function render(root: HTMLElement, redraw: () => void) {
       <h3 class="ps-sub">Fiche affichée · ${esc(doc.name)}</h3>`;
 
   root.innerHTML = `
-    ${enteteHtml("presentation", `<span class="ps-doc" title="Atelier ouvert : ${esc(doc.name)}">${esc(doc.name)}</span>`, syncBadge())}
+    ${enteteHtml("presentation", syncBadge())}
     <div class="ps-body">
       <aside class="ps-classes">
         ${rapide}

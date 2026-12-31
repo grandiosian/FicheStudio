@@ -3,7 +3,7 @@
 import { store } from "./store";
 import { SHEET_KINDS, type Doc } from "./model";
 import { renderPage } from "./render";
-import { atelierVide, fines, lireAtelier, supportGlobal, SUPPORTS, titreAtelier, type Etape, type Feuille, type Seance, type Support } from "./etapes";
+import { atelierVide, fines, lireAtelier, niveauAtelier, supportGlobal, SUPPORTS, titreAtelier, type Etape, type Feuille, type Seance, type Support } from "./etapes";
 import { chargerNumerique, etapeNumerique, feuilleNumerique, lienNumerique, listerNumeriques, planNumerique } from "./numerique";
 import { docBrowser } from "./docbrowser";
 import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation";
@@ -123,8 +123,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
   // feuilles qui n'existent que dans la version numérique
   const seulNum = (n?.feuilles ?? []).filter((x) => x.kind !== "ressource" && x.etapes.length && !liees.has(x.code));
   const resume = feuilles.find((f) => f.resume)?.resume ?? "";
-  // un fichier Affinity importé porte le niveau par défaut (5e) : la pastille de la feuille passe avant
-  const niveau = feuilles.find((f) => f.niveau)?.niveau ?? doc.name.match(/(?:^|[^0-9])([3-6])e(?![a-z])/i)?.[1] ?? String(doc.fields.niveau ?? "").match(/[3-6]/)?.[0];
+  const niveau = niveauAtelier(doc);
   const titre = titreAtelier(doc);
 
   const etape = (e: Etape, f: Feuille, prof = 0): string => {

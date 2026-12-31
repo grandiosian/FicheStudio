@@ -1,14 +1,15 @@
 // Espace Présentation : choix du document et des feuilles, gestion des classes, et avancement
 // de la correction pour chaque classe (on reprend là où la classe s'était arrêtée).
 import { store } from "./store";
-import { SHEET_KINDS, uid, type Page } from "./model";
+import { SHEET_KINDS, uid, type Doc, type Page } from "./model";
 import { countSteps, startPresentation, pinDefaultLabel, type PresPin } from "./present";
 import { DEFAULT_LEVEL_COLORS } from "./model";
 import { centraleApi, centraleAdmin, toutEnvoyer, chargerCentrale, envoyerAvancement, avecEnAttente, etatEnvoi, suivreEnvoi, type CentraleCours,
   chargerAteliers, type AteliersClasses, type CentraleAtelier, listerDocuments, chargerDocument, chargerResumes, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
 import { assetBytes } from "./assets";
-import { miniatureDocument } from "./ateliers";
-import { brancherEntete, enteteHtml, entrer, quitter, sortir } from "./navigation";
+import { miniatureDocument, miniatureOuvert } from "./ateliers";
+import { atelierVide, niveauAtelier, titreAtelier } from "./etapes";
+import { aller, brancherEntete, enteteHtml, entrer, quitter, sortir } from "./navigation";
 
 /** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale). */
 export interface Classe { id: string; name: string; level: string; sub?: boolean; etab?: string }
@@ -37,12 +38,19 @@ let current: string = load(K_CUR_, "");
 let centrale: { etat: "chargement" | "ok" | "erreur"; erreur?: string; cours?: CentraleCours | null } = { etat: "chargement" };
 /** Classe demandée par un lien de la Centrale (feuille de séance) : elle passe avant le cours en cours. */
 let classeImposee = "";
+/** Cours pendant lequel l'enseignant a choisi lui-même la classe (« » : hors cours) ; null : pas de choix. */
+let choixPendant: string | null = null;
+function choisirClasse(id: string) {
+  const c = centrale.cours;
+  choixPendant = c?.maintenant ? `${c.cible} ${c.debut}` : "";
+  current = id; save(K_CUR_, current);
+}
 /** Lancement demandé par le lien : « presentation » (feuille en cours, corrigé masqué) ou « correction » (reprise à l'étape). */
 let lancerDemande: "" | "presentation" | "correction" = "";
 /** Séance de la feuille d'appel d'où vient le lien (pour y revenir). */
 let seanceRetour = "";
 export function demandeCentrale(o: { classe?: string; seance?: string; lancer?: string }) {
-  if (o.classe) { classeImposee = o.classe; current = o.classe; save(K_CUR_, current); }
+  if (o.classe) { classeImposee = o.classe; choixPendant = null; current = o.classe; save(K_CUR_, current); }
   seanceRetour = o.seance ?? "";
   lancerDemande = o.lancer === "presentation" || o.lancer === "correction" ? o.lancer : "";
 }
@@ -71,7 +79,9 @@ async function chargerDepuisCentrale() {
     progress = avecEnAttente(d.avancement) as Progress;   // + ce qui n'a pas encore été reçu par la Centrale
     centrale = { etat: "ok", cours: d.cours };
     // le cours en cours est choisi d'office (on peut en changer)
-    if (classeImposee && classes.some((c) => c.id === classeImposee)) { current = classeImposee; save(K_CUR_, current); }
+    const cours = d.cours?.maintenant ? `${d.cours.cible} ${d.cours.debut}` : "";
+    if (choixPendant === cours) { /* choisie à la main depuis : elle reste en passant d'une partie à l'autre, jusqu'au cours suivant */ }
+    else if (classeImposee && classes.some((c) => c.id === classeImposee)) { current = classeImposee; save(K_CUR_, current); }
     else if (d.cours?.maintenant && classes.some((c) => c.id === d.cours!.cible)) { current = d.cours.cible; save(K_CUR_, current); }
   } catch (e) {
     centrale = { etat: "erreur", erreur: (e as Error).message };
@@ -91,6 +101,24 @@ async function actualiserAteliers(): Promise<boolean> {
 /** Miniatures des fiches (nom du document → image, null : pas de miniature), les mêmes que dans « Mes ateliers ». */
 let minis: Record<string, string | null> = {};
 let minisLues = false;
+/** Titres lus sur les feuilles : une fiche papier seule n'est connue de la Centrale que par son nom de fichier. */
+let titres: Record<string, string> = {};
+/** Documents rangés sur la Centrale (nom → date) ; null : pas encore reçus. */
+let ranges: Map<string, number> | null = null;
+async function relireRanges() {
+  try { ranges = new Map((await listerDocuments()).map((d) => [d.nom, d.maj])); } catch { /* état inconnu : rien n'est affiché */ }
+}
+/** Miniature de l'atelier ouvert, dessinée une fois par document. */
+const miniOuvert = new WeakMap<Doc, string | null>();
+async function dessinerOuvert(root: HTMLElement) {
+  const doc = store.doc;
+  if (miniOuvert.has(doc) || atelierVide(doc)) return;
+  miniOuvert.set(doc, null);
+  const url = await miniatureOuvert(doc).catch(() => null);
+  miniOuvert.set(doc, url);
+  const el = root.querySelector<HTMLElement>("[data-mini-ouvert]");
+  if (url && el && store.doc === doc) el.innerHTML = `<img src="${esc(url)}" alt="">`;
+}
 const poserMini = (root: HTMLElement, fichier: string) => {
   const url = minis[fichier];
   if (url) root.querySelectorAll<HTMLElement>(`[data-mini="${CSS.escape(fichier)}"]`).forEach((el) => { el.innerHTML = `<img src="${esc(url)}" alt="">`; });
@@ -98,6 +126,7 @@ const poserMini = (root: HTMLElement, fichier: string) => {
 async function actualiserMinis(root: HTMLElement) {
   try {
     const r = await chargerResumes();
+    titres = Object.fromEntries(Object.entries(r).flatMap(([nom, x]) => { const t = (x.resume as { titre?: string } | null)?.titre; return t ? [[nom, t]] : []; }));
     minis = Object.fromEntries(Object.entries(r).map(([nom, x]) => [nom, x.mini]));
   } catch { /* les cartes restent lisibles sans image */ }
   minisLues = true;
@@ -149,7 +178,7 @@ async function ouvrirFiche(fichier: string, redraw: () => void, corriger: boolea
   }
   if (corriger && !ouvertureErreur && current === classe) lancerDemande = "correction";
   redraw();
-  if (!corriger) document.querySelector("#pspace .ps-actions")?.scrollIntoView({ block: "nearest" });
+  if (!corriger) document.querySelector("#pspace .ps-choisi")?.scrollIntoView({ block: "nearest" });
 }
 let dual: boolean = load("fichestudio.dualView", false);
 
@@ -197,11 +226,12 @@ export function openPresentSpace() {
     render(root, draw);
     [".ps-classes", ".ps-main"].forEach((q, i) => { const el = root.querySelector(q); if (el) el.scrollTop = haut[i]; });
     void completerMinis(root);
+    void dessinerOuvert(root);
   };
   if (viaCentrale) {
     // à chaque ouverture : classes, cours du moment et avancement à jour (un autre ordinateur a pu avancer)
     centrale = { etat: "chargement" };
-    void Promise.all([chargerDepuisCentrale(), actualiserAteliers()]).then(() => { draw(); void actualiserMinis(root); });
+    void Promise.all([chargerDepuisCentrale(), actualiserAteliers()]).then(() => { draw(); return Promise.all([relireRanges(), actualiserMinis(root)]); }).then(draw);
     // changement d'heure : le cours en cours se met à jour tout seul (pas pendant une présentation ; l'avancement n'est pas relu)
     const minute = window.setInterval(() => {
       if (!root.isConnected) return clearInterval(minute);
@@ -288,7 +318,7 @@ function render(root: HTMLElement, redraw: () => void) {
     const quandA = a.etat === "encours" ? "● En cours" : a.etat === "passe" ? "Déjà vu" : a.etat === "avenir" ? (a.ouvre_le ? `À partir du ${jour(a.ouvre_le)}` : "Pas encore daté") : "";
     return `<li class="${a.etat} ${ici ? "on" : ""} ${ok ? "" : "sans"}">
       <button class="at-o" ${ok ? `data-at="${esc(a.fichier)}"` : "disabled"} title="${ok ? `Afficher la fiche « ${esc(a.fichier)} »${a.devine ? " (trouvée par son nom : à confirmer avec ✎ sur l'accueil de la Centrale)" : ""}` : esc(position(cls!.id, a))}">
-        ${ok ? `<span class="at-m" data-mini="${esc(a.fichier)}">${minis[a.fichier] ? `<img src="${esc(minis[a.fichier]!)}" alt="">` : ""}</span>` : ""}<span class="at-t">${quandA || ici ? `<small class="et">${[quandA, ici ? "affiché" : ""].filter(Boolean).join(" · ")}</small>` : ""}<b>${esc(a.titre)}</b>
+        ${ok ? `<span class="at-m" data-mini="${esc(a.fichier)}">${minis[a.fichier] ? `<img src="${esc(minis[a.fichier]!)}" alt="">` : ""}</span>` : ""}<span class="at-t">${quandA || ici ? `<small class="et">${[quandA, ici ? "choisi" : ""].filter(Boolean).join(" · ")}</small>` : ""}<b>${esc((a.groupe === "fiche" && titres[a.fichier]) || a.titre)}</b>
         <small>${ouverture && ouverture === a.fichier ? "Ouverture…" : esc(position(cls!.id, a))}</small></span></button>
       ${ok ? `<button class="at-p" data-atp="${esc(a.fichier)}" title="Lancer la correction de cet atelier avec ${esc(cls!.name)}" aria-label="Lancer la correction : ${esc(a.titre)}" ${ouverture ? "disabled" : ""}>▶</button>` : ""}</li>`;
   };
@@ -297,10 +327,22 @@ function render(root: HTMLElement, redraw: () => void) {
     return l.length ? `<h4>${titre}</h4><ul>${l.map(carte).join("")}</ul>` : "";
   };
   const blocAteliers = !cls || !ateliers ? "" : `<section class="ps-ateliers"><h3 class="ps-sub">Ateliers de ${esc(cls.name)}</h3>
-      ${ouvertureErreur ? `<p class="ps-err">${esc(ouvertureErreur)}</p>` : ""}
       ${groupe("calendrier", "Au calendrier de la classe") || `<p class="hint">Aucun atelier au calendrier de cette classe (page Calendrier de la Centrale).</p>`}
-      ${groupe("niveau", "Autres ateliers du niveau")}${groupe("fiche", "Autres fiches papier")}</section>
-      <h3 class="ps-sub">Fiche affichée · ${esc(doc.name)}</h3>`;
+      ${groupe("niveau", "Autres ateliers du niveau")}${groupe("fiche", "Autres fiches papier")}</section>`;
+
+  // --- l'atelier choisi (ici, dans Mes ateliers ou dans l'éditeur) : toujours en haut, même hors de la liste de la classe
+  const vide = atelierVide(doc), niveau = vide ? "" : niveauAtelier(doc);
+  const autreNiveau = !vide && !!niveau && cls?.level !== niveau;
+  const duNiveau = autreNiveau ? classes.filter((c) => c.level === niveau && !c.sub) : [];
+  const range = ranges?.get(ouvert);
+  const etatCentrale = !viaCentrale || !ranges ? "" : range === undefined
+    ? `<span class="ch-non">Ouvert ici, mais pas encore enregistré sur la Centrale</span> <button data-k="ranger">Enregistrer sur la Centrale</button>`
+    : `<span class="ch-oui">✓ Sur la Centrale</span>, enregistré le ${new Date(range * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}${store.isDirty(store.activeTab) ? " ; modifié depuis" : ""}`;
+  const choisi = `<section class="ps-choisi ${vide ? "vide" : ""}"><span class="at-m" data-mini-ouvert>${miniOuvert.get(doc) ? `<img src="${esc(miniOuvert.get(doc)!)}" alt="">` : ""}</span>
+      <div class="ch-t"><small>Atelier choisi</small><h2>${vide ? "Aucun atelier sélectionné" : esc(titreAtelier(doc))}${niveau ? ` <span class="va-niv" style="background:${levelColor(niveau)}">${esc(niveau)}e</span>` : ""}</h2>
+        ${vide ? `<p><button class="primary-inline" data-k="choisir">Choisir dans Mes ateliers</button></p>` : `<p title="${esc(doc.name)}">${etatCentrale}</p>`}
+        ${duNiveau.length ? `<p class="ch-classes">${cls ? `C'est un atelier de ${esc(niveau)}e et la classe choisie est ${esc(cls.name)}. Passer à` : "Le présenter à"} ${duNiveau.map((c) => `<button data-classe="${esc(c.id)}">${esc(c.name)}</button>`).join(" ")}</p>` : ""}
+        ${ouvertureErreur ? `<p class="ps-err">${esc(ouvertureErreur)}</p>` : ""}</div></section>`;
 
   root.innerHTML = `
     ${enteteHtml("presentation", syncBadge())}
@@ -321,14 +363,16 @@ function render(root: HTMLElement, redraw: () => void) {
         <p class="hint">L'avancement de la correction est gardé pour chaque classe et chaque document : la présentation reprend là où la classe s'était arrêtée.</p>`}
       </aside>
       <main class="ps-main">
-        ${blocAteliers}
-        <div class="ps-actions">
+        ${choisi}
+        <div class="ps-actions" ${vide ? `style="display:none"` : ""}>
           ${resume ? `<button class="primary-inline big" data-k="resume">▶ Reprendre ${esc(cls!.name)}${resume.mark ? ` au 📍 du ${day(dp!.mark!.at)}` : ""} — ${esc(pages[resume.i].p.name)}, étape ${resume.shown}${(() => { const t = statusOf(cls!.id, pages[resume.i].p, resume.i).total; return t ? ` / ${t}` : ""; })()}</button>` : ""}
           <button class="${resume ? "" : "primary-inline big"}" data-k="start" ${chosen.length ? "" : "disabled"}>▶ ${resume ? "Depuis le début" : `Présenter${cls ? ` à ${esc(cls.name)}` : ""}`} (${chosen.length} feuille(s))</button>
           ${cls ? `<button data-k="reset" title="Effacer l'avancement de cette classe pour ce document">↺ Remettre à zéro</button>` : ""}
           <label class="ps-dual" title="Interface sur cet écran, projection plein écran dans une seconde fenêtre (sur le vidéoprojecteur)"><input type="checkbox" data-k="dual" ${dual ? "checked" : ""}> 🖥 Double vue (vidéoprojecteur)</label>
         </div>
-        <table class="ps-sheets">
+        ${blocAteliers}
+        ${vide ? "" : `<h3 class="ps-sub">Feuilles de l'atelier choisi</h3>`}
+        <table class="ps-sheets" ${vide ? `style="display:none"` : ""}>
           <thead><tr><th><input type="checkbox" data-all ${chosen.length === pages.length ? "checked" : ""} title="Toutes / aucune"></th><th>Feuille</th><th>${cls ? `Avancement · ${esc(cls.name)}` : "Corrections"}</th><th></th></tr></thead>
           <tbody>${pages.map(({ p, i, key }) => {
             const s = cls ? statusOf(cls.id, p, i) : { st: "todo" as Status, shown: 0, total: countSteps(p) };
@@ -362,11 +406,22 @@ function render(root: HTMLElement, redraw: () => void) {
   brancherEntete(root, { accueil: () => void retourFeuille() });
   root.querySelectorAll<HTMLElement>(".ps-classes li[data-c], .ps-matrix .mr").forEach((li) => (li.onclick = (e) => {
     if ((e.target as HTMLElement).closest("button")) return;
-    current = li.dataset.c!; save(K_CUR_, current); ouvertureErreur = ""; redraw();
+    choisirClasse(li.dataset.c!); ouvertureErreur = ""; redraw();
     $(".ps-main")!.scrollTop = 0;   // les ateliers de la classe, en haut
   }));
+  $<HTMLElement>('[data-k="choisir"]')?.addEventListener("click", () => aller("ateliers"));
+  root.querySelectorAll<HTMLElement>("[data-classe]").forEach((b) => (b.onclick = () => { choisirClasse(b.dataset.classe!); redraw(); }));
+  $<HTMLButtonElement>('[data-k="ranger"]')?.addEventListener("click", async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    ouvertureErreur = "";
+    try { if (await enregistrerSurCentrale(() => { b.textContent = "Enregistrement…"; }) && store.doc === doc) store.markSaved(); }
+    catch (err) { ouvertureErreur = `Enregistrement impossible : ${(err as Error).message}`; }
+    await relireRanges();
+    redraw();
+  });
   root.querySelectorAll<HTMLElement>("[data-now]").forEach((b) => (b.onclick = () => {
-    current = coClasse!.id; save(K_CUR_, current);
+    choisirClasse(coClasse!.id);
     if (ouvrable(coAtelier)) void ouvrirFiche(coAtelier!.fichier, redraw, b.dataset.now === "corriger");
     else redraw();
   }));

@@ -186,6 +186,9 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   (`api/fichestudio.php`) : il suit d'un ordinateur à l'autre (maison ↔ salle de classe). Pastille
   « ☁ Centrale · enregistré » / « envoi… » / « ⚠ non enregistré » (nouvel essai toutes les 10 s). Ouvert
   ailleurs (GitHub Pages, local), FicheStudio garde ses classes et l'avancement dans le navigateur.
+- **Atelier choisi** : l'atelier ouvert (dans Mes ateliers, FicheStudio ou ici) est toujours en tête de Présentation, prêt à
+  présenter, même s'il n'est pas dans la liste de la classe. La carte dit s'il est enregistré sur la Centrale, et propose les
+  classes de son niveau quand une autre est choisie (la classe n'est jamais changée d'office : l'avancement est noté pour elle).
 - **Ateliers de la classe et accès rapide** (même condition) : choisir une classe affiche **tous ses ateliers**
   (ceux de son calendrier dans l'ordre, celui en cours en vert, puis les autres du niveau et les autres fiches papier),
   avec la miniature de la fiche et l'endroit où la correction s'est arrêtée. Un clic affiche la fiche, ▶ lance la correction ; un atelier sans fiche

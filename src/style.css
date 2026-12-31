@@ -560,6 +560,13 @@ details.psec > summary:hover { color: var(--text); }
 .ps-now-c small { color: var(--muted); }
 .ps-now .primary-inline { width: 100%; margin-top: 8px; padding: 8px; font-weight: 700; }
 /* ateliers de la classe choisie */
+/* atelier choisi, en tête de Présentation */
+.ps-choisi { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 12px; background: var(--panel); }
+.ps-choisi.vide { border-color: var(--line); } .ps-choisi.vide .at-m { display: none; }
+.ps-choisi .ch-t { flex: 1; min-width: 0; } .ps-choisi .ch-t > small { color: var(--muted); }
+.ps-choisi h2 { margin: 2px 0 6px; font-size: 19px; overflow-wrap: anywhere; } .ps-choisi .va-niv { font-size: 13px; }
+.ps-choisi p { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+.ch-oui { color: #2fb344; font-weight: 600; } .ch-non { color: #ffb86b; font-weight: 600; }
 .ps-ateliers { margin-bottom: 22px; }
 .ps-ateliers h4 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .ps-ateliers ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; }
@@ -570,8 +577,8 @@ details.psec > summary:hover { color: var(--text); }
 .ps-ateliers li button:not(:disabled):hover { background: var(--panel-2); }
 .ps-ateliers .at-o { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .ps-ateliers .at-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-.ps-ateliers .at-m { flex: none; width: 52px; aspect-ratio: 210 / 297; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
-.ps-ateliers .at-m img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; background: #fff; }
+.at-m { flex: none; width: 52px; aspect-ratio: 210 / 297; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.at-m img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; background: #fff; }
 .ps-ateliers .at-o small { color: var(--muted); font-size: 11.5px; }
 .ps-ateliers li.encours .et { color: #2fb344; font-weight: 700; }
 .ps-ateliers .at-p { flex: none; width: 40px; font-size: 15px; border-left: 1px solid var(--line); }

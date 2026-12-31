@@ -245,7 +245,11 @@ async function dessinerMini(v: Pick<Version, "lire">): Promise<string | null> {
   const f = await v.lire(), t = /\.fstudio$/i.test(f.name) ? null : await afThumbnail(f);
   const url = t && (await reduireBlob(t).catch(() => null));
   if (url) return url;
-  const doc = await ouvrirDoc(f), feuille = lireAtelier(doc).seances[0]?.feuilles[0];
+  return miniatureOuvert(await ouvrirDoc(f));
+}
+/** Première feuille d'un document déjà lu. */
+export async function miniatureOuvert(doc: Doc): Promise<string | null> {
+  const feuille = lireAtelier(doc).seances[0]?.feuilles[0];
   return feuille ? reduireBlob(new Blob([pageToSvg(doc, feuille.vue)], { type: "image/svg+xml" })) : null;
 }
 /** Miniature d'un document de la Centrale qui n'en a pas encore (enregistré depuis la dernière visite de « Mes ateliers »). */

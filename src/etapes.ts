@@ -292,5 +292,10 @@ export function titreAtelier(doc: Doc): string {
   const champ = doc.fields.atelier !== doc.name ? doc.fields.atelier : "";
   return lu || champ || doc.name.replace(/^AT[_-]+/i, "").replace(/_+/g, " ").trim() || doc.name;
 }
+/** Niveau (« 4 ») : pastille d'une feuille, sinon nom du fichier, sinon réglage (un fichier Affinity importé porte 5e par défaut). */
+export function niveauAtelier(doc: Doc): string {
+  const lu = lireAtelier(doc).seances.flatMap((s) => s.feuilles).find((f) => f.niveau)?.niveau;
+  return lu ?? doc.name.match(/(?:^|[^0-9])([3-6])e(?![a-z])/i)?.[1] ?? String(doc.fields.niveau ?? "").match(/[3-6]/)?.[0] ?? "";
+}
 /** Page blanche de départ : aucun atelier n'a été ouvert ni commencé. */
 export const atelierVide = (doc: Doc) => doc.name === "Sans titre" && !doc.masters.length && doc.pages.every((p) => p.layers.every((l) => !l.children.length));

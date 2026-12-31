@@ -33,7 +33,11 @@ Nommage : `AT_<NomAtelier>_<Type><Numéro>`. Par exemple `AT_Radar_P01`, `AT_Rad
 | Feuilles SEGPA | `AT_xxx_SEGPA_P01`… | bleu |
 | Ressources SEGPA | `AT_xxx_SEGPA_R01`… | orange |
 | Évaluation SEGPA | `AT_xxx_SEGPA_EVAL`, `SEGPA_EVAL2` | rouge |
+| Copie pour l'impression recto verso (2e page Affinity) | `AT_xxx_R04-BIS`, `S02-BIS`… | celle de l'original |
 | Ancienne version | `ARCHIVE_…` | — |
+
+Même début `AT_<NomAtelier>_` pour tous les calques du fichier : la feuille s'appelle alors simplement « P01 » dans FicheStudio.
+Pas d'autre forme (`F1`, `EVAL_AT-…_P01`, `FICHE-SYNTHESE-…_P01`, `GUIDE-PROF-1`).
 
 ### 2.2 Ordre des calques (du BAS vers le HAUT dans le panneau Calques)
 

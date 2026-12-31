@@ -3,6 +3,7 @@
 // tableau blanc. Les annotations restent en mémoire le temps de la session.
 import { Projector } from "./projector";
 import { fitText, oneAnswer, stepsHtml } from "./textfs";
+import { ordreFeuilles } from "./layerpages";
 import { store } from "./store";
 import { renderPage } from "./render";
 import { findNode, IDENTITY, walk, type GroupNode, type Mat, type Page, type SceneNode, type Vec, isCorrection } from "./model";
@@ -125,7 +126,7 @@ class Presenter {
   bar!: HTMLDivElement;
   pageIndex = store.pageIndex;
   /** Feuilles à présenter, dans l'ordre (toutes par défaut). */
-  order: number[] = store.doc.pages.map((_, i) => i);
+  order: number[] = ordreFeuilles(store.doc.pages);
   /** Corrigé en plein écran : texte de l'étape révélée (« step ») ou de tout le corrigé (« all »). */
   textMode: "" | "step" | "all" | "one" = "";
   /** Texte de corrigé cliqué sur la feuille (mode « one ») : où il a été ouvert. */

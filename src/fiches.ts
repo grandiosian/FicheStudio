@@ -9,8 +9,9 @@ export const LECTEUR_AF = 4;   // 4 : fiches empilées séparées en feuilles
 /** Ce que FicheStudio ajoute à une fiche sans la retoucher (reporté à chaque réimport), et ce qui change à chaque lecture. */
 const IGNORES = new Set(["id", "visible", "locked", "comp", "step", "tag", "isLayer", "anchor"]);
 
-export function empreinteFiche(l: GroupNode, assets: Doc["assets"]): string {
-  const s = JSON.stringify(l, (k, v) => (IGNORES.has(k) ? undefined : k === "asset" ? assets[v]?.name : v));
+/** `noms` faux : sans les noms des calques et des éléments, pour reconnaître une fiche renommée dans Affinity. */
+export function empreinteFiche(l: GroupNode, assets: Doc["assets"], noms = true): string {
+  const s = JSON.stringify(l, (k, v) => (IGNORES.has(k) || (!noms && k === "name") ? undefined : k === "asset" ? assets[v]?.name : v));
   let a = 5381, b = 52711;   // deux hachages de 32 bits : assez pour comparer une fiche à elle-même
   for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a, 33) ^ c; b = Math.imul(b, 31) ^ c; }
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);

@@ -29,6 +29,20 @@ export function layerKind(name: string): LayerKind {
 }
 export const SHEET_OF: Record<LayerKind, SheetKind> = { peda: "peda", prof: "prof", page: "fiche", ressource: "ressource", synthese: "synthese", eval: "eval", evalres: "evalres", autre: "fiche" };
 
+/** Ordre de la correction : feuilles P, synthèse S, évaluation E, ressources R ; puis la même suite pour la version SEGPA ; la fiche
+ *  pédagogique, la fiche PROF et les copies « -BIS » (verso à imprimer) ferment la marche. La classe commence ainsi par P01. */
+export function ordreFeuilles(pages: Pick<Page, "name" | "kind">[]): number[] {
+  const type: Record<LayerKind, number> = { page: 0, autre: 0, synthese: 1, eval: 2, evalres: 3, ressource: 4, peda: 20, prof: 21 };
+  const rang = ({ name, kind }: Pick<Page, "name" | "kind">): [number, number] => {
+    const lu = layerKind(name), k = lu === "autre" && kind ? (Object.keys(SHEET_OF) as LayerKind[]).find((x) => SHEET_OF[x] === kind)! : lu;
+    if (/-BIS\d*$|\(\d+\)$/i.test(name)) return [30, 0];
+    // « Page 1 » : feuille sans type, à sa place ; EVAL vaut E01
+    return [type[k] + (/SEGPA/i.test(name) ? 10 : 0), k === "autre" ? 0 : +(name.match(/(?:^|[_\s-])(?:ER|[PFSRE])(\d{1,3})(?!\d)/i)?.[1] ?? name.match(/EVAL(\d+)/i)?.[1] ?? 1)];
+  };
+  const rangs = pages.map(rang);
+  return pages.map((_, i) => i).sort((a, b) => rangs[a][0] - rangs[b][0] || rangs[a][1] - rangs[b][1] || a - b);
+}
+
 const isCorrection = (n: SceneNode) => n.type === "group" && /(_|\s|^)corr(ig[ée])?(_|\s|$)/i.test(n.name);
 
 /** Nom court de la feuille : « AT_Radar_P03 » -> « P03 » quand un préfixe commun existe. */

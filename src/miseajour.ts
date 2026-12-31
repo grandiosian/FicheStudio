@@ -12,13 +12,13 @@ import { boxOfPoints, mul, shapeToSubpaths, subpathsBox, transformBox, unionBox,
 import { separerFiches } from "./layerpages";
 import { IDENTITY, type Doc, type Mat, type Page, type SceneNode } from "./model";
 import { etapesCorrection } from "./present";
-import { appliquer, mergeReimport, type Fusion, type Synchro } from "./reimport";
+import { appliquer, mergeReimport, renommerFiches, type Fusion, type Synchro } from "./reimport";
 import { store } from "./store";
 
 export interface Decalage { classe: string; feuille: string; fait: number; total: number; nouveau: number | null }   // nouveau null : feuille retirée
 type Choix = Synchro["choix"];
 /** Ce qui changerait pour un atelier, selon la version gardée pour les fiches retouchées des deux côtés. */
-export interface Effet extends Pick<Fusion, "kept" | "nouvelles" | "absentes" | "sansFeuille"> { feuilles: string[]; separees: number; decalages: Decalage[] }   // separees : fiches empilées qui deviennent des feuilles
+export interface Effet extends Pick<Fusion, "kept" | "nouvelles" | "absentes" | "sansFeuille"> { feuilles: string[]; separees: number; renommees: string[]; decalages: Decalage[] }   // separees : fiches empilées qui deviennent des feuilles
 export interface MiseAJour {
   paire: Paire; images: string[];        // images changées
   conflits: string[];                    // fiches retouchées des deux côtés
@@ -112,19 +112,21 @@ export async function examiner(ateliers: Atelier[], progres: Progres): Promise<E
       const avant = new Map(doc.pages.map((x) => [x.id, empreinte(x, doc)]));
       const donnees = centrale ??= await chargerCentrale();
       let conflits: string[] = [];
+      const doc0 = doc.pages.map((x) => ({ ...x })), renommees = renommerFiches(doc, neuf);   // doc0 : noms d'avant, ceux de l'avancement
+      for (const x of doc.pages) if (avant.has(x.id)) avant.set(x.id, empreinte(x, doc));
       const effet = (choix: Choix): Effet => {
         const f = mergeReimport(doc, structuredClone(neuf), { choix, intact: intact(p, doc) });
         conflits = f.conflits;
         const s = separerFiches(f.pages);
-        return { kept: f.kept, nouvelles: f.nouvelles, absentes: f.absentes, sansFeuille: f.sansFeuille, separees: s.separees,
-          feuilles: f.pages.filter((x) => avant.has(x.id) && avant.get(x.id) !== empreinte(x, noms)).map((x) => x.name), decalages: decalagesDe(doc.pages, s.pages, p.doc.nom, donnees) };
+        return { kept: f.kept, nouvelles: f.nouvelles, absentes: f.absentes, sansFeuille: f.sansFeuille, separees: s.separees, renommees,
+          feuilles: f.pages.filter((x) => avant.has(x.id) && avant.get(x.id) !== empreinte(x, noms)).map((x) => x.name), decalages: decalagesDe(doc0, s.pages, p.doc.nom, donnees) };
       };
       const effets = { fichestudio: effet("fichestudio"), affinity: effet("affinity") };
       // enregistré de nouveau sans changement (zoom, calque actif…)
-      if (!conflits.length && !changees.length && !effets.affinity.feuilles.length && !effets.affinity.nouvelles.length && !effets.affinity.separees) { sansChangement(); continue; }
+      if (!conflits.length && !changees.length && !effets.affinity.feuilles.length && !effets.affinity.nouvelles.length && !effets.affinity.separees && !renommees.length) { sansChangement(); continue; }
       out.modifies.push({ paire: p, images: [...new Set(changees)], conflits, effets, choix: "fichestudio", ouvert: onglets(p.doc.nom).some(({ d }) => contenu(d) !== la) });
     } catch (e) {
-      const rien: Effet = { kept: 0, nouvelles: [], absentes: [], sansFeuille: [], feuilles: [], separees: 0, decalages: [] };
+      const rien: Effet = { kept: 0, nouvelles: [], absentes: [], sansFeuille: [], feuilles: [], separees: 0, renommees: [], decalages: [] };
       out.modifies.push({ paire: p, images: [], conflits: [], effets: { fichestudio: rien, affinity: rien }, choix: "fichestudio", ouvert: false, erreur: (e as Error).message });
     }
   }
@@ -150,6 +152,7 @@ export async function mettreAJour(l: MiseAJour[], progres: Progres): Promise<Bil
     progres(`Mise à jour ${i + 1} / ${l.length} : ${p.titre}`);
     try {
       const { doc, neuf } = await lire(p), la = contenu(doc), ouverts = onglets(p.doc.nom);
+      renommerFiches(doc, neuf);
       const fusion = mergeReimport(doc, neuf, { choix, intact: intact(p, doc) });
       if (ouverts.some(({ d }) => contenu(d) !== la)) throw new Error("ouvert dans un onglet avec un autre contenu ; fermez l'onglet puis recommencez");
       const retirees: Doc["assets"] = {}, avant = { ...doc.assets };

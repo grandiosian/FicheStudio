@@ -3,7 +3,7 @@
 // gardé — calques et éléments créés après l'import, compétences, étapes, étiquettes, visibilité,
 // gabarits et réglages du document.
 import { importAffinity } from "./io/afimport";
-import { buildPages, layerKind, shortNames } from "./layerpages";
+import { buildPages, layerKind, separerFiches, SHEET_OF, shortNames } from "./layerpages";
 import { clesDesFiches, empreinteFiche } from "./fiches";
 import { cloneNode } from "./ops";
 import { walk, type Doc, type GroupNode, type Page, type SceneNode } from "./model";
@@ -134,6 +134,53 @@ function reporter(op: Page, neufs: GroupNode[], lotPage: number, old: Doc, g?: R
   // fiche retirée dans FicheStudio alors que le fichier Affinity l'avait déjà : elle ne revient pas
   if (g) for (const n of pool) if (g.old.source?.fiches?.[n.name]) { layers.splice(layers.indexOf(n), 1); g.r.sansFeuille.push(n.name); }
   return { layers, kept };
+}
+
+/** Fiches renommées dans Affinity (même contenu, autre nom) : `old` prend les noms du fichier et l'ordre de ses calques, sinon chaque
+ *  fiche serait gardée sous l'ancien nom et ajoutée sous le nouveau. Les feuilles suivent, sauf celles nommées à la main.
+ *  Renvoie les feuilles renommées (« ancien nom → nouveau nom »). */
+export function renommerFiches(old: Doc, fresh: Doc): string[] {
+  const avant = clesDesFiches(old.pages), neuves = clesDesFiches(fresh.pages);
+  const connues = new Set(avant.values()), actuelles = new Set(neuves.values());
+  const libres = [...neuves].filter(([, k]) => !connues.has(k)).map(([l]) => ({ l, e: empreinteFiche(l, fresh.assets, false) }));
+  const paires = new Map<GroupNode, GroupNode>();   // fiche du document → fiche du fichier
+  for (const [l, k] of avant) if (!actuelles.has(k) && libres.length) {
+    const e = empreinteFiche(l, old.assets, false), i = libres.findIndex((x) => x.e === e);
+    if (i >= 0) paires.set(l, libres.splice(i, 1)[0].l);
+  }
+  if (!paires.size) return [];
+  const base = old.source?.fiches, intactes = new Set([...avant].filter(([l, k]) => base?.[k] === empreinteFiche(l, old.assets)).map(([l]) => l));
+  const parCle = new Map([...neuves].map(([l, k]) => [k, l]));
+  for (const [l, k] of avant) if (!paires.has(l) && parCle.has(k)) paires.set(l, parCle.get(k)!);
+  // noms des feuilles, comme pour un atelier nouveau
+  const fichesDe = (p: Page) => p.layers.filter((l) => layerKind(l.name) !== "autre" && !/^ARCHIVE/i.test(l.name) && !/_(corr|comp)$/i.test(l.name));
+  const nomDe = new Map<GroupNode, string>(), feuilles = separerFiches(fresh.pages.map((p) => ({ ...p, layers: p.layers.map((l) => ({ ...l, children: [] })) }))).pages;
+  let rang = 0;
+  for (const p of fresh.pages) { const f = fichesDe(p); if (f.length < 2) rang++; else for (const l of f) nomDe.set(l, feuilles[rang++].name); }
+  const recopier = (de: SceneNode, vers: SceneNode) => {
+    vers.name = de.name;
+    if (de.type === "group" && vers.type === "group") de.children.forEach((c, i) => vers.children[i] && recopier(c, vers.children[i]));
+  };
+  const faites: string[] = [], place = new Map<Page, number>(), ordre = [...nomDe.keys()];
+  for (const p of old.pages) {
+    const l = p.layers.find((x) => paires.has(x)), n = l && paires.get(l)!, nom = n && nomDe.get(n);
+    if (!l || !n || !nom || !p.kind) continue;
+    place.set(p, ordre.indexOf(n));
+    if (nom !== p.name && l.name.endsWith(p.name.replace(/ \(\d+\)$/, ""))) { faites.push(`${p.name} → ${nom}`); p.name = nom; p.kind = SHEET_OF[layerKind(n.name)]; }
+  }
+  const ancienne = new Map(avant);
+  for (const [l, n] of paires) if (l.name !== n.name) recopier(n, l);
+  if (base) {
+    const suite = { ...base };
+    for (const [l] of paires) delete suite[ancienne.get(l)!];
+    for (const [l, k] of clesDesFiches(old.pages)) if (paires.has(l) && base[ancienne.get(l)!]) suite[k] = intactes.has(l) ? empreinteFiche(l, old.assets) : base[ancienne.get(l)!];
+    old.source!.fiches = suite;
+  }
+  // une feuille faite à la main reste après celle qu'elle suivait
+  let dernier = -1;
+  const cle = new Map(old.pages.map((p, i) => [p, [dernier = place.get(p) ?? dernier, i] as const]));
+  old.pages.sort((a, b) => cle.get(a)![0] - cle.get(b)![0] || cle.get(a)![1] - cle.get(b)![1]);
+  return faites;
 }
 
 const mots = (p: Page) => new Set(p.layers.flatMap((l) => [l.name, ...texteDe(l).toLowerCase().split(/[^\p{L}\p{N}]+/u)]).filter((m) => m.length > 2));

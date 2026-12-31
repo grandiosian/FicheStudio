@@ -162,7 +162,10 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   compte enseignant, ils s'ouvrent ensuite sur tout ordinateur sans choisir de dossier. Rien n'est supprimé, et l'avancement des
   classes n'est pas touché. Une fiche retouchée dans FicheStudio est gardée ; si elle a changé aussi dans Affinity, on choisit la version
   (celle de FicheStudio par défaut). Un atelier créé dans FicheStudio n'est ni comparé ni remplacé.
-  Les fiches empilées en calques sur une même page deviennent une feuille chacune, pour que la Présentation les montre toutes. Un atelier dont la
+  Les fiches empilées en calques sur une même page deviennent une feuille chacune, pour que la Présentation les montre toutes.
+  Une fiche renommée ou déplacée dans Affinity est reconnue à son contenu : sa feuille prend le nouveau nom et sa place.
+  La Présentation commence toujours par P01, quel que soit l'ordre des calques : feuilles P, synthèse S, évaluation E, ressources R, puis
+  la version SEGPA, et à la fin la fiche pédagogique, la fiche PROF et les copies « -BIS » pour l'impression. Un atelier dont la
   correction est commencée et dont les étapes changeraient est signalé et n'est pas coché. Un fichier renommé reste relié à son
   document, qui garde son nom. La version remplacée reste sur la Centrale (« versions » de la carte : « Remettre la version
   d'avant »). Chrome et Edge refusent de relier le Bureau entier : y choisir les fichiers eux-mêmes. Avant l'envoi, les cartes viennent d'un répertoire de

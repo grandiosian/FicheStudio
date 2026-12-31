@@ -11,6 +11,7 @@ import { miniatureDocument, miniatureOuvert } from "./ateliers";
 import { atelierVide, niveauAtelier, titreAtelier } from "./etapes";
 import { feuillesDe, lireFeuilles, tauxDe, vueClassesHtml } from "./vueclasses";
 import { brancherExercices, estExercice, exercicesHtml, iconeHtml, suiviTexte, visuelHtml } from "./exercices";
+import { ordreFeuilles } from "./layerpages";
 import { aller, brancherEntete, enteteHtml, entrer, quitter, sortir } from "./navigation";
 
 /** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale) ; simule : classe fictive. */
@@ -295,7 +296,8 @@ function render(root: HTMLElement, redraw: () => void) {
   if (current && centrale.etat !== "chargement" && !classes.some((c) => c.id === current)) current = "";
   const cls = classes.find((c) => c.id === current) ?? null;
   const ex = new Set(excluded[docKey()] ?? []);
-  const pages = doc.pages.map((p, i) => ({ p, i, key: pageKey(p, i) }));
+  // dans l'ordre de la correction (P01 d'abord), quel que soit l'ordre des calques ; i : rang dans le document
+  const pages = ordreFeuilles(doc.pages).map((i) => ({ p: doc.pages[i], i, key: pageKey(doc.pages[i], i) }));
   const chosen = pages.filter((x) => !ex.has(x.key));
   const choisies = new Set(chosen.map((x) => x.key)), feuilles = feuillesDe(doc).filter(([k]) => choisies.has(k));
   const pct = (classId: string) => tauxDe(feuilles, progress[classId]?.[docKey()]);
@@ -305,8 +307,8 @@ function render(root: HTMLElement, redraw: () => void) {
   const markIdx = dp?.mark ? pages.findIndex((x) => x.key === dp.mark!.page) : -1;
   const lastIdx = dp?.last ? pages.findIndex((x) => x.key === dp.last!.page) : -1;
   const markFirst = markIdx >= 0 && (lastIdx < 0 || !dp!.last!.session || dp!.mark!.session === dp!.last!.session);
-  const resume = cls && markFirst ? { i: markIdx, shown: dp!.mark!.shown, mark: true }
-    : cls && lastIdx >= 0 ? { i: lastIdx, shown: dp!.last!.shown, mark: false } : null;
+  const resume = cls && markFirst ? { i: pages[markIdx].i, shown: dp!.mark!.shown, mark: true }
+    : cls && lastIdx >= 0 ? { i: pages[lastIdx].i, shown: dp!.last!.shown, mark: false } : null;
   const day = (t: number) => new Date(t).toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" });
   const coursTag = (id: string) => {
     // même cours que l'accès rapide (relu chaque minute) ; sinon celui reçu à l'ouverture
@@ -402,7 +404,7 @@ function render(root: HTMLElement, redraw: () => void) {
       <main class="ps-main">
         ${choisi}
         <div class="ps-actions" ${vide ? `style="display:none"` : ""}>
-          ${resume ? `<button class="primary-inline big" data-k="resume">▶ Reprendre ${esc(cls!.name)}${resume.mark ? ` au 📍 du ${day(dp!.mark!.at)}` : ""} — ${esc(pages[resume.i].p.name)}, étape ${resume.shown}${(() => { const t = statusOf(cls!.id, pages[resume.i].p, resume.i).total; return t ? ` / ${t}` : ""; })()}</button>` : ""}
+          ${resume ? `<button class="primary-inline big" data-k="resume">▶ Reprendre ${esc(cls!.name)}${resume.mark ? ` au 📍 du ${day(dp!.mark!.at)}` : ""} — ${esc(doc.pages[resume.i].name)}, étape ${resume.shown}${(() => { const t = statusOf(cls!.id, doc.pages[resume.i], resume.i).total; return t ? ` / ${t}` : ""; })()}</button>` : ""}
           <button class="${resume ? "" : "primary-inline big"}" data-k="start" ${chosen.length ? "" : "disabled"}>▶ ${resume ? "Depuis le début" : `Présenter${cls ? ` à ${esc(cls.name)}` : ""}`} (${chosen.length} feuille(s))</button>
           ${cls ? `<button data-k="reset" title="Effacer l'avancement de cette classe pour ce document">↺ Remettre à zéro</button>` : ""}
           <label class="ps-dual" title="Interface sur cet écran, projection plein écran dans une seconde fenêtre (sur le vidéoprojecteur)"><input type="checkbox" data-k="dual" ${dual ? "checked" : ""}> 🖥 Double vue (vidéoprojecteur)</label>
@@ -503,8 +505,7 @@ function render(root: HTMLElement, redraw: () => void) {
   });
 
   const launch = (start?: number, shown?: number, focusPin?: number) => {
-    const order = chosen.map((x) => x.i);
-    if (start !== undefined && !order.includes(start)) order.push(start), order.sort((a, b) => a - b);
+    const order = pages.filter((x) => choisies.has(x.key) || x.i === start).map((x) => x.i);
     if (!order.length) return;
     const c = cls;
     // point de départ de la séance (pour l'historique « de … à … »)

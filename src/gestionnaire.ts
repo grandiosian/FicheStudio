@@ -3,7 +3,7 @@
 import { store } from "./store";
 import {
   aDesSources, ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, listerAteliers, miniatureDe, placer,
-  ressemblance, rouvrirSources, selonCalendrier, selonSequences, versionGardee, type Atelier, type Etape, type Version,
+  ressemblance, rouvrirSources, type Secours, selonCalendrier, selonSequences, versionGardee, type Atelier, type Etape, type Version,
 } from "./ateliers";
 import { examiner, mettreAJour, relierRenommes, type Effet, type Examen, type MiseAJour } from "./miseajour";
 import { aEnvoyer, envoyerSurCentrale, type Bilan } from "./envoi";
@@ -209,10 +209,10 @@ function rendre(root: HTMLElement, cx: Contexte) {
   };
   const champ = root.querySelector<HTMLInputElement>(".ga-fichier input");
   const choisirDossier = () => { if (champ) champ.click(); else void cx.agir(() => comparer(() => ajouterDossier(dire))); };
-  clic('[data-k="synchro"]', () => { if (champ || !aDesSources()) choisirDossier(); else void cx.agir(() => comparer(() => rouvrirSources(dire))); });
+  clic('[data-k="synchro"]', () => { if (champ || !aDesSources()) choisirDossier(); else void cx.agir(() => comparer(() => rouvrirSources(dire, autoriser))); });
   /** Remet la version gardée lors de la dernière mise à jour. */
   const revenir = (nom: string) => void cx.agir(async () => { await revenirDocument(nom); await chargerDocumentsCentrale(dire); });
-  clic('[data-k="rouvrir"]', () => void cx.agir(() => rouvrirSources(dire)));
+  clic('[data-k="rouvrir"]', () => void cx.agir(() => rouvrirSources(dire, autoriser)));
   if (champ) champ.onchange = () => { const l = [...(champ.files ?? [])], lire = () => ajouterListe(l, dire); if (l.length) void cx.agir(() => (synchro ? comparer(lire) : lire())); };
   clic("[data-niv]", (el) => { vue.niveau = el.dataset.niv!; garderVue(); cx.draw(); });
   clic("[data-ouvrir]", (el) => { const a = atelierDe(el); if (a.versions.length) void ouvrir(a.versions[0]); else detail(a, ouvrir, revenir); });
@@ -274,6 +274,27 @@ function montrerBilan(b: Bilan, s?: { maj: string[]; renommes: string[] }) {
     ${bloc("Déjà sur la Centrale, gardés tels quels", b.gardes.map(esc))}
     ${bloc("Envoyés", b.envoyes.map(esc))}${s ? bloc("Mis à jour", s.maj.map(esc)) + bloc("Nouveau nom de fichier retenu", s.renommes.map(esc)) : ""}
     <div class="btnrow end"><button data-k="fermer">Fermer</button></div>`);
+}
+
+/** Accès au dossier pas encore accordé : la demande de Chrome est peut-être affichée, sinon on choisit le dossier. */
+function autoriser(nom: string, choisir: () => Promise<void>): Secours {
+  const box = fenetre(`<h3>Lire « ${esc(nom)} »</h3>
+    <p>Chrome demande l'accès une fois par visite. Si sa demande est affichée, cliquez sur « Autoriser ». Sinon, choisissez « ${esc(nom)} » ici.</p><p class="ga-err" hidden></p>
+    <div class="btnrow end"><button data-k="fermer">Annuler</button><button data-k="choisir" class="primary-inline">Choisir « ${esc(nom)} »…</button></div>`);
+  let finir: (ok: boolean) => void = () => {};
+  const choisi = new Promise<boolean>((r) => { finir = r; });
+  box.querySelector<HTMLElement>('[data-k="fermer"]')!.onclick = () => finir(false);
+  box.onkeydown = (e) => { if (e.key === "Escape") finir(false); };
+  const b = box.querySelector<HTMLButtonElement>('[data-k="choisir"]')!;
+  b.focus();
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await choisir(); finir(true); } catch (e) {
+      b.disabled = false;   // choix annulé : la fenêtre reste
+      if ((e as Error).name !== "AbortError") { const p = box.querySelector<HTMLElement>(".ga-err")!; p.hidden = false; p.textContent = (e as Error).message; }
+    }
+  };
+  return { choisi, fermer: () => box.remove() };
 }
 
 interface Actions { dossier: () => void; fichiers: (() => void) | null; valider: (n: Atelier[], m: MiseAJour[], r: Examen["renommes"]) => void }

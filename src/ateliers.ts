@@ -150,8 +150,25 @@ export async function chargerSources(progres: Progres): Promise<number> {
   }
   return fermees;
 }
-export async function rouvrirSources(progres: Progres) {
-  for (const s of sources) if ((await s.requestPermission({ mode: "read" }).catch(() => "denied")) === "granted") await lireSource(s, progres);
+/** Chrome n'affiche plus sa demande quand elle a été ignorée plusieurs fois, et ne répond jamais : sans accord rapide, `secours`
+ *  (écran) propose de choisir le dossier, ce qui vaut autorisation. */
+export interface Secours { choisi: Promise<boolean>; fermer: () => void }
+export async function rouvrirSources(progres: Progres, secours: (nom: string, choisir: () => Promise<void>) => Secours) {
+  for (const s of [...sources]) {
+    if ((await s.queryPermission({ mode: "read" }).catch(() => "prompt")) !== "granted") {
+      progres(`Autorisation de lire « ${s.name} »…`);
+      const accord = s.requestPermission({ mode: "read" }).then((p) => p === "granted", () => false);
+      const ok = await Promise.race([accord, new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+      if (!ok) {
+        const w = secours(s.name, () => (s.kind === "directory" ? ajouterDossier(progres) : ajouterFichiers(progres)));
+        const r = await Promise.race([accord.then((a) => (a ? "accord" : new Promise<never>(() => {}))), w.choisi]);
+        w.fermer();
+        if (!r) throw new DOMException("Synchronisation annulée", "AbortError");
+        if (r !== "accord") continue;   // le dossier choisi vient d'être lu
+      }
+    }
+    await lireSource(s, progres);
+  }
 }
 async function ajouterSource(s: Source, progres: Progres) {
   for (const x of sources) if (await x.isSameEntry(s)) return lireSource(s, progres);

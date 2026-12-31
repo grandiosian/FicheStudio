@@ -168,7 +168,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   la version SEGPA, et à la fin la fiche pédagogique, la fiche PROF et les copies « -BIS » pour l'impression. Un atelier dont la
   correction est commencée et dont les étapes changeraient est signalé et n'est pas coché. Un fichier renommé reste relié à son
   document, qui garde son nom. La version remplacée reste sur la Centrale (« versions » de la carte : « Remettre la version
-  d'avant »). Chrome et Edge refusent de relier le Bureau entier : y choisir les fichiers eux-mêmes. Avant l'envoi, les cartes viennent d'un répertoire de
+  d'avant »). Chrome et Edge refusent de relier le Bureau entier : y choisir les fichiers eux-mêmes. Si le navigateur n'affiche pas sa demande d'accès, une fenêtre propose de choisir le dossier. Avant l'envoi, les cartes viennent d'un répertoire de
   départ (`src/ateliers-base.json` : titres et nombres d'étapes, sans contenu).
 - **Vue de l'atelier** (« Atelier » dans la barre) : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
   miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes

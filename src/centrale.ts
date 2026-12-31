@@ -256,14 +256,18 @@ export const nomDocumentCentrale = (n: string) => n.replace(/\.fstudio$/i, "").r
 // --- Ateliers de chaque classe et cours du moment (espace Présentation) : lecture seule ---
 /** groupe : au calendrier de la classe, autre atelier de son niveau, ou fiche papier seule. fichier : document de la
  *  Centrale (vide sans fiche papier) ; devine : trouvé par son nom, pas choisi par l'enseignant ; present : rangé sur la Centrale. */
+/** Élèves d'une classe ou d'un groupe : commencé, fini, avancement moyen (0 à 100). Déclaré par les applications. */
+export interface SuiviAtelier { eleves: number; commences: number; finis: number; taux: number }
+/** suivi : par cible (« c5 », « c5g2 ») ; absent sans avancement connu, ou si la Centrale est plus ancienne. */
 export interface CentraleAtelier {
   cle: string; titre: string; groupe: "calendrier" | "niveau" | "fiche"; etat: "encours" | "passe" | "avenir" | "";
   ouvre_le: string; jusqu_au: string; fichier: string; devine: boolean; present: boolean;
+  suivi?: Record<string, SuiviAtelier>;
 }
 export interface CoursDuMoment { cible: string; intitule: string; debut: string; fin: string; moment: "encours" | "fini" | "prochain" }
-export interface AteliersClasses { cours: CoursDuMoment | null; ateliers: Record<string, CentraleAtelier[]> }
+export interface AteliersClasses { cours: CoursDuMoment | null; ateliers: Record<string, CentraleAtelier[]>; applications: Record<string, string> }
 /** null : Centrale plus ancienne, qui ne connaît pas cette demande. */
 export async function chargerAteliers(): Promise<AteliersClasses | null> {
   const d = await lireJson(await fetch(`${centraleApi}?ateliers`, { cache: "no-store", credentials: "same-origin" }));
-  return d.ateliers ? { cours: d.cours ?? null, ateliers: d.ateliers } : null;
+  return d.ateliers ? { cours: d.cours ?? null, ateliers: d.ateliers, applications: d.applications ?? {} } : null;
 }

@@ -583,6 +583,28 @@ details.psec > summary:hover { color: var(--text); }
 .ps-ateliers li.encours .et { color: #2fb344; font-weight: 700; }
 .ps-ateliers .at-p { flex: none; width: 40px; font-size: 15px; border-left: 1px solid var(--line); }
 .ps-ateliers li.sans b { font-weight: 500; color: var(--muted); }
+/* exercices des applications : visuel, et progression de la classe en icône posée dessus */
+.ps-ateliers .ex-v { position: relative; flex: none; display: grid; place-items: center; width: 84px; aspect-ratio: 4 / 3; border-radius: 6px; background: #eef2f7; color: #6c7a99; overflow: hidden; }
+.ex-v > svg { width: 38%; }
+.ex-v img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #eef2f7; }
+.ex-ic { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; box-sizing: border-box; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(20,33,61,.45); font-size: 12px; font-weight: 800; line-height: 1; color: #fff; }
+.ex-ic.vide { background: radial-gradient(circle, #fff 45%, #a9b2c1 48%); }
+.ex-ic.encours { background: conic-gradient(#e08a00 calc(max(var(--t), 6) * 1%), #fbe3bd 0); }
+.ex-ic.fini { background: #1f9a3a; }
+.ex-v .ex-ic { position: absolute; right: 5px; bottom: 5px; }
+.ex-app { margin: 0 0 12px; }
+.ex-app summary { display: flex; align-items: center; gap: 8px; padding: 6px 2px; cursor: pointer; font-size: 14px; }
+.ex-app summary::before { content: "▸"; width: 12px; color: var(--muted); }
+.ex-app[open] summary::before { content: "▾"; }
+.ex-app summary::-webkit-details-marker { display: none; }
+.ex-app summary small, .ex-leg { color: var(--muted); font-size: 11.5px; }
+.ex-logo { display: grid; width: 24px; height: 24px; } .ex-logo svg { width: 24px; height: 24px; }
+.ex-leg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; } .ex-leg .ex-ic:not(:first-child) { margin-left: 10px; }
+.ps-ateliers ul.ex-grille { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.ps-ateliers .ex-grille li { flex-direction: column; padding-bottom: 7px; }
+.ps-ateliers .ex-grille .ex-v { width: 100%; border-radius: 0; margin-bottom: 5px; }
+.ex-grille .ex-ic { width: 26px; height: 26px; font-size: 16px; }
+.ps-ateliers .ex-grille b, .ps-ateliers .ex-grille li small { padding: 0 9px; overflow-wrap: anywhere; } .ex-grille b { font-size: 12.5px; font-weight: 600; } .ex-grille li small { color: var(--muted); font-size: 11.5px; }
 .ps-err { color: #ff8a80; font-size: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .ps-sync { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .ps-sync.ok { color: #2fb344; border-color: rgba(47,179,68,.4); }

@@ -50,6 +50,7 @@ Pas de tests automatisés : vérifier dans le navigateur (voir « Vérifier » p
 | `tableau.ts` | Tableaux (rangées de cases) : grille, fusion (`span` sur la première case, cases couvertes masquées), rangées et colonnes |
 | `charte*.ts`, `competences.ts`, `templates.ts`, `library.ts` | Charte des ateliers, compétences du programme, variables `{{…}}`, blocs |
 | `vueclasses.ts` | Présentation, vue « Toutes les classes » (ateliers × classes, lecture seule). `tauxDe` : seul calcul du pourcentage d'une classe ; augmenter `LECTURE` quand `countSteps` compte autrement |
+| `exercices.ts` | Présentation : exercices des applications (sans fiche papier) rangés par application, icône de progression (`suivi`, calculé par la Centrale). Visuels : `public/exercices/<app>/<id>.webp` (320 × 240) ; un exercice sans image montre le logo de son application |
 | `present*.ts`, `projector.ts`, `textfs.ts` | Mode présentation, double vue (vidéoprojecteur), corrigé plein écran |
 
 `vite.config.ts` ajoute des points d'accès **de développement seulement** sous `/__localdocs/`

@@ -189,6 +189,9 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
 - **Atelier choisi** : l'atelier ouvert (dans Mes ateliers, FicheStudio ou ici) est toujours en tête de Présentation, prêt à
   présenter, même s'il n'est pas dans la liste de la classe. La carte dit s'il est enregistré sur la Centrale, et propose les
   classes de son niveau quand une autre est choisie (la classe n'est jamais changée d'office : l'avancement est noté pour elle).
+- **Exercices sur les applications** (sous les ateliers de la classe) : les ateliers du niveau sans fiche papier, rangés par
+  application (NetSim, Établi 3D, TechnoStudio ; une section se replie). Chacun a son visuel, tiré de l'application, et une icône :
+  pas commencé, en cours (part = avancement moyen de la classe ou du groupe), terminé par tous. L'avancement vient de la Centrale.
 - **Toutes les classes** (bouton sous la barre de Présentation) : un tableau par niveau, tous les ateliers en lignes et les
   classes en colonnes, avec la part des feuilles entièrement corrigées (même calcul que dans la liste des classes) : vert terminé,
   orange commencé, « – » pas commencé, cadre vert pour l'atelier en cours de la classe. Une demi-classe suivie à part a son propre

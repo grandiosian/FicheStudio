@@ -10,6 +10,7 @@ import { assetBytes } from "./assets";
 import { miniatureDocument, miniatureOuvert } from "./ateliers";
 import { atelierVide, niveauAtelier, titreAtelier } from "./etapes";
 import { feuillesDe, lireFeuilles, tauxDe, vueClassesHtml } from "./vueclasses";
+import { brancherExercices, estExercice, exercicesHtml, iconeHtml, suiviTexte, visuelHtml } from "./exercices";
 import { aller, brancherEntete, enteteHtml, entrer, quitter, sortir } from "./navigation";
 
 /** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale) ; simule : classe fictive. */
@@ -325,6 +326,7 @@ function render(root: HTMLElement, redraw: () => void) {
   const jour = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
   const ouvrable = (a?: CentraleAtelier) => !!a?.fichier && a.present;
   const position = (cible: string, a: CentraleAtelier) => {
+    if (estExercice(a) && a.suivi?.[cible]) return suiviTexte(a.suivi[cible]);
     if (!a.fichier) return "Pas de fiche papier";
     if (!a.present) return "Fiche pas encore rangée sur la Centrale";
     const p = repriseDe(progFichier(cible, a.fichier));
@@ -349,17 +351,20 @@ function render(root: HTMLElement, redraw: () => void) {
     const quandA = a.etat === "encours" ? "● En cours" : a.etat === "passe" ? "Déjà vu" : a.etat === "avenir" ? (a.ouvre_le ? `À partir du ${jour(a.ouvre_le)}` : "Pas encore daté") : "";
     return `<li class="${a.etat} ${ici ? "on" : ""} ${ok ? "" : "sans"}">
       <button class="at-o" ${ok ? `data-at="${esc(a.fichier)}"` : "disabled"} title="${ok ? `Afficher la fiche « ${esc(a.fichier)} »${a.devine ? " (trouvée par son nom : à confirmer avec ✎ sur l'accueil de la Centrale)" : ""}` : esc(position(cls!.id, a))}">
-        ${ok ? `<span class="at-m" data-mini="${esc(a.fichier)}">${minis[a.fichier] ? `<img src="${esc(minis[a.fichier]!)}" alt="">` : ""}</span>` : ""}<span class="at-t">${quandA || ici ? `<small class="et">${[quandA, ici ? "choisi" : ""].filter(Boolean).join(" · ")}</small>` : ""}<b>${esc((a.groupe === "fiche" && titres[a.fichier]) || a.titre)}</b>
+        ${ok ? `<span class="at-m" data-mini="${esc(a.fichier)}">${minis[a.fichier] ? `<img src="${esc(minis[a.fichier]!)}" alt="">` : ""}</span>` : estExercice(a) ? `<span class="ex-v">${visuelHtml(a)}${iconeHtml(a, cls!.id)}</span>` : ""}<span class="at-t">${quandA || ici ? `<small class="et">${[quandA, ici ? "choisi" : ""].filter(Boolean).join(" · ")}</small>` : ""}<b>${esc((a.groupe === "fiche" && titres[a.fichier]) || a.titre)}</b>
         <small>${ouverture && ouverture === a.fichier ? "Ouverture…" : esc(position(cls!.id, a))}</small></span></button>
       ${ok ? `<button class="at-p" data-atp="${esc(a.fichier)}" title="Lancer la correction de cet atelier avec ${esc(cls!.name)}" aria-label="Lancer la correction : ${esc(a.titre)}" ${ouverture ? "disabled" : ""}>▶</button>` : ""}</li>`;
   };
+  // les exercices des applications ont leur propre rangement (exercices.ts), sauf ceux du calendrier, à leur place dans l'année
+  const exercices = liste.filter((a) => a.groupe === "niveau" && estExercice(a));
   const groupe = (g: CentraleAtelier["groupe"], titre: string) => {
-    const l = liste.filter((a) => a.groupe === g);
+    const l = liste.filter((a) => a.groupe === g && !exercices.includes(a));
     return l.length ? `<h4>${titre}</h4><ul>${l.map(carte).join("")}</ul>` : "";
   };
   const blocAteliers = !cls || !ateliers ? "" : `<section class="ps-ateliers"><h3 class="ps-sub">Ateliers de ${esc(cls.name)}</h3>
       ${groupe("calendrier", "Au calendrier de la classe") || `<p class="hint">Aucun atelier au calendrier de cette classe (page Calendrier de la Centrale).</p>`}
-      ${groupe("niveau", "Autres ateliers du niveau")}${groupe("fiche", "Autres fiches papier")}</section>`;
+      ${groupe("niveau", "Autres ateliers du niveau")}${groupe("fiche", "Autres fiches papier")}
+      ${exercicesHtml(exercices, cls.id, ateliers.applications)}</section>`;
 
   // --- l'atelier choisi (ici, dans Mes ateliers ou dans l'éditeur) : toujours en haut, même hors de la liste de la classe
   const vide = atelierVide(doc), niveau = vide ? "" : niveauAtelier(doc);
@@ -437,6 +442,7 @@ function render(root: HTMLElement, redraw: () => void) {
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s);
   brancherEntete(root, { accueil: () => void retourFeuille() });
   brancherVues(root, redraw);
+  brancherExercices(root);
   root.querySelectorAll<HTMLElement>(".ps-classes li[data-c], .ps-matrix .mr").forEach((li) => (li.onclick = (e) => {
     if ((e.target as HTMLElement).closest("button")) return;
     choisirClasse(li.dataset.c!); ouvertureErreur = ""; redraw();

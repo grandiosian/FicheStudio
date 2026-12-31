@@ -123,6 +123,8 @@ function reporter(op: Page, neufs: GroupNode[], lot: number, g?: Regle): { layer
       pool.splice(k, 1);
       if (g && garderFiche(l, n, lot, op.kind ? op.name : l.name, g)) layers[layers.indexOf(n)] = l;
       else kept += carry(l, n, lot);
+    } else if (g && neufs.some((n) => n.children.some((c) => c.type === "group" && c.name === l.name)) && !aAjout(l, lot)) {
+      return;   // corrigé rangé depuis dans sa fiche (« X_Corr » dans « X ») : le garder à côté le montrerait deux fois
     } else if (g) { layers.splice(Math.min(j, layers.length), 0, l); g.r.absentes.push(l.name); }   // rien n'est supprimé
   });
   // fiche retirée dans FicheStudio alors que le fichier Affinity l'avait déjà : elle ne revient pas

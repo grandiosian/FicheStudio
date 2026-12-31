@@ -58,6 +58,10 @@ const MINUTE = 60_000;
 /** Élément ajouté à la main : créé à plus d'une minute (avant ou après) du lot auquel il appartient (import, ou « Calques →
  *  feuilles »). « Avant » : ajout déjà gardé par un réimport précédent, dont la date d'import a changé depuis. */
 const ajoute = (id: string, lot: number) => { const t = idTime(id); return t > 1e12 && Math.abs(t - lot) > MINUTE; };
+/** Calque qui vient du fichier Affinity (son nom est dans les empreintes du dernier import). Inchangé, il est gardé d'une
+ *  synchronisation à l'autre avec ses identifiants : c'est son propre lot, plus ancien que la date d'import. */
+const duFichier = (l: SceneNode, d: Doc) => d.source?.fiches?.[l.name] !== undefined;
+const calqueAjoute = (l: SceneNode, lot: number, d: Doc) => ajoute(l.id, lot) && !duFichier(l, d);
 
 const texteDe = (n: SceneNode): string => n.type === "text" ? n.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n")
   : n.type === "group" ? n.children.map(texteDe).join("|") : "";
@@ -112,12 +116,12 @@ function garderFiche(l: GroupNode, n: GroupNode, lot: number, nom: string, g: Re
 }
 
 /** Calques d'une feuille : réimportés, appariés par nom ; ceux ajoutés à la main sont remis à leur place. */
-function reporter(op: Page, neufs: GroupNode[], lot: number, g?: Regle): { layers: GroupNode[]; kept: number } {
+function reporter(op: Page, neufs: GroupNode[], lotPage: number, old: Doc, g?: Regle): { layers: GroupNode[]; kept: number } {
   const pool = [...neufs], layers = [...neufs];
   let kept = 0;
   op.layers.forEach((l, j) => {
-    if (ajoute(l.id, lot)) { layers.splice(Math.min(j, layers.length), 0, l); kept++; return; }
-    const k = pool.findIndex((o) => o.name === l.name);
+    if (calqueAjoute(l, lotPage, old)) { layers.splice(Math.min(j, layers.length), 0, l); kept++; return; }
+    const lot = duFichier(l, old) ? idTime(l.id) || lotPage : lotPage, k = pool.findIndex((o) => o.name === l.name);
     if (k >= 0) {
       const n = pool[k];
       pool.splice(k, 1);
@@ -170,7 +174,7 @@ export function mergeReimport(old: Doc, fresh: Doc, synchro?: Synchro): Fusion {
   const decoupees = new Map(old.pages.flatMap((p) => { const l = p.kind && p.layers.find((x) => fiches.has(x.name)); return l ? [[p, l] as const] : []; }));
   const eclatees = new Set([...decoupees.values()].map((l) => fiches.get(l.name)!.page));
   // feuille faite dans FicheStudio (aucun de ses calques ne vient de l'import), ou découpée d'un calque renommé depuis : gardée telle quelle
-  const main = (p: Page) => !decoupees.has(p) && ((!!p.kind && eclatees.size > 0) || p.layers.every((l) => ajoute(l.id, lot)));
+  const main = (p: Page) => !decoupees.has(p) && ((!!p.kind && eclatees.size > 0) || p.layers.every((l) => calqueAjoute(l, lot, old)));
   const paires = apparier(old.pages.filter((p) => !decoupees.has(p) && !main(p)), fresh.pages);
   const garder = (op: Page, np: Page, layers: GroupNode[]): Page =>
     ({ ...np, layers, id: op.id, name: op.name, sections: op.sections, split: op.split, master: op.master, masterMode: op.masterMode, fields: op.fields, ...(op.kind ? { kind: op.kind } : {}) });
@@ -180,11 +184,11 @@ export function mergeReimport(old: Doc, fresh: Doc, synchro?: Synchro): Fusion {
     if (l) {
       const f = fiches.get(l.name)!, neuf = cloneNode(f.layer);
       walk([neuf], (n) => { if (n.type === "group" && CORR.test(n.name)) n.visible = false; });   // corrigés masqués, comme au découpage
-      const x = reporter(op, [neuf], idTime(l.id), g);
+      const x = reporter(op, [neuf], idTime(l.id), old, g);
       r.kept += x.kept;
       r.pages.push(garder(op, f.page, x.layers));
     } else if (np) {
-      const x = reporter(op, np.layers, lot, g);
+      const x = reporter(op, np.layers, lot, old, g);
       r.kept += x.kept;
       const p = garder(op, np, x.layers);
       place.set(np, p);

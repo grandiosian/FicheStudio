@@ -79,7 +79,7 @@ const onglets = (nom: string) => store.allDocs().docs.flatMap((d, i) => (nomDocu
 const intact = (p: Paire, d: Doc) => !!d.source && Math.abs(p.doc.maj * 1000 - d.source.importedAt) < 3 * 60_000;
 const lire = async (p: Paire) => ({ doc: await ouvrirDoc(await chargerDocument(p.doc.nom)), neuf: await ouvrirDoc(await p.af!.lire()) });
 
-const K_COMPARES = "ateliers.compares";
+const K_COMPARES = "ateliers.compares.2";   // 2 : des calques changés étaient pris pour des ajouts, donc « à jour » à tort
 /** Compare les dossiers reliés et la Centrale. Rien n'est modifié. */
 export async function examiner(ateliers: Atelier[], progres: Progres): Promise<Examen> {
   const paires = pairesCentrale();

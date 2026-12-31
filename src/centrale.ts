@@ -195,11 +195,11 @@ export function marquerSurCentrale(nom: string) {
 }
 
 /** Le document, sous forme de fichier .fstudio (à passer à l'ouverture habituelle). */
-export async function chargerDocument(nom: string): Promise<File> {
+export async function chargerDocument(nom: string, ouvrir = true): Promise<File> {
   // « no-cache » : le navigateur garde le document (plusieurs Mo) et demande seulement à la Centrale s'il a changé
   const r = await fetch(urlDoc(nom), { cache: "no-cache", credentials: "same-origin" });
   if (!r.ok) await lireJson(r);
-  marquerSurCentrale(nom);
+  if (ouvrir) marquerSurCentrale(nom);   // lu seulement pour sa miniature : « Enregistrer » demandera toujours avant de remplacer
   return new File([await r.blob()], `${nom}.fstudio`, { type: "application/json" });
 }
 export async function enregistrerDocument(nom: string, json: string): Promise<void> {

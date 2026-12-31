@@ -188,7 +188,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   ailleurs (GitHub Pages, local), FicheStudio garde ses classes et l'avancement dans le navigateur.
 - **Ateliers de la classe et accès rapide** (même condition) : choisir une classe affiche **tous ses ateliers**
   (ceux de son calendrier dans l'ordre, celui en cours en vert, puis les autres du niveau et les autres fiches papier),
-  avec l'endroit où la correction s'est arrêtée. Un clic affiche la fiche, ▶ lance la correction ; un atelier sans fiche
+  avec la miniature de la fiche et l'endroit où la correction s'est arrêtée. Un clic affiche la fiche, ▶ lance la correction ; un atelier sans fiche
   papier est grisé. En haut à gauche, **En cours** montre la classe du cours du moment et son atelier, avec un bouton
   pour reprendre la correction (sinon le prochain cours du jour) ; relu chaque minute. Liste lue par
   `api/fichestudio.php?ateliers`, sans rien modifier ; une Centrale plus ancienne garde l'affichage précédent.

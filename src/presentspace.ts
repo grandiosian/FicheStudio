@@ -5,8 +5,9 @@ import { SHEET_KINDS, uid, type Page } from "./model";
 import { countSteps, startPresentation, pinDefaultLabel, type PresPin } from "./present";
 import { DEFAULT_LEVEL_COLORS } from "./model";
 import { centraleApi, centraleAdmin, toutEnvoyer, chargerCentrale, envoyerAvancement, avecEnAttente, etatEnvoi, suivreEnvoi, type CentraleCours,
-  chargerAteliers, type AteliersClasses, type CentraleAtelier, listerDocuments, chargerDocument, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
+  chargerAteliers, type AteliersClasses, type CentraleAtelier, listerDocuments, chargerDocument, chargerResumes, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
 import { assetBytes } from "./assets";
+import { miniatureDocument } from "./ateliers";
 import { brancherEntete, documentsHtml, enteteHtml, entrer, quitter, sortir } from "./navigation";
 
 /** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale). */
@@ -87,6 +88,37 @@ async function actualiserAteliers(): Promise<boolean> {
   try { ateliers = await chargerAteliers(); } catch { /* Centrale injoignable : on garde ce qu'on a, la pastille le signale */ }
   return JSON.stringify(ateliers) !== avant;
 }
+/** Miniatures des fiches (nom du document → image, null : pas de miniature), les mêmes que dans « Mes ateliers ». */
+let minis: Record<string, string | null> = {};
+let minisLues = false;
+const poserMini = (root: HTMLElement, fichier: string) => {
+  const url = minis[fichier];
+  if (url) root.querySelectorAll<HTMLElement>(`[data-mini="${CSS.escape(fichier)}"]`).forEach((el) => { el.innerHTML = `<img src="${esc(url)}" alt="">`; });
+};
+async function actualiserMinis(root: HTMLElement) {
+  try {
+    const r = await chargerResumes();
+    minis = Object.fromEntries(Object.entries(r).map(([nom, x]) => [nom, x.mini]));
+  } catch { /* les cartes restent lisibles sans image */ }
+  minisLues = true;
+  Object.keys(minis).forEach((f) => poserMini(root, f));
+  void completerMinis(root);
+}
+/** Fiches affichées sans miniature gardée : dessinées ici, l'une après l'autre, jamais pendant une présentation. */
+let dessine = false;
+async function completerMinis(root: HTMLElement) {
+  if (dessine || !minisLues) return;
+  dessine = true;
+  try {
+    for (;;) {
+      const f = [...root.querySelectorAll<HTMLElement>("[data-mini]")].map((el) => el.dataset.mini!).find((x) => !(x in minis));
+      if (!f || !root.isConnected || root.style.display === "none") return;
+      const url = await miniatureDocument(f).catch(() => null);
+      minis[f] = url;
+      poserMini(root, f);
+    }
+  } finally { dessine = false; }
+}
 /** Classe entière d'une cible : « c5g2 » → « c5 » (le calendrier est celui de la classe). */
 const classeDe = (cible: string) => cible.replace(/g\d+$/, "");
 const atelierEnCours = (cible: string): CentraleAtelier | undefined => ateliers?.ateliers[classeDe(cible)]?.find((a) => a.etat === "encours");
@@ -164,11 +196,12 @@ export function openPresentSpace() {
     const haut = [".ps-classes", ".ps-main"].map((q) => root.querySelector(q)?.scrollTop ?? 0);   // la liste ne remonte pas à chaque clic
     render(root, draw);
     [".ps-classes", ".ps-main"].forEach((q, i) => { const el = root.querySelector(q); if (el) el.scrollTop = haut[i]; });
+    void completerMinis(root);
   };
   if (viaCentrale) {
     // à chaque ouverture : classes, cours du moment et avancement à jour (un autre ordinateur a pu avancer)
     centrale = { etat: "chargement" };
-    void Promise.all([chargerDepuisCentrale(), actualiserAteliers()]).then(draw);
+    void Promise.all([chargerDepuisCentrale(), actualiserAteliers()]).then(() => { draw(); void actualiserMinis(root); });
     // changement d'heure : le cours en cours se met à jour tout seul (pas pendant une présentation ; l'avancement n'est pas relu)
     const minute = window.setInterval(() => {
       if (!root.isConnected) return clearInterval(minute);
@@ -255,8 +288,8 @@ function render(root: HTMLElement, redraw: () => void) {
     const quandA = a.etat === "encours" ? "● En cours" : a.etat === "passe" ? "Déjà vu" : a.etat === "avenir" ? (a.ouvre_le ? `À partir du ${jour(a.ouvre_le)}` : "Pas encore daté") : "";
     return `<li class="${a.etat} ${ici ? "on" : ""} ${ok ? "" : "sans"}">
       <button class="at-o" ${ok ? `data-at="${esc(a.fichier)}"` : "disabled"} title="${ok ? `Afficher la fiche « ${esc(a.fichier)} »${a.devine ? " (trouvée par son nom : à confirmer avec ✎ sur l'accueil de la Centrale)" : ""}` : esc(position(cls!.id, a))}">
-        ${quandA || ici ? `<small class="et">${[quandA, ici ? "affiché" : ""].filter(Boolean).join(" · ")}</small>` : ""}<b>${esc(a.titre)}</b>
-        <small>${ouverture && ouverture === a.fichier ? "Ouverture…" : esc(position(cls!.id, a))}</small></button>
+        ${ok ? `<span class="at-m" data-mini="${esc(a.fichier)}">${minis[a.fichier] ? `<img src="${esc(minis[a.fichier]!)}" alt="">` : ""}</span>` : ""}<span class="at-t">${quandA || ici ? `<small class="et">${[quandA, ici ? "affiché" : ""].filter(Boolean).join(" · ")}</small>` : ""}<b>${esc(a.titre)}</b>
+        <small>${ouverture && ouverture === a.fichier ? "Ouverture…" : esc(position(cls!.id, a))}</small></span></button>
       ${ok ? `<button class="at-p" data-atp="${esc(a.fichier)}" title="Lancer la correction de cet atelier avec ${esc(cls!.name)}" aria-label="Lancer la correction : ${esc(a.titre)}" ${ouverture ? "disabled" : ""}>▶</button>` : ""}</li>`;
   };
   const groupe = (g: CentraleAtelier["groupe"], titre: string) => {

@@ -241,13 +241,15 @@ async function reduireBlob(b: Blob): Promise<string | null> {
   try { return await reduire(u); } finally { URL.revokeObjectURL(u); }
 }
 /** Miniature d'un fichier : celle qu'Affinity y a enregistrée, sinon sa première feuille dessinée ici. */
-async function dessinerMini(v: Version): Promise<string | null> {
+async function dessinerMini(v: Pick<Version, "lire">): Promise<string | null> {
   const f = await v.lire(), t = /\.fstudio$/i.test(f.name) ? null : await afThumbnail(f);
   const url = t && (await reduireBlob(t).catch(() => null));
   if (url) return url;
   const doc = await ouvrirDoc(f), feuille = lireAtelier(doc).seances[0]?.feuilles[0];
   return feuille ? reduireBlob(new Blob([pageToSvg(doc, feuille.vue)], { type: "image/svg+xml" })) : null;
 }
+/** Miniature d'un document de la Centrale qui n'en a pas encore (enregistré depuis la dernière visite de « Mes ateliers »). */
+export const miniatureDocument = (nom: string) => dessinerMini({ lire: () => chargerDocument(nom, false) });
 /** Miniature d'un atelier. Fichier pas relié (ou illisible) : celle de la dernière lecture sur ce poste. */
 export async function miniatureDe(a: Atelier): Promise<string | null> {
   const v = a.versions[0], connue = minis[a.cle];

@@ -8,7 +8,7 @@ import { centraleApi, centraleAdmin, toutEnvoyer, chargerCentrale, envoyerAvance
   chargerAteliers, type AteliersClasses, type CentraleAtelier, listerDocuments, chargerDocument, chargerResumes, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
 import { assetBytes } from "./assets";
 import { miniatureDocument } from "./ateliers";
-import { brancherEntete, documentsHtml, enteteHtml, entrer, quitter, sortir } from "./navigation";
+import { brancherEntete, enteteHtml, entrer, quitter, sortir } from "./navigation";
 
 /** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale). */
 export interface Classe { id: string; name: string; level: string; sub?: boolean; etab?: string }
@@ -303,7 +303,7 @@ function render(root: HTMLElement, redraw: () => void) {
       <h3 class="ps-sub">Fiche affichée · ${esc(doc.name)}</h3>`;
 
   root.innerHTML = `
-    ${enteteHtml("presentation", documentsHtml(), syncBadge())}
+    ${enteteHtml("presentation", `<span class="ps-doc" title="Atelier ouvert : ${esc(doc.name)}">${esc(doc.name)}</span>`, syncBadge())}
     <div class="ps-body">
       <aside class="ps-classes">
         ${rapide}
@@ -359,7 +359,7 @@ function render(root: HTMLElement, redraw: () => void) {
     </div>`;
 
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s);
-  brancherEntete(root, { accueil: () => void retourFeuille(), document: () => { ouvertureErreur = ""; redraw(); } });
+  brancherEntete(root, { accueil: () => void retourFeuille() });
   root.querySelectorAll<HTMLElement>(".ps-classes li[data-c], .ps-matrix .mr").forEach((li) => (li.onclick = (e) => {
     if ((e.target as HTMLElement).closest("button")) return;
     current = li.dataset.c!; save(K_CUR_, current); ouvertureErreur = ""; redraw();

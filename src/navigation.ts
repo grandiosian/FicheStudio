@@ -53,8 +53,8 @@ export const documentsHtml = () => `<select class="ps-docs" title="Atelier ouver
 export const enteteHtml = (p: Partie, gauche: string, droite = "") =>
   `<header class="ps-head"><div class="ps-g">${accueilHtml()}${gauche}</div>${partiesHtml(p)}<div class="ps-g ps-d">${droite}</div></header>`;
 
-/** Branche la barre contenue dans `root` ; `accueil` et `document` remplacent l'action par défaut. */
-export function brancherEntete(root: HTMLElement, o: { accueil?: () => void; document?: () => void } = {}) {
+/** Branche la barre contenue dans `root` ; `accueil` remplace l'action par défaut. */
+export function brancherEntete(root: HTMLElement, o: { accueil?: () => void } = {}) {
   root.querySelectorAll<HTMLElement>("[data-partie]").forEach((b) => (b.onclick = (e) => {
     aller(b.dataset.partie as Partie);
     // au clavier, on reste sur la barre d'une partie à l'autre
@@ -63,7 +63,7 @@ export function brancherEntete(root: HTMLElement, o: { accueil?: () => void; doc
   const a = root.querySelector<HTMLElement>('[data-k="accueil"]');
   if (a) a.onclick = o.accueil ?? (() => quitter(""));
   const d = root.querySelector<HTMLSelectElement>(".ps-docs");
-  if (d) d.onchange = () => { store.switchTab(+d.value); o.document?.(); };
+  if (d) d.onchange = () => store.switchTab(+d.value);
 }
 
 /** Accueil de la Centrale (adresse : « #feuille=… » pour une feuille d'appel). */

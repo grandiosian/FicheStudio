@@ -836,6 +836,7 @@ details.psec > summary:hover { color: var(--text); }
 .tb-zone, .ps-g { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ps-g { gap: 10px; }
 .tb-droite, .ps-d { justify-content: flex-end; }
+.ps-g .ps-doc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
 .ps-docs { flex: 0 1 auto; min-width: 0; max-width: 420px; height: 32px; padding: 0 8px; border-radius: 8px; font-weight: 600; text-overflow: ellipsis; }
 .parties { display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--bg); }
 .parties button, .ps-accueil, .barre-partie button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; white-space: nowrap; }

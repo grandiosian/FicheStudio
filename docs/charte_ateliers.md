@@ -53,6 +53,8 @@ Nommage : `AT_<NomAtelier>_<Type><Numéro>`. Par exemple `AT_Radar_P01`, `AT_Rad
 ### 2.3 Sous-calques de correction (dans chaque feuille et chaque évaluation)
 
 - `<calque>_Corr` : les réponses, écrites **en vert (0, 150, 70), en gras**.
+- **Un bloc par question** : chaque réponse est un seul élément placé directement dans `_Corr` (la Présentation les montre un par un, et en grand). Un seul texte par question, nommé « Réponse 1.2 » ; jamais deux questions dans le même texte.
+- Ce qui va ensemble est groupé : coche et ses traits (« Coche »), dessin (« Dessin »), code binaire (« Code … »), cadre coloré avec son titre et ses questions (« Fond réponses », placé sous les réponses).
 - `<calque>_Comp` : les pastilles de compétences du BO (codes TxCyz).
 - Les deux sous-calques sont placés **au-dessus** du contenu, et **masqués par défaut**.
 - Pour imprimer la feuille élève : on affiche le calque seul, sans `_Corr` ni `_Comp`.

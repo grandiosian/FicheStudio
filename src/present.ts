@@ -2,7 +2,7 @@
 // correction pas à pas, agrandissement d'un bloc sur tout l'écran, annotations au stylo,
 // tableau blanc. Les annotations restent en mémoire le temps de la session.
 import { Projector } from "./projector";
-import { fitText, stepsHtml } from "./textfs";
+import { fitText, oneAnswer, stepsHtml } from "./textfs";
 import { store } from "./store";
 import { renderPage } from "./render";
 import { findNode, IDENTITY, walk, type GroupNode, type Mat, type Page, type SceneNode, type Vec, isCorrection } from "./model";
@@ -45,6 +45,18 @@ function narrowHead(n: SceneNode | undefined, b: Vec & { w: number; h: number })
   return { x: b.x + (b.w * (1 - kx)) / 2, y: b.y + (b.h * (1 - ky)) / 2, w: b.w * kx, h: b.h * ky };
 }
 
+/** Boîte d'un fond : une forme pleine, ou un groupe « Fond … » (la forme avec le titre et les questions du bloc). */
+function backBox(n: SceneNode, m: Mat = IDENTITY): Rect | null {
+  if (n.type === "group") {
+    if (m === IDENTITY && !/^fond(?=\s|_|$)/i.test(n.name)) return null;
+    const c = mul(m, n.transform);
+    for (const k of n.children) { const b = k.type === "shape" || k.type === "path" ? backBox(k, c) : null; if (b) return b; }
+    return null;
+  }
+  if ((n.type !== "shape" && n.type !== "path") || n.fill.type === "none") return null;
+  return transformBox(mul(m, n.transform), subpathsBox(n.type === "shape" ? shapeToSubpaths(n) : n.subpaths));
+}
+
 /** Fonds d'un corrigé (« Masque pointilles », « Fond correction »…) : une forme pleine posée sous une réponse, pour
  *  cacher les pointillés ou l'énoncé. Révélée seule, elle effacerait l'énoncé sans rien montrer : elle apparaît donc en
  *  même temps que le premier texte (ordre de lecture) posé dessus. Renvoie fond → texte.
@@ -65,8 +77,8 @@ function correctionBacks(children: SceneNode[]): Map<string, string> {
   });
   const out = new Map<string, string>();
   children.forEach((n, i) => {
-    if ((n.type !== "shape" && n.type !== "path") || n.fill.type === "none") return;
-    const b = transformBox(n.transform, subpathsBox(n.type === "shape" ? shapeToSubpaths(n) : n.subpaths));
+    const b = backBox(n);
+    if (!b) return;
     let best = -1;
     for (let k = i + 1; k < children.length; k++) {
       const t = boxes[k];
@@ -1135,6 +1147,8 @@ class Presenter {
     const k = chain.findIndex((id) => { const i = this.steps.indexOf(id); return i >= 0 && i < this.shown; });
     if (k < 0) return null;
     const page = this.page;
+    // « Réponse … », « Code … » : plusieurs textes pour une seule réponse, affichés ensemble
+    if (page && oneAnswer(findNode(page, chain[k])?.node)) return chain[k];
     return page ? chain.slice(0, k + 1).find((id) => hasText(findNode(page, id)?.node)) ?? null : null;
   }
 

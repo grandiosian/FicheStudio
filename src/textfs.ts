@@ -1,7 +1,8 @@
 // Corrigé en plein écran : le texte d'une étape de correction (ou de tout le calque « _Corr »)
 // est remis en page sur tout l'écran, avec le plus grand corps possible, pour être lu de loin.
 import { store } from "./store";
-import { findNode, walk, type SceneNode, type TextNode } from "./model";
+import { findNode, IDENTITY, walk, type Mat, type SceneNode, type TextNode } from "./model";
+import { apply, mul } from "./geom";
 import { computeNumbering, prepareText, varsFor } from "./templates";
 import { fontFamily } from "./textlayout";
 
@@ -13,6 +14,30 @@ function readable(hex: string) {
   if (!m) return hex;
   const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.82 ? "#10213f" : hex;
+}
+
+/** Étape « Réponse … » ou « Code … » : plusieurs textes pour une seule réponse (un code binaire chiffre par chiffre…). */
+export const oneAnswer = (n: SceneNode | undefined) => n?.type === "group" && /^(r[ée]ponse|code)(?=\s|_|$)/i.test(n.name);
+
+/** Textes d'une même réponse rangés comme sur la feuille : ligne par ligne, de gauche à droite. */
+function rowsOf(node: SceneNode): TextNode[][] {
+  const items: { t: TextNode; x: number; y: number; h: number }[] = [];
+  const visit = (n: SceneNode, m: Mat) => {
+    if (n.visible === false) return;
+    const c = mul(m, n.transform);
+    if (n.type === "group") n.children.forEach((k) => visit(k, c));
+    else if (n.type === "text") {
+      const f = n.frame ?? { x: 0, y: 0, w: 0, h: 0 }, p = apply(c, { x: f.x, y: f.y }), q = apply(c, { x: f.x, y: f.y + f.h });
+      items.push({ t: n, x: p.x, y: p.y, h: q.y - p.y });
+    }
+  };
+  visit(node, IDENTITY);
+  const rows: (typeof items)[] = [];
+  for (const it of items.sort((a, b) => a.y - b.y)) {
+    const r = rows[rows.length - 1];
+    if (r && it.t.paragraphs.length === 1 && Math.abs(it.y - r[0].y) < Math.min(it.h, r[0].h) / 3) r.push(it); else rows.push([it]);
+  }
+  return rows.map((r) => r.sort((a, b) => a.x - b.x).map((i) => i.t));
 }
 
 /** HTML du texte contenu dans ces étapes (dans l'ordre), ou "" s'il n'y en a pas. */
@@ -28,11 +53,15 @@ export function stepsHtml(ids: string[], pageIndex: number): string {
     if (!node) continue;
     const texts: TextNode[] = [];
     walk([node as SceneNode], (n) => { if (n.type === "text" && n.visible !== false) texts.push(n); });
+    const rows = oneAnswer(node as SceneNode) ? rowsOf(node as SceneNode) : texts.map((t) => [t]);
     if (!texts.length) continue;
     // corps de référence : le plus fréquent, pour garder les titres un peu plus grands
     const sizes = texts.flatMap((t) => t.paragraphs.flatMap((p) => p.runs.map((r) => r.size))).sort((a, b) => a - b);
     const base = sizes[Math.floor(sizes.length / 2)] || 50;
-    const paras = texts.flatMap((t) => prepareText(t, numbers, doc.numbering, vars).paragraphs).map((p) => {
+    const paras = rows.flatMap((row) => {
+      const ps = row.map((t) => prepareText(t, numbers, doc.numbering, vars).paragraphs);
+      return row.length > 1 ? [{ ...ps[0][0], align: "left" as const, runs: ps.flatMap((q) => q[0].runs) }] : ps[0];
+    }).map((p) => {
       const runs = p.runs.filter((r) => r.text).map((r) => {
         const em = Math.max(0.75, Math.min(1.6, r.size / base));
         const style = `font-family:${fontFamily(r.font, "'", r.glyphFont)};font-weight:${r.weight};${r.italic ? "font-style:italic;" : ""}${r.underline ? "text-decoration:underline;" : ""}color:${readable(r.color)};font-size:${em.toFixed(2)}em${r.rise ? `;vertical-align:${r.rise > 0 ? "super" : "sub"}` : ""}`;

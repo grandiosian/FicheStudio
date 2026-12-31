@@ -114,7 +114,10 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   d'un cran à chaque fois.
 - **Fonds de correction** : un cadre opaque du calque « _Corr » (cache des pointillés, fond coloré) apparaît en même
   temps que la réponse posée dessus, jamais avant : il ne cache pas la question sans montrer la réponse.
+  Un groupe nommé « Fond … » (cadre, titre et questions d'un bloc « Recopie et réponds ») se comporte de la même façon.
   Il garde son numéro d'étape : le compteur peut avancer de deux, et une correction commencée reprend au même endroit.
+- **Un bloc par réponse** : dans « _Corr », chaque réponse est un seul texte, ou un seul groupe. Un groupe « Réponse … » ou
+  « Code … » (code binaire chiffre par chiffre) s'affiche en entier dans le corrigé en grand, ligne par ligne.
 - **Corrigé en grand** (bouton « Texte » de la barre, touche **T**) : le texte de l'étape révélée (calque
   « _Corr » ou objets « étape ») est remis en page sur tout l'écran, au plus grand corps qui tient,
   en gardant gras, couleurs et paragraphes. → / ← passent d'une étape à l'autre ; « Tout le corrigé »

@@ -189,6 +189,11 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
 - **Atelier choisi** : l'atelier ouvert (dans Mes ateliers, FicheStudio ou ici) est toujours en tête de Présentation, prêt à
   présenter, même s'il n'est pas dans la liste de la classe. La carte dit s'il est enregistré sur la Centrale, et propose les
   classes de son niveau quand une autre est choisie (la classe n'est jamais changée d'office : l'avancement est noté pour elle).
+- **Toutes les classes** (bouton sous la barre de Présentation) : un tableau par niveau, tous les ateliers en lignes et les
+  classes en colonnes, avec la part des feuilles entièrement corrigées (même calcul que dans la liste des classes) : vert terminé,
+  orange commencé, « – » pas commencé, cadre vert pour l'atelier en cours de la classe. Une demi-classe suivie à part a son propre
+  pourcentage. Une case ouvre l'atelier avec cette classe. Rien n'est modifié ; seuls les documents déjà commencés sont lus, une
+  fois par version. Les classes simulées ne s'affichent que si l'une d'elles est choisie.
 - **Ateliers de la classe et accès rapide** (même condition) : choisir une classe affiche **tous ses ateliers**
   (ceux de son calendrier dans l'ordre, celui en cours en vert, puis les autres du niveau et les autres fiches papier),
   avec la miniature de la fiche et l'endroit où la correction s'est arrêtée. Un clic affiche la fiche, ▶ lance la correction ; un atelier sans fiche

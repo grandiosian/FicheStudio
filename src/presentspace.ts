@@ -9,10 +9,11 @@ import { centraleApi, centraleAdmin, toutEnvoyer, chargerCentrale, envoyerAvance
 import { assetBytes } from "./assets";
 import { miniatureDocument, miniatureOuvert } from "./ateliers";
 import { atelierVide, niveauAtelier, titreAtelier } from "./etapes";
+import { feuillesDe, lireFeuilles, tauxDe, vueClassesHtml } from "./vueclasses";
 import { aller, brancherEntete, enteteHtml, entrer, quitter, sortir } from "./navigation";
 
-/** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale). */
-export interface Classe { id: string; name: string; level: string; sub?: boolean; etab?: string }
+/** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale) ; simule : classe fictive. */
+export interface Classe { id: string; name: string; level: string; sub?: boolean; etab?: string; simule?: boolean }
 /** shown : étape la plus loin atteinte ; vu : étape affichée en dernier (reprise des calques de correction). */
 interface PageProg { shown: number; vu?: number; total: number; at: number }
 interface Pos { page: string; shown: number; total?: number; pt?: { x: number; y: number; t?: string }; at?: number; session?: number }
@@ -21,8 +22,8 @@ interface Repere { page: string; x: number; y: number; t?: string; at: number; s
 /** Une séance : de la position de départ jusqu'au marqueur « fin de cours ». */
 interface Session { at: number; from: Pos | null; to: Pos }
 /** mark : le dernier repère (compatibilité, lu par la Centrale) ; reperes : tous les repères, du plus ancien au plus récent. */
-interface DocProg { last?: Pos; mark?: Pos & { at: number }; reperes?: Repere[]; sessions?: Session[]; pages: Record<string, PageProg> }
-type Progress = Record<string, Record<string, DocProg>>; // classe -> document -> avancement
+export interface DocProg { last?: Pos; mark?: Pos & { at: number }; reperes?: Repere[]; sessions?: Session[]; pages: Record<string, PageProg> }
+export type Progress = Record<string, Record<string, DocProg>>; // classe -> document -> avancement
 
 const K_CLASSES = "fichestudio.classes", K_PROG = "fichestudio.progress", K_SEL = "fichestudio.presentSel", K_CUR = "fichestudio.presentClass";
 const load = <T>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
@@ -73,8 +74,8 @@ async function chargerDepuisCentrale() {
   try {
     const d = await chargerCentrale();
     classes = d.classes.flatMap((c) => [
-      { id: c.id, name: c.court || c.nom, level: c.niveau, etab: c.etablissement || "Sans établissement" },
-      ...c.groupes.map((g) => ({ id: g.id, name: `${c.court || c.nom} · ${g.nom}`, level: c.niveau, sub: true, etab: c.etablissement || "Sans établissement" })),
+      { id: c.id, name: c.court || c.nom, level: c.niveau, etab: c.etablissement || "Sans établissement", simule: c.simule },
+      ...c.groupes.map((g) => ({ id: g.id, name: `${c.court || c.nom} · ${g.nom}`, level: c.niveau, sub: true, etab: c.etablissement || "Sans établissement", simule: c.simule })),
     ]);
     progress = avecEnAttente(d.avancement) as Progress;   // + ce qui n'a pas encore été reçu par la Centrale
     centrale = { etat: "ok", cours: d.cours };
@@ -103,6 +104,10 @@ let minis: Record<string, string | null> = {};
 let minisLues = false;
 /** Titres lus sur les feuilles : une fiche papier seule n'est connue de la Centrale que par son nom de fichier. */
 let titres: Record<string, string> = {};
+/** Niveau lu sur les feuilles, et documents qui ne sont pas des ateliers (vue « Toutes les classes »). */
+let niveaux: Record<string, string> = {}, horsAtelier = new Set<string>();
+/** Vue affichée : l'atelier choisi, ou tous les ateliers avec toutes les classes. */
+let globale = false;
 /** Documents rangés sur la Centrale (nom → date) ; null : pas encore reçus. */
 let ranges: Map<string, number> | null = null;
 async function relireRanges() {
@@ -127,6 +132,8 @@ async function actualiserMinis(root: HTMLElement) {
   try {
     const r = await chargerResumes();
     titres = Object.fromEntries(Object.entries(r).flatMap(([nom, x]) => { const t = (x.resume as { titre?: string } | null)?.titre; return t ? [[nom, t]] : []; }));
+    niveaux = Object.fromEntries(Object.entries(r).flatMap(([nom, x]) => { const n = (x.resume as { niveau?: string } | null)?.niveau; return n ? [[nom, n]] : []; }));
+    horsAtelier = new Set(Object.entries(r).flatMap(([nom, x]) => (x.resume === null ? [nom] : [])));
     minis = Object.fromEntries(Object.entries(r).map(([nom, x]) => [nom, x.mini]));
   } catch { /* les cartes restent lisibles sans image */ }
   minisLues = true;
@@ -227,6 +234,7 @@ export function openPresentSpace() {
     [".ps-classes", ".ps-main"].forEach((q, i) => { const el = root.querySelector(q); if (el) el.scrollTop = haut[i]; });
     void completerMinis(root);
     void dessinerOuvert(root);
+    if (globale) void lireFeuilles(root, ranges, () => globale && root.isConnected && root.style.display !== "none", draw);
   };
   if (viaCentrale) {
     // à chaque ouverture : classes, cours du moment et avancement à jour (un autre ordinateur a pu avancer)
@@ -254,7 +262,33 @@ function syncBadge(): string {
     : `<span class="ps-sync err" title="Gardé sur ce poste ; nouvel essai toutes les 10 s">⚠ Avancement non enregistré</span>`;
 }
 
+/** Choix de la vue, sous la barre des parties. */
+const vuesHtml = () => `<div class="barre-partie ps-vues" role="group" aria-label="Vue">${[["atelier", "Atelier choisi"], ["classes", "Toutes les classes"]].map(([v, t]) =>
+  `<button data-vue="${v}" aria-pressed="${globale === (v === "classes")}" class="${globale === (v === "classes") ? "on" : ""}">${t}</button>`).join("")}</div>`;
+const brancherVues = (root: HTMLElement, redraw: () => void) => root.querySelectorAll<HTMLElement>("[data-vue]").forEach((b) => (b.onclick = () => {
+  globale = b.dataset.vue === "classes"; redraw();
+  root.querySelector(".ps-main")!.scrollTop = 0;
+}));
+
+/** Tous les ateliers et le pourcentage de chaque classe ; une case ouvre l'atelier avec cette classe. */
+function renderClasses(root: HTMLElement, redraw: () => void) {
+  root.innerHTML = `${enteteHtml("presentation", syncBadge())}${vuesHtml()}<main class="ps-main vc">
+    ${viaCentrale && centrale.etat === "erreur" ? `<p class="ps-err">${esc(centrale.erreur ?? "")}<button data-k="retry">Réessayer</button></p>`
+      : viaCentrale && centrale.etat === "chargement" ? `<p class="hint">Chargement des classes…</p>`
+      : vueClassesHtml({ classes, progress, ateliers, current, titres, niveaux, horsAtelier, excluded, ranges, viaCentrale })}</main>`;
+  brancherEntete(root, { accueil: () => void retourFeuille() });
+  brancherVues(root, redraw);
+  root.querySelector<HTMLElement>('[data-k="retry"]')?.addEventListener("click", () => void Promise.all([chargerDepuisCentrale(), actualiserAteliers()]).then(redraw));
+  root.querySelectorAll<HTMLElement>("[data-vc]").forEach((b) => (b.onclick = () => {
+    choisirClasse(b.dataset.vc!); ouvertureErreur = ""; globale = false;
+    if (b.dataset.vf) void ouvrirFiche(b.dataset.vf, redraw, false); else redraw();
+    root.querySelector(".ps-main")!.scrollTop = 0;
+  }));
+}
+
 function render(root: HTMLElement, redraw: () => void) {
+  if (lancerDemande) globale = false;   // lien de la feuille de séance : on présente l'atelier
+  if (globale) return renderClasses(root, redraw);
   const doc = store.doc;
   // (pendant le chargement depuis la Centrale, la liste est vide : on garde la classe retenue)
   if (current && centrale.etat !== "chargement" && !classes.some((c) => c.id === current)) current = "";
@@ -262,11 +296,8 @@ function render(root: HTMLElement, redraw: () => void) {
   const ex = new Set(excluded[docKey()] ?? []);
   const pages = doc.pages.map((p, i) => ({ p, i, key: pageKey(p, i) }));
   const chosen = pages.filter((x) => !ex.has(x.key));
-  const pct = (classId: string) => {
-    const list = chosen.filter((x) => countSteps(x.p) > 0 || progress[classId]?.[docKey()]?.pages[x.key]);
-    if (!list.length) return 0;
-    return Math.round((100 * list.filter((x) => statusOf(classId, x.p, x.i).st === "done").length) / list.length);
-  };
+  const choisies = new Set(chosen.map((x) => x.key)), feuilles = feuillesDe(doc).filter(([k]) => choisies.has(k));
+  const pct = (classId: string) => tauxDe(feuilles, progress[classId]?.[docKey()]);
   const dp = cls ? progress[cls.id]?.[docKey()] : undefined;
   // reprise : au dernier repère 📍 s'il a été posé au dernier cours ; sinon là où la classe en était (dernière position vue),
   // pour ne pas revenir en arrière quand la classe a avancé sans repère
@@ -346,6 +377,7 @@ function render(root: HTMLElement, redraw: () => void) {
 
   root.innerHTML = `
     ${enteteHtml("presentation", syncBadge())}
+    ${vuesHtml()}
     <div class="ps-body">
       <aside class="ps-classes">
         ${rapide}
@@ -404,6 +436,7 @@ function render(root: HTMLElement, redraw: () => void) {
 
   const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s);
   brancherEntete(root, { accueil: () => void retourFeuille() });
+  brancherVues(root, redraw);
   root.querySelectorAll<HTMLElement>(".ps-classes li[data-c], .ps-matrix .mr").forEach((li) => (li.onclick = (e) => {
     if ((e.target as HTMLElement).closest("button")) return;
     choisirClasse(li.dataset.c!); ouvertureErreur = ""; redraw();

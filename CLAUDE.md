@@ -49,6 +49,7 @@ Pas de tests automatisés : vérifier dans le navigateur (voir « Vérifier » p
 | `navigation.ts` | Barre commune aux quatre parties (Mes ateliers, Atelier, FicheStudio, Présentation) et passage de l'une à l'autre : `aller(partie)`. Un écran posé sur l'éditeur appelle `entrer(partie, close)`, et son `close` appelle `sortir()` ; ses outils propres vont dans `.barre-partie`, jamais dans la barre |
 | `tableau.ts` | Tableaux (rangées de cases) : grille, fusion (`span` sur la première case, cases couvertes masquées), rangées et colonnes |
 | `charte*.ts`, `competences.ts`, `templates.ts`, `library.ts` | Charte des ateliers, compétences du programme, variables `{{…}}`, blocs |
+| `vueclasses.ts` | Présentation, vue « Toutes les classes » (ateliers × classes, lecture seule). `tauxDe` : seul calcul du pourcentage d'une classe ; augmenter `LECTURE` quand `countSteps` compte autrement |
 | `present*.ts`, `projector.ts`, `textfs.ts` | Mode présentation, double vue (vidéoprojecteur), corrigé plein écran |
 
 `vite.config.ts` ajoute des points d'accès **de développement seulement** sous `/__localdocs/`

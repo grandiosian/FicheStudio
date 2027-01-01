@@ -149,3 +149,20 @@ export async function adresseExo(e: ExerciceOrdi): Promise<string> {
   if (!a) throw new Error("Cet exercice n'est plus au catalogue de la Centrale");
   return e.activite ? `${a.adresse.replace(/[?#].*$/, "")}#activite=${encodeURIComponent(e.activite)}` : a.adresse;
 }
+
+// ------------------------------------------------------------------ élève de test
+
+export interface EleveEssai { id: number; classe: string; nom: string }
+/** Élèves de test de la Centrale et celui retenu ; liste vide hors Centrale, ou avec une Centrale plus ancienne. */
+export async function lireEleves(): Promise<{ eleves: EleveEssai[]; choisi: number }> {
+  const r = centraleApi ? await fetch(`${centraleApi}?eleve_essai`, { cache: "no-store", credentials: "same-origin" }).catch(() => null) : null;
+  const d = r?.ok ? await r.json().catch(() => null) as { eleves?: EleveEssai[]; choisi?: number } | null : null;
+  return { eleves: d?.eleves ?? [], choisi: d?.choisi ?? 0 };
+}
+/** Retient l'élève sur la Centrale : les exercices suivants s'ouvrent avec lui, sur tous les ordinateurs. */
+export async function choisirEleve(eleve: number): Promise<void> {
+  const r = await fetch(`${centraleApi}?eleve_essai`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eleve }) }).catch(() => null);
+  if (!r) throw new Error("Centrale injoignable");
+  if (r.status === 401) throw new Error("Session enseignant expirée : reconnectez-vous à la Centrale, puis choisissez de nouveau l'élève");
+  if (!r.ok) throw new Error((await r.json().catch(() => null) as { erreur?: string } | null)?.erreur ?? "L'élève n'a pas pu être changé");
+}

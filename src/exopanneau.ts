@@ -3,7 +3,7 @@
 import { store } from "./store";
 import type { ExerciceOrdi } from "./model";
 import type { Feuille } from "./etapes";
-import { adresseExo, appsCitees, catalogueExos, chargerExos, choisirPour, estChoisi, exoDeCle, exosDe, feuilleDePage, memeExo, NOMS } from "./exos";
+import { adresseExo, appsCitees, catalogueExos, chargerExos, choisirEleve, choisirPour, estChoisi, exoDeCle, exosDe, feuilleDePage, lireEleves, memeExo, NOMS, type EleveEssai } from "./exos";
 import { LOGOS } from "./exercices";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -19,6 +19,7 @@ let montre: ExerciceOrdi | null = null;
 let pour = "";                  // feuille pour laquelle il a été ouvert
 let choix = false;              // liste de tous les exercices affichée
 let erreur = "";
+let eleves: EleveEssai[] = [], eleve = 0;   // élèves de test, et celui avec qui les exercices s'ouvrent
 let presentee: number | null = null;
 let imposee: Feuille | null = null;   // feuille demandée depuis la vue de l'atelier
 /** Exercices déjà ouverts : on y revient sans perdre ce qui est fait dedans. Trois au plus (mémoire). */
@@ -72,6 +73,7 @@ export function ouvrirExo(e?: ExerciceOrdi | null, f?: Feuille) {
     document.body.appendChild(root);
     brancherSeparation(root.querySelector(".exo-sep")!);
     recadrer(); marquer();
+    void lireEleves().then((d) => { eleves = d.eleves; eleve = d.choisi; dessiner(); });
   }
   choix = false;
   if (e) montrer(e); else suivre();
@@ -93,6 +95,15 @@ export function suivrePage(i: number | null) { presentee = i; imposee = null; su
 function montrer(e: ExerciceOrdi) {
   montre = e; pour = reperer(); choix = false; erreur = "";
   if (!cadres.has(cleDe(e))) void charger(e);
+  dessiner();
+}
+/** Change l'élève de test : tous les exercices ouverts l'étaient avec l'autre, ils repartent avec celui-ci. */
+async function changerEleve(id: number) {
+  try { await choisirEleve(id); } catch (x) { erreur = `${(x as Error).message}.`; dessiner(); return; }
+  eleve = id; erreur = "";
+  if (!root) return;
+  cadres.forEach((c) => c.remove()); cadres.clear();
+  if (montre) void charger(montre);
   dessiner();
 }
 async function charger(e: ExerciceOrdi) {
@@ -128,6 +139,8 @@ function dessiner() {
     `<button data-i="${i}" class="${!liste && memeExo(e, montre) ? "on" : ""}" title="${esc(`${NOMS[e.app] ?? e.app} : ${e.titre}`)}">${logo(e.app)}<span>${esc(e.titre)}</span></button>`).join("")}
       <button data-k="choix" class="${liste ? "on" : ""}" title="Tous les exercices de NetSim, TechnoStudio et Établi 3D">${svg("M5 7h14 M5 12h14 M5 17h14")}<span>${onglets.length ? "Autre…" : "Choisir…"}</span></button></div>
     <div class="exo-outils">
+      ${eleves.length ? `<label class="exo-eleve" title="Élève de test avec qui les exercices s'ouvrent ; votre choix est retenu">${svg("M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8z M5 20c.6-4 3.4-6 7-6s6.4 2 7 6")}<select aria-label="Élève de test">${[...new Set(eleves.map((x) => x.classe))].map((c) =>
+        `<optgroup label="${esc(c)}">${eleves.filter((x) => x.classe === c).map((x) => `<option value="${x.id}" ${x.id === eleve ? "selected" : ""}>${esc(x.nom)}</option>`).join("")}</optgroup>`).join("")}</select></label>` : ""}
       ${montre && f && (garde || horsFeuille) ? `<button data-k="garder" class="${garde ? "on" : ""}" aria-pressed="${garde}" title="${garde ? `Gardé avec la feuille ${esc(f.nom)} : cliquer pour le retirer` : `Garder cet exercice avec la feuille ${esc(f.nom)} : il sera proposé à chaque fois`}">${svg("M8 4h8l-1 6 3 3H6l3-3z M12 13v7")}</button>` : ""}
       ${montre ? `<button data-k="recharger" title="Recommencer l'exercice (recharger)">${svg("M19 12a7 7 0 1 1-2.2-5.1 M19 4v4h-4")}</button>
       <button data-k="onglet" title="Ouvrir dans un nouvel onglet">${svg("M13 5h6v6 M19 5l-9 9 M10 6H5v13h13v-5")}</button>` : ""}
@@ -145,6 +158,8 @@ function dessiner() {
     const w = window.open("", "_blank");   // ouvert pendant le clic, sinon le navigateur le bloque
     adresseExo(montre!).then((u) => { if (w) w.location.href = u; }, (x: Error) => { w?.close(); erreur = `${x.message}.`; dessiner(); });
   });
+  const sel = root.querySelector<HTMLSelectElement>(".exo-eleve select");
+  if (sel) sel.onchange = () => void changerEleve(+sel.value);
   on('[data-k="fermer"]', fermerExo);
   on('[data-k="reessayer"]', () => { const e = montre; erreur = ""; if (e) montrer(e); else ouvrirExo(null, imposee ?? undefined); });
   if (liste && !erreur) brancherListe();

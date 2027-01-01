@@ -206,7 +206,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   « Autre… » liste tous les exercices de la Centrale, et l'épingle garde celui qui est choisi avec la feuille. Un point vert signale
   une feuille qui a un exercice ; dans Atelier, chaque étape sur PC a son bouton. La séparation se déplace (double-clic : moitié-moitié),
   ↗ ouvre l'exercice dans un onglet. Depuis la Centrale, il s'ouvre avec un élève de test (interrupteur Élève | Enseignant), jamais avec
-  un vrai élève ; ailleurs, en visiteur. En double vue, l'exercice reste sur l'écran de l'enseignant.
+  un vrai élève ; la liste du panneau choisit lequel, et ce choix est retenu. Ailleurs, en visiteur. En double vue, l'exercice reste sur l'écran de l'enseignant.
 - **Exercices sur les applications** (sous les ateliers de la classe) : les ateliers du niveau sans fiche papier, rangés par
   application (NetSim, Établi 3D, TechnoStudio ; une section se replie). Chacun a son visuel, tiré de l'application, et une icône :
   pas commencé, en cours (part = avancement moyen de la classe ou du groupe), terminé par tous. L'avancement vient de la Centrale.

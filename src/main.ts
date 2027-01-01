@@ -1,4 +1,6 @@
 import "./style.css";
+import { boutonExoHtml, initExo } from "./exopanneau";
+import { chargerExos } from "./exos";
 import { store, loadLocal, type Tool } from "./store";
 import { enterIsolation, exitIsolation, isIsolated } from "./canvas";
 import { initCanvas, setTool, zoomBy, zoomToFit, zoomToWidth, view, cancelInteraction, deleteActiveAnchor, insertImageNode, isTyping, finishPen } from "./canvas";
@@ -443,6 +445,7 @@ function partiesAuCentre() {
   droite.prepend(...gauche.querySelectorAll('[data-act="undo"], [data-act="redo"]'));   // la place de gauche revient aux onglets
   gauche.insertAdjacentHTML("afterbegin", accueilHtml());
   centre.innerHTML = partiesHtml("fichestudio");
+  droite.insertAdjacentHTML("beforeend", boutonExoHtml());
   bar.append(gauche, centre, droite);
   brancherEntete(bar);
 }
@@ -629,6 +632,7 @@ function initResizers() {
 async function start() {
   buildToolbar();
   buildTopbar();
+  initExo();
   initPresentSpace(openFile);
   initVueAtelier(openFile);
   initGestionnaire(openFile);
@@ -673,6 +677,7 @@ async function start() {
     if (m) banner.innerHTML = `Modification du gabarit <b>${m.name.replace(/</g, "&lt;")}</b> — ajouté à chaque partie des feuilles qui l'utilisent. <button>Terminer</button>`;
     banner.querySelector("button")?.addEventListener("click", () => { store.editingMaster = null; store.emit("change"); });
   });
+  if (centraleApi) chargerExos().catch(() => {});   // point sur « Exercice » ; ailleurs, la liste est lue à la première ouverture
   checkLinks();
   status("Prêt. Glissez un fichier .af ou une image sur la page.");
   void ouvrirDepuisLien();

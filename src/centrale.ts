@@ -13,6 +13,8 @@ export interface CentraleDonnees { classes: CentraleClasse[]; cours: CentraleCou
 const m = location.pathname.match(/^(.*)\/admin\/appli\.php\//);
 /** Adresse de l'API, ou null quand FicheStudio n'est pas servi par une Centrale. */
 export const centraleApi: string | null = m ? `${m[1]}/api/fichestudio.php` : null;
+/** API publique de la Centrale (lecture seule, sans connexion) : celle qui sert FicheStudio, sinon celle du collège. */
+export const apiPublique = (nom: string) => (centraleApi ? centraleApi.replace(/fichestudio\.php$/, nom) : `https://technoversailles.alwaysdata.net/api/${nom}`);
 /** Espace enseignant de la Centrale (retour à la feuille d'appel), ou null hors Centrale. */
 export const centraleAdmin: string | null = m ? `${m[1]}/admin/` : null;
 
@@ -156,7 +158,8 @@ function alerte() {
       + `<button type="button" style="font:inherit;padding:4px 10px;border-radius:7px;border:0;background:#fff;color:#b3261e;cursor:pointer">Se reconnecter</button>`
     : `<span>⚠ Centrale injoignable : repères pas encore enregistrés (${quoi}, nouvel essai toutes les 10 s).</span>`;
   el.querySelector("button")?.addEventListener("click", () => { window.open(centraleAdmin!, "_blank"); });
-  (document.fullscreenElement ?? document.body).appendChild(el);
+  const plein = document.fullscreenElement;   // la présentation met toute la page en plein écran
+  (plein && plein !== document.documentElement ? plein : document.body).appendChild(el);
 }
 if (centraleApi) {
   document.addEventListener("fullscreenchange", alerte);   // l'alerte suit l'élément plein écran

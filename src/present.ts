@@ -5,6 +5,8 @@ import { Projector } from "./projector";
 import { fitText, oneAnswer, stepsHtml } from "./textfs";
 import { ordreFeuilles } from "./layerpages";
 import { store } from "./store";
+import { aExo, basculerExo, exoOuvert, ICONE_EXO, suivrePage } from "./exopanneau";
+import { chargerExos } from "./exos";
 import { renderPage } from "./render";
 import { findNode, IDENTITY, walk, type GroupNode, type Mat, type Page, type SceneNode, type Vec, isCorrection } from "./model";
 import { apply, boxOfPoints, mul, shapeToSubpaths, subpathsBox, transformBox } from "./geom";
@@ -195,7 +197,8 @@ class Presenter {
     this.linksG = this.root.querySelector(".links")!;
     this.pinG = this.root.querySelector(".pin")!;
     this.bar = this.root.querySelector(".pbar")!;
-    this.root.requestFullscreen?.().catch(() => { /* refusé : on reste dans la fenêtre */ });
+    // toute la page : le panneau de l'exercice reste visible à côté de la feuille
+    document.documentElement.requestFullscreen?.().catch(() => { /* refusé : on reste dans la fenêtre */ });
     window.addEventListener("keydown", this.onKey, true);
     window.addEventListener("keyup", this.onKeyUp, true);
     window.addEventListener("resize", this.onResize);
@@ -205,6 +208,8 @@ class Presenter {
     this.svg.addEventListener("pointercancel", this.onUp);
     this.svg.addEventListener("wheel", this.onWheel, { passive: false });
     this.root.addEventListener("pointermove", this.wake);
+    for (const t of ["exos", "exo-panneau"]) document.addEventListener(t, this.onExos);
+    chargerExos().catch(() => { /* hors connexion : pas de point sur le bouton */ });
     this.onResize();
     this.load();
     this.hint("→ / Espace : étape suivante · Espace maintenu ou bouton du milieu : déplacer · clic sur « ressource 9 » : la ressource (↩ pour revenir) · clic sur un bloc ou rectangle tracé : plein écran · rectangle tracé vers la gauche : dézoom · molette : zoom · P stylo · M surligneur · A flèche · G gomme · J repère de fin de cours · Échap : quitter");
@@ -216,14 +221,18 @@ class Presenter {
     window.removeEventListener("keydown", this.onKey, true);
     window.removeEventListener("keyup", this.onKeyUp, true);
     window.removeEventListener("resize", this.onResize);
+    for (const t of ["exos", "exo-panneau"]) document.removeEventListener(t, this.onExos);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     this.root.remove();
     cancelAnimationFrame(this.anim);
     store.pageIndex = this.pageIndex;
     store.emit("change");
     current = null;
+    suivrePage(null);
     this.onClose?.();
   };
+
+  onExos = () => this.renderBar();
 
   get key() { return this.board !== null ? `board:${this.board}` : store.doc.pages[this.pageIndex]?.id ?? "?"; }
   get page(): Page | null { return this.board !== null ? null : store.doc.pages[this.pageIndex] ?? null; }
@@ -293,6 +302,7 @@ class Presenter {
       this.pendingShown = null;
       this.applySteps();
     }
+    if (this.board === null) suivrePage(this.pageIndex);
     this.drawInk();
     this.buildLinks();
     this.setView(this.fitRect(this.sheetRect()), false);
@@ -1191,8 +1201,9 @@ class Presenter {
       a: () => this.setTool("arrow"), g: () => this.setTool("eraser"), e: () => this.setTool("eraser"),
       z: () => { this.autoZoom = !this.autoZoom; this.renderBar(); },
       b: () => this.toggleBoard(), delete: () => this.clearInk(),
+      x: () => basculerExo(),
       n: () => this.toggleBlack(), k: () => this.toggleFreeze(),
-      f: () => (document.fullscreenElement ? document.exitFullscreen() : this.root.requestFullscreen()).catch(() => {}),
+      f: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}),
     };
     if (act[k]) { e.preventDefault(); act[k](); }
   };
@@ -1259,6 +1270,7 @@ class Presenter {
       ${big("board", IC.board, "Tableau", this.board !== null ? `<i class="dot"></i>` : "")}
       <span class="vsep"></span>
       <button class="big pinb ${this.tool === "pin" ? "open" : ""}" data-a="pin" title="Repère de fin de cours : cliquez sur la feuille à l'endroit où la classe s'arrête. Un repère daté par cours (les précédents restent) ; cliquez sur une épingle pour la renommer ou la supprimer, glissez-la pour la déplacer (J)">${ic(IC.pin)}<span>Repère</span></button>
+      <button class="big ${exoOuvert() ? "open" : ""}" data-a="exo" title="Exercice sur ordinateur de la feuille (NetSim, TechnoStudio, Établi 3D), à côté de la fiche (X)">${ic(ICONE_EXO)}${aExo(this.pageIndex) ? `<i class="dot"></i>` : ""}<span>Exercice</span></button>
       <button class="big ${this.proj?.alive ? "open" : ""}" data-a="proj" title="Double vue : interface sur cet écran, projection plein écran sur le vidéoprojecteur">${ic(IC.proj)}<span>Projeter</span></button>
       <button class="big" data-a="fs" title="Plein écran (F)">${ic(IC.fs)}<span>Écran</span></button>
       ${this.retour ? `<button class="big" data-a="retour" title="Revenir à la feuille d'appel de la Centrale (l'avancement de la classe est enregistré)">${ic(IC.retour)}<span>Feuille d'appel</span></button>` : ""}
@@ -1284,7 +1296,8 @@ class Presenter {
         text: () => (this.textMode ? this.closeText() : this.openText("step")),
         pin: () => this.setTool(this.tool === "pin" ? "pointer" : "pin"),
         proj: () => (this.proj?.alive ? this.stopProjection() : this.openProjection()),
-        fs: () => (document.fullscreenElement ? document.exitFullscreen() : this.root.requestFullscreen()).catch(() => {}),
+        fs: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}),
+        exo: () => basculerExo(),
         quit: () => this.close(),
         retour: () => this.retour?.(),
       } as Record<string, () => void>)[a ?? ""]?.();

@@ -5,7 +5,7 @@ import type { CentraleAtelier, SuiviAtelier } from "./centrale";
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
 /** Logos des chartes : mêmes dessins que LOGOS_APPS de la Centrale (lib/commun.php), à modifier ensemble. */
-const LOGOS: Record<string, string> = {
+export const LOGOS: Record<string, string> = {
   netsim: `<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M7 20L14 7l7 13z" fill="none" stroke="#6c7a99" stroke-width="2"/><circle cx="14" cy="7" r="4" fill="#5f7fd6"/><circle cx="7" cy="20" r="4" fill="#2fa866"/><circle cx="21" cy="20" r="4" fill="#e39a14"/></svg>`,
   etabli3d: `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#2f9a72" stroke-width="2.4" stroke-linejoin="round"><path d="M16 3 28 9.5v13L16 29 4 22.5v-13z"/><path d="M4 9.5 16 16l12-6.5M16 16v13"/></svg>`,
   technostudio: `<svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#2F57A1"/><path d="M120 176h272M256 176v208" stroke="#fff" stroke-width="28" stroke-linecap="round"/><circle cx="120" cy="176" r="30" fill="#F5C400"/><circle cx="392" cy="176" r="30" fill="#fff"/><circle cx="256" cy="384" r="34" fill="#fff"/></svg>`,
@@ -57,7 +57,7 @@ export function exercicesHtml(liste: CentraleAtelier[], cible: string, noms: Rec
         <summary><span class="ex-logo">${logo(app)}</span><b>${esc(noms[app] ?? app)}</b> <small>${l.length} exercice${l.length > 1 ? "s" : ""}${suivi ? ` · ${vus || "aucun"} commencé${vus > 1 ? "s" : ""}` : ""}</small></summary>
         <ul class="ex-grille">${l.map((a) => {
           const s = a.suivi?.[cible];
-          return `<li title="${esc(`${a.titre} · ${detail(s)}`)}"><span class="ex-v">${visuelHtml(a)}${iconeHtml(a, cible)}</span><b>${esc(a.titre)}</b>${s ? `<small>${suiviTexte(s)}</small>` : ""}</li>`;
+          return `<li data-exocle="${esc(a.cle)}" role="button" tabindex="0" title="${esc(`${a.titre} · ${detail(s)}\nOuvrir à côté`)}"><span class="ex-v">${visuelHtml(a)}${iconeHtml(a, cible)}</span><b>${esc(a.titre)}</b>${s ? `<small>${suiviTexte(s)}</small>` : ""}</li>`;
         }).join("")}</ul></details>`;
     }).join("")}`;
 }

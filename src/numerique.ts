@@ -2,10 +2,9 @@
 // fichier .json, mis en face des étapes papier. Le document en garde une copie : la vue marche aussi hors connexion.
 import type { AtelierNumerique, SheetKind } from "./model";
 import type { Etape, Feuille } from "./etapes";
-import { centraleApi } from "./centrale";
+import { apiPublique } from "./centrale";
 
-/** API publique de la Centrale (lecture seule, sans connexion) : celle qui sert FicheStudio, sinon celle du collège. */
-const API = centraleApi ? centraleApi.replace(/fichestudio\.php$/, "atelier-fichier.php") : "https://technoversailles.alwaysdata.net/api/atelier-fichier.php";
+const API = apiPublique("atelier-fichier.php");
 
 export interface NumeriqueListe { id: string; titre: string; niveau?: string; version: number }
 
@@ -53,12 +52,14 @@ export function planNumerique(json: unknown): AtelierNumerique {
 type FeuilleNum = AtelierNumerique["feuilles"][number];
 const LETTRE_FS: Partial<Record<SheetKind, string>> = { fiche: "P", synthese: "S", eval: "E", ressource: "R" };
 
-/** Feuille numérique d'une feuille papier : même type et même numéro (P03 ↔ P3 ; SEGPA_P01 ↔ S·P1). */
-export function feuilleNumerique(n: AtelierNumerique | undefined, f: Feuille): FeuilleNum | null {
+/** Code TechnoStudio d'une feuille papier : même type et même numéro (P03 → P3 ; SEGPA_P01 → S·P1). */
+export function codeFeuille(f: Feuille): string | null {
   const num = f.nom.match(/(\d+)\D*$/)?.[1], l = LETTRE_FS[f.kind];
-  if (!n || !l) return null;
-  // « SEGPA_EVAL » sans numéro : la première
-  return n.feuilles.find((x) => x.code === `${f.segpa ? "S·" : ""}${l}${num ? +num : 1}`) ?? null;
+  return l ? `${f.segpa ? "S·" : ""}${l}${num ? +num : 1}` : null;   // « SEGPA_EVAL » sans numéro : la première
+}
+export function feuilleNumerique(n: AtelierNumerique | undefined, f: Feuille): FeuilleNum | null {
+  const code = codeFeuille(f);
+  return (code && n?.feuilles.find((x) => x.code === code)) || null;
 }
 
 /** Question numérique de même numéro ; à défaut, une de ses sous-questions (1.1 pour 1), ou celle qui la contient :

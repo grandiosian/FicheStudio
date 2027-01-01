@@ -244,8 +244,13 @@ export interface Doc {
    *  chaque fiche telle qu'Affinity l'a donnée (`fiches.ts`) : une fiche qui n'a plus la sienne a été retouchée ici ; version du lecteur. */
   source?: { name: string; dir?: string; importedAt: number; fiches?: Record<string, string>; lecteur?: number };
   /** Vue de l'atelier : ce que l'enseignant a corrigé ou relié (les étapes, elles, sont relues sur les feuilles). */
-  atelier?: { supports?: Record<string, string>; numerique?: AtelierNumerique };
+  atelier?: { supports?: Record<string, string>; numerique?: AtelierNumerique;
+    /** Exercices sur ordinateur gardés avec une feuille (nom de la feuille → exercices), ouverts à côté de la fiche. */
+    exercices?: Record<string, ExerciceOrdi[]> };
 }
+
+/** Exercice d'une application (catalogue de la Centrale) ; activite : vide pour l'atelier entier. */
+export interface ExerciceOrdi { app: string; atelier: string; activite: string; titre: string }
 
 /** Version numérique reliée au document : copie du plan de l'atelier, pour le montrer même hors connexion. */
 export interface AtelierNumerique {

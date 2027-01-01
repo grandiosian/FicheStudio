@@ -4,6 +4,7 @@
 import { saveLocal, store } from "./store";
 import { atelierVide, titreAtelier } from "./etapes";
 import type { Doc } from "./model";
+import { boutonExoHtml } from "./exopanneau";
 import { accueilCentrale, centraleAdmin } from "./centrale";
 
 export type Partie = "ateliers" | "atelier" | "fichestudio" | "presentation";
@@ -73,7 +74,7 @@ export const accueilHtml = () => (centraleAdmin
 
 /** Barre du haut d'une partie, la même que dans l'éditeur : Accueil à gauche, parties au centre, état à droite. */
 export const enteteHtml = (p: Partie, droite = "") =>
-  `<header class="ps-head"><div class="ps-g">${accueilHtml()}</div>${partiesHtml(p)}<div class="ps-g ps-d">${droite}</div></header>`;
+  `<header class="ps-head"><div class="ps-g">${accueilHtml()}</div>${partiesHtml(p)}<div class="ps-g ps-d">${droite}${boutonExoHtml()}</div></header>`;
 
 /** Branche la barre contenue dans `root` ; `accueil` remplace l'action par défaut. */
 export function brancherEntete(root: HTMLElement, o: { accueil?: () => void } = {}) {

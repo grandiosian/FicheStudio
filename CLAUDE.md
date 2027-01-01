@@ -51,6 +51,7 @@ Pas de tests automatisés : vérifier dans le navigateur (voir « Vérifier » p
 | `charte*.ts`, `competences.ts`, `templates.ts`, `library.ts` | Charte des ateliers, compétences du programme, variables `{{…}}`, blocs |
 | `vueclasses.ts` | Présentation, vue « Toutes les classes » (ateliers × classes, lecture seule). `tauxDe` : seul calcul du pourcentage d'une classe ; augmenter `LECTURE` quand `countSteps` compte autrement |
 | `exercices.ts` | Présentation : exercices des applications (sans fiche papier) rangés par application, icône de progression (`suivi`, calculé par la Centrale). Visuels : `public/exercices/<app>/<id>.webp` (320 × 240) ; un exercice sans image montre le logo de son application |
+| `exos.ts`, `exopanneau.ts` | Exercice sur ordinateur à côté de la fiche : `exos.ts` trouve ceux d'une feuille (texte de la feuille, atelier TechnoStudio relié, `doc.atelier.exercices`) et leur adresse ; `exopanneau.ts` partage l'écran (`--exo-w`, classes `exo-ouvert` et `exo-etroit` : tout écran fixe ajouté doit en tenir compte). La présentation met toute la page en plein écran, pour que le panneau reste visible |
 | `present*.ts`, `projector.ts`, `textfs.ts` | Mode présentation, double vue (vidéoprojecteur), corrigé plein écran |
 
 `vite.config.ts` ajoute des points d'accès **de développement seulement** sous `/__localdocs/`

@@ -5,6 +5,8 @@ import { SHEET_KINDS, type Doc } from "./model";
 import { renderPage } from "./render";
 import { atelierVide, fines, lireAtelier, niveauAtelier, supportGlobal, SUPPORTS, titreAtelier, type Etape, type Feuille, type Seance, type Support } from "./etapes";
 import { chargerNumerique, etapeNumerique, feuilleNumerique, lienNumerique, listerNumeriques, planNumerique } from "./numerique";
+import { chargerExos, exoEtape, exosDe, NOMS } from "./exos";
+import { ICONE_EXO, ouvrirExo } from "./exopanneau";
 import { docBrowser } from "./docbrowser";
 import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation";
 
@@ -43,7 +45,10 @@ export function openVueAtelier() {
   };
   const minis = new Map<string, string>();   // miniatures : dessinées une fois par ouverture
   const off = store.on((why) => { if (why === "doc") minis.clear(); if (why !== "selection" && why !== "live") draw(); });
-  const close = () => { off(); root.remove(); window.removeEventListener("keydown", onKey, true); sortir(); };
+  const surExos = () => draw();
+  document.addEventListener("exos", surExos);
+  chargerExos().catch(() => { /* hors connexion : pas de bouton d'exercice */ });
+  const close = () => { off(); document.removeEventListener("exos", surExos); root.remove(); window.removeEventListener("keydown", onKey, true); sortir(); };
   entrer("atelier", close);
   const draw = () => { if (root.isConnected) render(root, close, minis); };
   window.addEventListener("keydown", onKey, true);
@@ -126,6 +131,12 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
   const niveau = niveauAtelier(doc);
   const titre = titreAtelier(doc);
 
+  const exos = new Map(feuilles.map((f) => [f, exosDe(f)])), boutons: { f: Feuille; x: ReturnType<typeof exoEtape> }[] = [];
+  /** Exercice de l'étape, à ouvrir à côté ; sur les sous-questions quand il y en a. */
+  const boutonExo = (e: Etape, f: Feuille) => {
+    const x = e.sous.length ? null : exoEtape(e, f, exos.get(f) ?? []);
+    return x ? `<button class="va-exo" data-exo="${boutons.push({ f, x }) - 1}" title="${esc(`Ouvrir à côté : ${x.titre} (${NOMS[x.app] ?? x.app})`)}">${svg(ICONE_EXO)}Exercice</button>` : "";
+  };
   const etape = (e: Etape, f: Feuille, prof = 0): string => {
     if (!reste(e)) return "";
     const g = supportGlobal(e), fn = feuilleNumerique(n, f), en = etapeNumerique(fn, e), corrige = !!doc.atelier?.supports?.[e.cle];
@@ -134,7 +145,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
         ${g ? "" : `<option value="" selected>Plusieurs</option>`}${ORDRE.map((s) => `<option value="${s}" ${s === g ? "selected" : ""}>${SUPPORTS[s].court}</option>`).join("")}
         ${corrige ? `<option value="auto">↺ Comme sur la feuille</option>` : ""}</select>
       <button class="va-txt" data-aller="${esc(f.id)}" data-node="${esc(e.node)}" title="Voir l'étape sur la feuille"><b>${esc(e.num)}</b> ${esc(e.titre)}</button>
-      <span class="va-tags">${e.outils.map((o) => `<span class="va-outil">${esc(o)}</span>`).join("")}${e.ressources.map((r) => `<span class="va-res">R${esc(r)}</span>`).join("")}</span>
+      <span class="va-tags">${boutonExo(e, f)}${e.outils.map((o) => `<span class="va-outil">${esc(o)}</span>`).join("")}${e.ressources.map((r) => `<span class="va-res">R${esc(r)}</span>`).join("")}</span>
       ${n ? `<span class="va-num ${en ? (en.ordi ? "manip" : "oui") : "non"}" title="${esc(en ? `Dans la version numérique (${fn!.code}) : ${en.titre || en.type}` : fn ? "Pas de question de ce numéro dans la version numérique" : "Cette feuille n'est pas dans la version numérique")}">${en ? (en.ordi ? "✓ à programmer" : "✓ en ligne") : e.sous.length ? "" : "—"}</span>` : ""}
       ${e.sous.length ? `<ul>${e.sous.map((x) => etape(x, f, prof + 1)).join("")}</ul>` : ""}</li>`;
   };
@@ -185,6 +196,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
   on('[data-k="maj"]', () => void relier(() => chargerNumerique(n!.id)));
   on("[data-f]", (el) => { filtre = el.dataset.f as Filtre; render(root, close, minis); });
   on("[data-seance]", (el) => root.querySelector(`#va-s${el.dataset.seance}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  on("[data-exo]", (el) => { const b = boutons[+el.dataset.exo!]; ouvrirExo(b.x, b.f); });
   on("[data-aller]", (el) => {
     const f = toutes.find((x) => x.id === el.dataset.aller)!;
     aller("fichestudio");

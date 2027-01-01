@@ -1038,3 +1038,45 @@ button.va-txt:hover { text-decoration: underline; }
 .merge-grid span { min-height: 16px; border: 1px solid var(--line); border-radius: 2px; background: #1b1f27; cursor: cell; }
 .merge-grid span:hover { border-color: #5b8def; }
 .merge-grid span.on { background: #2f57a1; border-color: #5b8def; }
+
+/* ---------- exercice sur ordinateur à côté de la fiche : l'écran partagé en deux ---------- */
+html.exo-ouvert body { margin-right: var(--exo-w); }
+html.exo-ouvert :is(#present, #pspace, #atelier, #ateliers, .modal) { right: var(--exo-w); }
+#exo { position: fixed; top: 0; right: 0; bottom: 0; width: var(--exo-w); z-index: 210; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); color: var(--text); }
+#exo [hidden] { display: none; }
+#exo > header { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--line); }
+#exo svg { width: 18px; height: 18px; flex: none; }
+#exo header > div > button > svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.exo-onglets { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 5px; max-height: 74px; overflow: auto; }
+.exo-onglets button { display: inline-flex; align-items: center; gap: 6px; height: 34px; max-width: 260px; padding: 0 10px; border-radius: 8px; font-weight: 600; }
+.exo-onglets button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exo-logo { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 2px; border-radius: 5px; background: #fff; }
+.exo-outils { flex: none; display: flex; gap: 4px; }
+.exo-outils button { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 8px; }
+.exo-corps { flex: 1; min-height: 0; position: relative; }
+.exo-corps iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.exo-info { position: absolute; inset: 0; overflow: auto; padding: 14px 16px; font-size: 14px; }
+.exo-info h4 { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: 14px; }
+.exo-info ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 8px; }
+.exo-info li button { width: 100%; padding: 7px 10px; text-align: left; } .exo-info li small { color: var(--muted); }
+.exo-info li.sous { padding-left: 14px; }
+.exo-cherche { width: 100%; padding: 8px 10px; font-size: 14px; } .exo-vide { margin: 0 0 12px; color: var(--muted); } .exo-err { color: var(--danger); }
+.exo-sep { position: absolute; z-index: 2; top: 0; bottom: 0; left: -4px; width: 9px; cursor: col-resize; touch-action: none; }
+.exo-sep:hover, .exo-glisse .exo-sep { background: var(--accent); opacity: .7; }
+html.exo-glisse iframe { pointer-events: none; } html.exo-glisse { cursor: col-resize; user-select: none; }
+.exo-b { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; white-space: nowrap; }
+.exo-b svg, .va-exo svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.exo-b.a-exo::after { content: ""; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: #02c731; box-shadow: 0 0 0 2px var(--panel); }
+.va-exo { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; font-size: 12px; font-weight: 600; white-space: nowrap; border-color: var(--accent); } .va-exo svg { width: 15px; height: 15px; }
+li[data-exocle] { cursor: pointer; } li[data-exocle]:hover, li[data-exocle]:focus-visible { outline: 2px solid var(--accent); }
+/* moins de place à gauche : panneaux de l'éditeur rangés, barres resserrées */
+html.exo-etroit body { grid-template-columns: 44px 0 minmax(0, 1fr) 0; }
+html.exo-etroit :is(#left, #right, .resizer, .ps-accueil span, .exo-b span, .ps-sync) { display: none; }
+html.exo-etroit .parties button { padding: 0 8px; } html.exo-etroit .parties button:not(.ici, [data-partie="atelier"]) span { display: none; }
+html.exo-etroit .parties [data-partie="atelier"] { width: 150px; }
+html.exo-etroit .ps-body { grid-template-columns: 210px minmax(0, 1fr); }
+html.exo-etroit #present .pbar { flex-wrap: wrap; justify-content: center; max-width: calc(100% - 16px); width: max-content; }
+html.exo-etroit #present .pbar :is(button.big, button.big.step) { width: 37px; min-width: 0; height: 42px; padding: 0; } html.exo-etroit #present .pbar button.big span { display: none; }
+html.exo-etroit #present .pbar button.big svg { width: 24px; height: 24px; } html.exo-etroit #present .pbar .vsep { display: none; }
+html.exo-etroit #present .pbar { gap: 3px; padding: 5px 8px; } html.exo-etroit #present .pbar .pinfo { min-width: 64px; } html.exo-etroit #present .phint { width: 90%; }
+html.exo-etroit #topbar :is([data-act="zin"], [data-act="zout"], #zoom) { display: none; }

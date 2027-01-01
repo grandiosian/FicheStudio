@@ -196,6 +196,13 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
 - **Atelier choisi** : l'atelier ouvert (dans Mes ateliers, FicheStudio ou ici) est toujours en tête de Présentation, prêt à
   présenter, même s'il n'est pas dans la liste de la classe. La carte dit s'il est enregistré sur la Centrale, et propose les
   classes de son niveau quand une autre est choisie (la classe n'est jamais changée d'office : l'avancement est noté pour elle).
+- **Exercice à côté de la fiche** (bouton « Exercice » des quatre parties, et de la présentation : touche X) : l'écran se partage en
+  deux, la fiche à gauche, l'exercice de NetSim, TechnoStudio ou Établi 3D à droite. L'exercice vient de la feuille
+  (« NetSim, « Brancher la salle » », « NetSim · e4-14 et e4-15 »), sinon de l'atelier TechnoStudio relié (P03 → feuille P3) ;
+  « Autre… » liste tous les exercices de la Centrale, et l'épingle garde celui qui est choisi avec la feuille. Un point vert signale
+  une feuille qui a un exercice ; dans Atelier, chaque étape sur PC a son bouton. La séparation se déplace (double-clic : moitié-moitié),
+  ↗ ouvre l'exercice dans un onglet. Depuis la Centrale, il s'ouvre avec un élève de test (interrupteur Élève | Enseignant), jamais avec
+  un vrai élève ; ailleurs, en visiteur. En double vue, l'exercice reste sur l'écran de l'enseignant.
 - **Exercices sur les applications** (sous les ateliers de la classe) : les ateliers du niveau sans fiche papier, rangés par
   application (NetSim, Établi 3D, TechnoStudio ; une section se replie). Chacun a son visuel, tiré de l'application, et une icône :
   pas commencé, en cours (part = avancement moyen de la classe ou du groupe), terminé par tous. L'avancement vient de la Centrale.

@@ -35,6 +35,7 @@ Pas de tests automatisés : vérifier dans le navigateur (voir « Vérifier » p
 | `render.ts` | Document → SVG (canevas, présentation, vignettes, exports) |
 | `textlayout.ts` | Composition du texte calée sur Affinity (`layoutText`, `fontMetrics`) |
 | `textedit.ts` | Édition de texte en place (contentEditable superposé, aligné sur la composition) |
+| `panneaux.ts` | Largeur, masquage et agrandissement des deux panneaux (classes `sans-left` / `sans-right` du `body`, seules à les cacher, y compris quand l'exercice à côté prend la place) |
 | `panels.ts` | Panneaux gauche (feuilles, calques) et droit (propriétés en sections repliables `psec`) |
 | `io/afread.ts` | Lecture du binaire `.af` (archive, flux « Ks ») |
 | `io/afimport.ts` | `.af` → `Doc` (formes, courbes, textes, images liées, masques, styles) |

@@ -99,6 +99,10 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   renommer, masquer, verrouiller, et pour un calque : appliquer / remplacer / retirer un modèle de la charte.
 - **Sélection multiple dans Calques** : clic, puis Maj + clic = toutes les lignes entre les deux
   (un calque replié apporte son contenu) ; ⌘/Ctrl + clic ajoute ou retire un élément.
+- **Panneaux de gauche et de droite** : les languettes posées au bord de la feuille masquent complètement un panneau
+  et le réaffichent (touches **G** et **D**), ou l'agrandissent et lui rendent sa largeur ; chaque côté est indépendant
+  et le choix est retenu. Un exercice ouvert à côté range les panneaux quand la place manque : la languette en rouvre
+  un à la fois, et tout revient comme avant à sa fermeture.
 - **Panneau droit** : section **Exporter** en haut (enregistrer, PDF, PDF en série, imprimer, SVG,
   Affinity), propriétés de la sélection en dessous.
 - **Documents** (Fichier › Documents…) : explorateur de tous les fichiers .af (sous-dossiers compris)

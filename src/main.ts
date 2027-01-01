@@ -3,6 +3,7 @@ import { boutonExoHtml, initExo } from "./exopanneau";
 import { chargerExos } from "./exos";
 import { store, loadLocal, type Tool } from "./store";
 import { enterIsolation, exitIsolation, isIsolated } from "./canvas";
+import { basculerPanneau, initPanneaux } from "./panneaux";
 import { initCanvas, setTool, zoomBy, zoomToFit, zoomToWidth, view, cancelInteraction, deleteActiveAnchor, insertImageNode, isTyping, finishPen } from "./canvas";
 import { loadCharteInit, prefsDialog } from "./prefs";
 import { hasCharteMasters, updateCharteMasters } from "./charte";
@@ -568,6 +569,8 @@ function onKey(e: KeyboardEvent) {
     if (isIsolated()) exitIsolation(); else enterIsolation(store.selection.length ? store.selection : [store.layer().id]);
     return;
   }
+  // G, D : masquer ou afficher le panneau de gauche, de droite
+  if ((k === "g" || k === "d") && !e.shiftKey && !e.altKey && !e.repeat) { e.preventDefault(); basculerPanneau(k === "g" ? "left" : "right"); return; }
   const arrows: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
   if (arrows[k]) {
     e.preventDefault();
@@ -577,54 +580,6 @@ function onKey(e: KeyboardEvent) {
   }
   const t = TOOL_GROUPS.flatMap((g) => g.items).find((it) => it.tool && it.key?.toLowerCase() === k);
   if (t?.tool) setTool(t.tool);
-}
-
-// ------------------------------------------------------------------ panneaux redimensionnables
-
-function initResizers() {
-  const LIMITS = { left: [170, 520, 230], right: [240, 600, 300] } as const;
-  const set = (side: "left" | "right", w: number) => {
-    const [min, max] = LIMITS[side];
-    w = Math.round(Math.max(min, Math.min(max, w)));
-    document.body.style.setProperty(`--${side}-w`, `${w}px`);
-    try { localStorage.setItem(`fs-${side}-w`, String(w)); } catch { /* stockage indisponible */ }
-    place();
-  };
-  // poignées hors des panneaux (dont le contenu déborde masqué), posées sur leur bordure
-  const handles: [HTMLElement, HTMLElement, "left" | "right"][] = [];
-  const place = () => {
-    for (const [h, panel, side] of handles) {
-      const r = panel.getBoundingClientRect();
-      Object.assign(h.style, { top: `${r.top}px`, height: `${r.height}px`, left: `${(side === "left" ? r.right : r.left) - 4}px` });
-    }
-  };
-  window.addEventListener("resize", place);
-  for (const side of ["left", "right"] as const) {
-    try { const v = localStorage.getItem(`fs-${side}-w`); if (v) set(side, +v); } catch { /* idem */ }
-    const panel = $(`#${side}`);
-    const h = document.createElement("div");
-    h.className = "resizer";
-    h.title = "Glisser pour élargir · double-clic : largeur par défaut";
-    document.body.appendChild(h);
-    handles.push([h, panel, side]);
-    h.onpointerdown = (e) => {
-      e.preventDefault();
-      h.setPointerCapture(e.pointerId);
-      h.classList.add("drag");
-      document.body.classList.add("resizing");
-      const x0 = e.clientX, w0 = panel.getBoundingClientRect().width;
-      h.onpointermove = (ev) => set(side, side === "left" ? w0 + ev.clientX - x0 : w0 - (ev.clientX - x0));
-      h.onpointerup = () => {
-        h.onpointermove = null;
-        h.classList.remove("drag");
-        document.body.classList.remove("resizing");
-        window.dispatchEvent(new Event("resize"));
-        zoomToFit(); // la page reste entièrement visible
-      };
-    };
-    h.ondblclick = () => { set(side, LIMITS[side][2]); window.dispatchEvent(new Event("resize")); zoomToFit(); };
-  }
-  requestAnimationFrame(place);
 }
 
 // ------------------------------------------------------------------ démarrage
@@ -658,7 +613,7 @@ async function start() {
     }
   });
   window.addEventListener("beforeunload", () => closeTextEditor());
-  initResizers();
+  initPanneaux();
   document.addEventListener("pdf-dialog", (e) => pdfDialog(!!(e as CustomEvent).detail?.series));
   document.addEventListener("cadrer", () => zoomToFit());
   document.addEventListener("status", (e) => status(String((e as CustomEvent).detail)));

@@ -118,6 +118,16 @@ export function zoomToFit() {
   applyView();
 }
 
+/** Change la place donnée à la feuille : une page entière à l'écran y reste, un détail zoomé ne bouge pas. */
+export function changerPlace(change: () => void) {
+  const avant = stage.getBoundingClientRect(), p = store.page;
+  const entiere = Math.abs(view.zoom - Math.min((avant.width - 80) / p.width, (avant.height - 80) / p.height)) < 1e-4;
+  change();
+  if (entiere || !avant.width) return zoomToFit();
+  view.x += avant.left - stage.getBoundingClientRect().left;
+  applyView();
+}
+
 /** Page à pleine largeur, haut de page visible. */
 export function zoomToWidth() {
   const r = stage.getBoundingClientRect();

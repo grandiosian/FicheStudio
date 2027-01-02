@@ -429,7 +429,7 @@ function render(root: HTMLElement, redraw: () => void) {
             const part = pages.filter((x) => x.partie === partie), titre = deux && (n === 0 || pages[n - 1].partie !== partie) ? `<tr class="ps-part ${segpa ? "segpa" : parties[partie].evaluation ? "eval" : ""}">
               <td><input type="checkbox" data-part="${partie}" ${part.every((x) => !ex.has(x.key)) ? "checked" : ""} title="Toutes / aucune"></td>
               <td colspan="2">${esc(parties[partie].titre)} <small>${part.length} feuille(s)</small></td>
-              <td>${partie ? `<button data-start-part="${partie}" ${aPresenter(partie).length ? "" : "disabled"} title="Présenter seulement ces feuilles">▶ Présenter ${parties[partie].evaluation ? "cette évaluation" : "la version SEGPA"}</button>` : ""}</td></tr>` : "";
+              <td>${partie ? `<button data-start-part="${partie}" ${aPresenter(partie).length ? "" : "disabled"} title="Présenter seulement ces feuilles">▶ Présenter ${parties[partie].evaluation ? "cette évaluation" : parties[partie].hors ? "ces ressources" : "la version SEGPA"}</button>` : ""}</td></tr>` : "";
             return `${titre}<tr class="${ex.has(key) ? "off" : ""} ${resume?.i === i ? "last" : ""}">
               <td><input type="checkbox" data-sel="${esc(key)}" ${ex.has(key) ? "" : "checked"}></td>
               <td><span class="kind-tag k-${p.kind ?? "fiche"}">${SHEET_KINDS[p.kind ?? "fiche"].prefix}</span> ${esc(p.name)} ${flag}</td>

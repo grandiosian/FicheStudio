@@ -24,6 +24,7 @@ import { booleanOp, BOOL_OPS, type BoolOp } from "./boolean";
 import { viewCenter } from "./canvas";
 import { layerPagesDialog, layerKind } from "./layerpages";
 import { inv } from "./geom";
+import { majPlier } from "./panneaux";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -42,6 +43,7 @@ export function initPanels() {
   // pendant un réglage en direct (sélecteur de couleur), le panneau ne bouge pas
   store.on((why) => { if (why !== "live") refresh(); });
   document.addEventListener("textedit", () => refreshProps());
+  document.addEventListener("feuilles-vues", () => { feuilleVue = ""; refreshPages(); });   // liste rouverte : la feuille choisie y est visible
   refresh();
 }
 
@@ -56,11 +58,7 @@ function refresh() {
 
 // ------------------------------------------------------------------ pages
 
-function goPage(i: number) {
-  store.editingMaster = null;
-  store.pageIndex = i; store.selection = []; store.scope = null; store.activeLayer = null;
-  store.emit("change");
-}
+const goPage = (i: number) => store.allerPage(i);
 
 /** Nouvelle feuille : même format, mêmes parties, même gabarit (barres haut/bas ajoutées d'office). */
 function nextPage(cur: Page, kind: SheetKind = cur.kind ?? "fiche"): Page {
@@ -117,13 +115,15 @@ function refreshPages() {
   const el = $("#pages");
   const haut = el.querySelector(".page-list")?.scrollTop ?? 0;
   el.innerHTML = `
-    <div class="panel-head"><h3>Feuilles</h3>
+    <div class="panel-head"><h3>Feuilles <small class="courante">${esc(store.doc.pages[store.pageIndex]?.name ?? "")}</small></h3>
       <button data-a="add" title="Ajouter une feuille : fiche, ressource, évaluation… (même gabarit et même découpage)">＋ ▾</button>
       <button data-a="dup" title="Dupliquer la feuille">⧉</button>
       <button data-a="del" title="Supprimer la feuille">🗑</button>
-      <button data-a="l2p" title="Calques → feuilles : faire une feuille de chaque calque choisi" ${store.editingMaster ? "disabled" : ""}>⇉</button></div>
+      <button data-a="l2p" title="Calques → feuilles : faire une feuille de chaque calque choisi" ${store.editingMaster ? "disabled" : ""}>⇉</button>
+      <button class="plier" data-plier="feuilles"></button></div>
     <ol class="page-list">${store.doc.pages.map((p, i) => `<li class="${!store.editingMaster && i === store.pageIndex ? "on" : ""}" data-i="${i}"><span class="num">${i + 1}</span><span class="kind-tag k-${p.kind ?? "fiche"}" title="${SHEET_KINDS[p.kind ?? "fiche"].label}">${SHEET_KINDS[p.kind ?? "fiche"].prefix}</span><span class="nm">${esc(p.name)}</span><span class="badge">${(p.sections ?? 1) > 1 ? `✂${p.sections}` : ""}${p.master ? " ▤" : ""}</span></li>`).join("")}</ol>
 `;
+  majPlier();
   // la liste est redessinée à chaque changement : elle reste où elle était, et la feuille choisie reste visible
   const liste = el.querySelector<HTMLElement>(".page-list")!, choisie = liste.querySelector<HTMLElement>("li.on");
   liste.scrollTop = haut;
@@ -434,8 +434,12 @@ function renameInline(li: HTMLElement, node: SceneNode) {
   for (const t of ["click", "dblclick", "mousedown"] as const) inp.addEventListener(t, (e) => e.stopPropagation());
 }
 
+/** Feuille dont les calques sont affichés : en changeant, la liste repart du haut et le calque de la feuille s'ouvre. */
+let calquesDe = "";
 function refreshLayers() {
   const el = $("#layers");
+  const nouvelle = store.page.id !== calquesDe;
+  if (nouvelle) { calquesDe = store.page.id; expanded.add(store.layer().id); }
   for (const id of store.selection) {
     let f = store.find(id);
     while (f) { expanded.add(f.parent.id); f = store.find(f.parent.id); }
@@ -464,7 +468,7 @@ function refreshLayers() {
   };
   for (const l of [...store.page.layers].reverse()) row(l, 0, true);
   el.innerHTML = `
-    <div class="panel-head"><h3>Calques</h3>
+    <div class="panel-head"><h3>Calques <small class="courante">${esc(store.page.name)}</small></h3>
       <button data-a="new" title="Nouveau calque">＋</button>
       <button data-a="corr" title="Calque de correction du calque actif (« …_Corr ») : créé s'il n'existe pas, puis choisi. Le texte y est vert et gras ; il se révèle étape par étape en présentation.">✓ Corr</button>
       <button data-a="duplayer" title="Dupliquer le calque actif (copie complète, placée au-dessus)">⧉</button>
@@ -472,6 +476,7 @@ function refreshLayers() {
       <button data-a="down" title="Descendre">▼</button>
       <button data-a="dellayer" title="Supprimer le calque actif">🗑</button></div>
     <ul class="tree">${rows.join("")}</ul>`;
+  if (nouvelle) el.scrollTop = 0;
   // pastilles de compétences à droite du nom : un clic isole la compétence (sans sélectionner la ligne)
   el.querySelectorAll<HTMLElement>("li .comp-chip").forEach((b) => (b.onclick = (e) => {
     e.stopPropagation();

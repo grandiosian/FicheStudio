@@ -71,17 +71,33 @@ export function separerEvaluations<T>(l: T[], page: (x: T) => Pick<Page, "name" 
   }));
 }
 
-/** Parties à présenter séparément : feuilles de la classe, chaque évaluation, puis la même suite pour la version SEGPA.
- *  `feuilles` : rangs dans le document, dans l'ordre de la correction. */
-export interface Partie { titre: string; segpa: boolean; evaluation: boolean; feuilles: number[] }
+/** Type d'une feuille : d'après son nom, sinon celui choisi dans le document. */
+const typeFeuille = ({ name, kind }: Pick<Page, "name" | "kind">): SheetKind => { const k = layerKind(name); return k === "autre" ? kind ?? "fiche" : SHEET_OF[k]; };
+const copie = (p: Pick<Page, "name">) => /-BIS\d*$|\(\d+\)$/i.test(p.name);   // verso à imprimer
+/** Feuille du déroulé : feuille de travail, synthèse ou évaluation ; ni ressource, ni fiche du professeur, ni copie à imprimer. */
+const duDeroule = (p: Page) => !copie(p) && ["fiche", "synthese", "eval"].includes(typeFeuille(p));
+
+/** Feuille du déroulé avant (-1) ou après (1) la feuille `i`, dans la même version (classe ou SEGPA) ; null au bout.
+ *  Depuis une feuille hors du déroulé (ressource…), la plus proche dans le document. */
+export function feuilleVoisine(pages: Page[], i: number, sens: 1 | -1): number | null {
+  if (!pages[i]) return null;
+  const l = ordreFeuilles(pages).filter((k) => estSegpa(pages[k]) === estSegpa(pages[i]) && duDeroule(pages[k])), ici = l.indexOf(i);
+  if (ici >= 0) return l[ici + sens] ?? null;
+  const cote = l.filter((k) => (k - i) * sens > 0);
+  return cote.length ? (sens > 0 ? Math.min(...cote) : Math.max(...cote)) : null;
+}
+
+/** Parties à présenter séparément : feuilles de la classe (P et S), chaque évaluation, le reste (`hors` du déroulé : ressources,
+ *  fiches du professeur, copies), puis la même suite pour la version SEGPA. `feuilles` : rangs dans le document, dans l'ordre de la correction. */
+export interface Partie { titre: string; segpa: boolean; evaluation: boolean; hors?: boolean; feuilles: number[] }
 export function partiesFeuilles(pages: Page[]): Partie[] {
-  const copie = /-BIS\d*$|\(\d+\)$/i;   // verso à imprimer : reste avec les feuilles de la classe
-  const evaluation = (p: Page) => !copie.test(p.name) && (layerKind(p.name) === "eval" || (layerKind(p.name) === "autre" && p.kind === "eval"));
+  const evaluation = (p: Page) => !copie(p) && typeFeuille(p) === "eval";
   const ordre = ordreFeuilles(pages), out: Partie[] = [];
   for (const segpa of [false, true]) {
-    const l = ordre.filter((i) => estSegpa(pages[i]) === segpa), cours = l.filter((i) => !evaluation(pages[i]));
+    const l = ordre.filter((i) => estSegpa(pages[i]) === segpa), cours = l.filter((i) => duDeroule(pages[i]) && !evaluation(pages[i])), reste = l.filter((i) => !duDeroule(pages[i]));
     if (cours.length) out.push({ titre: segpa ? "Version SEGPA" : "Feuilles de la classe", segpa, evaluation: false, feuilles: cours });
     out.push(...separerEvaluations(l.filter((i) => evaluation(pages[i])), (i) => pages[i]).map((e) => ({ ...e, segpa, evaluation: true })));
+    if (reste.length) out.push({ titre: segpa ? "Ressources SEGPA" : "Ressources et fiches du professeur", segpa, evaluation: false, hors: true, feuilles: reste });
   }
   return out;
 }

@@ -1,6 +1,7 @@
 // Canevas : rendu de la page, navigation, sélection, poignées, outils de dessin.
 import { store } from "./store";
-import { renderPage } from "./render";
+import { renderPage, type RenderOpts } from "./render";
+import { rendrePas } from "./deroule";
 import {
   apply, boxOfPoints, fmt, inv, mul, rotateAt, scaleAt, subpathsToD, translate, type Box,
 } from "./geom";
@@ -51,9 +52,12 @@ export function render() {
   const page = store.page;
   if (page.id !== lastPageId) { lastPageId = page.id; requestAnimationFrame(() => zoomToFit()); }
   const row = store.previewRow !== null ? store.doc.data.rows[store.previewRow] ?? null : null;
-  const { defs: d, body } = renderPage(store.doc, page, { editor: true, row, isolate: currentIsolation() });
+  const opts: RenderOpts = { editor: true, row, isolate: currentIsolation() };
+  const pas = rendrePas(page, opts);   // correction pas à pas : étapes à venir cachées
+  const { defs: d, body } = pas ?? renderPage(store.doc, page, opts);
   defs.innerHTML = d;
   content.innerHTML = body;
+  pas?.poser(content, nodeBox);
   const sh = svg.querySelector("#page-shadow")!;
   sh.setAttribute("width", String(page.width));
   sh.setAttribute("height", String(page.height));

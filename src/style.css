@@ -1212,3 +1212,25 @@ html.exo-etroit #topbar :is([data-act="zin"], [data-act="zout"], #zoom) { displa
 /* place comptée : on retire d'abord ce qui sert le moins (tout reste dans le panneau de droite) */
 @container (max-width: 1290px) { .qb-plans { display: none !important; } }
 @container (max-width: 1160px) { .qb-align { display: none !important; } }
+
+/* déroulé : feuilles (<< >>) et étapes de correction (< >), au bas de la feuille */
+#deroule { position: absolute; z-index: 6; bottom: 5px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; max-width: calc(100% - 52px); padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); box-shadow: 0 4px 14px #0006; }
+#deroule button { flex: none; display: grid; place-items: center; width: 30px; height: 24px; padding: 0; border: 0; background: none; }
+#deroule button:hover:not(:disabled) { background: var(--accent-2); } #deroule button:disabled { opacity: .3; cursor: default; }
+#deroule svg, .plier svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#deroule span { display: flex; align-items: baseline; justify-content: center; gap: 8px; min-width: 110px; padding: 0 6px; white-space: nowrap; overflow: hidden; font-size: 12.5px; }
+#deroule b { overflow: hidden; text-overflow: ellipsis; } #deroule small { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* panneau de gauche : chaque partie se réduit à son titre, l'autre prend la place */
+.plier { display: grid; place-items: center; } .plier svg { width: 12px; height: 12px; }
+#left .tabs .plier { flex: none; width: 26px; padding: 0; }
+.panel-head h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-head h3 .courante { text-transform: none; letter-spacing: 0; color: var(--text); }
+#pages h3 .courante { display: none; } #left.sans-feuilles #pages h3 .courante { display: inline; }
+#left.sans-feuilles .page-list, #left.sans-calques #layers, #left.sans-calques #competences { display: none; }
+#left.sans-feuilles #pages .panel-head { margin-bottom: 0; }
+#left.sans-feuilles #pages .panel-head button:not(.plier) { display: none; }
+#pages { flex: none; } #pages .panel-head button { padding: 1px 3px; }
+#layers .panel-head { flex-wrap: wrap; } #layers .panel-head h3 { flex: 1 0 100%; }   /* le nom de la feuille, puis les boutons */
+#left.sans-calques:not(.sans-feuilles) #pages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#left.sans-calques .page-list { flex: 1; max-height: none; }

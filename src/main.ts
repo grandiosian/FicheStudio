@@ -3,7 +3,8 @@ import { boutonExoHtml, initExo } from "./exopanneau";
 import { chargerExos } from "./exos";
 import { store, loadLocal, type Tool } from "./store";
 import { enterIsolation, exitIsolation, isIsolated } from "./canvas";
-import { basculerPanneau, initPanneaux } from "./panneaux";
+import { basculerPanneau, basculerPartie, initPanneaux } from "./panneaux";
+import { flecheDeroule, initDeroule, pasAPas, vueNormale } from "./deroule";
 import { initCanvas, setTool, zoomBy, zoomToFit, zoomToWidth, view, cancelInteraction, deleteActiveAnchor, insertImageNode, isTyping, finishPen } from "./canvas";
 import { loadCharteInit, prefsDialog } from "./prefs";
 import { hasCharteMasters, updateCharteMasters } from "./charte";
@@ -552,6 +553,7 @@ function onKey(e: KeyboardEvent) {
   if (mod) return;
   if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (!deleteActiveAnchor()) deleteSelection(); return; }
   if (e.key === "Escape") {
+    if (pasAPas() && !isIsolated() && !store.selection.length && !cancelInteraction()) { vueNormale(); return; }
     if (isIsolated() && !store.selection.length && !cancelInteraction()) { exitIsolation(); return; }
     if (!cancelInteraction()) {
       if (!store.selection.length && store.editingMaster) { store.editingMaster = null; store.emit("change"); }
@@ -578,6 +580,11 @@ function onKey(e: KeyboardEvent) {
   const arrows: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
   if (arrows[k]) {
     e.preventDefault();
+    // rien de sélectionné : ← / → suivent le déroulé (un appui : étape de correction, deux appuis rapides : feuille)
+    if (!store.selection.length) {
+      if (arrows[k][0] && !e.shiftKey && !e.altKey) flecheDeroule(arrows[k][0] as 1 | -1, e.repeat, () => partie() === "fichestudio" && !isPresenting() && !isEditingText() && !isTyping() && !store.selection.length);
+      return;
+    }
     const step = (e.shiftKey ? 10 : 1) * (store.doc.dpi / 25.4); // 1 mm, 10 mm avec Maj
     moveSelection(arrows[k][0] * step, arrows[k][1] * step);
     return;
@@ -602,6 +609,7 @@ async function start() {
   if (docs.length) store.restoreTabs(docs, saved!.active, docs.length === saved!.docs.length ? saved!.liens : undefined);
   else store.load(newDoc());
   initCanvas($("#stage"));
+  initDeroule($("#stage"));
   initPanels();
   window.addEventListener("keydown", onKey);
   // glisser-déposer : .af, .fstudio (ou ancien .fiche.json), images
@@ -622,8 +630,9 @@ async function start() {
   document.addEventListener("cadrer", () => zoomToFit());
   document.addEventListener("status", (e) => status(String((e as CustomEvent).detail)));
   // onglets Calques / Compétences (la bibliothèque est dans la fenêtre Modèles)
-  document.querySelectorAll<HTMLElement>("#left .tabs button").forEach((b) => (b.onclick = () => {
-    document.querySelectorAll<HTMLElement>("#left .tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll<HTMLElement>("#left .tabs [data-tab]").forEach((b) => (b.onclick = () => {
+    basculerPartie("calques", false);
+    document.querySelectorAll<HTMLElement>("#left .tabs [data-tab]").forEach((x) => x.classList.toggle("on", x === b));
     $("#layers").hidden = b.dataset.tab !== "layers";
     $("#competences").hidden = b.dataset.tab !== "competences";
     if (b.dataset.tab === "competences") refreshCompetencesPanel();

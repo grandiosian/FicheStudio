@@ -225,6 +225,13 @@ class Store {
   selected(): SceneNode[] { return this.selection.map((id) => this.find(id)?.node).filter(Boolean) as SceneNode[]; }
   select(ids: string[]) { this.selection = ids; this.emit("selection"); }
 
+  /** Affiche une feuille (rang dans le document), rien de sélectionné. */
+  allerPage(i: number) {
+    this.editingMaster = null;
+    this.pageIndex = i; this.selection = []; this.scope = null; this.activeLayer = null;
+    this.emit("change");
+  }
+
   /** Calque actif : celui qu'on a choisi, même masqué ou verrouillé ; sinon le plus haut modifiable. */
   layer(): GroupNode {
     const p = this.page;

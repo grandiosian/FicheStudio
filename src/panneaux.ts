@@ -69,6 +69,25 @@ export function basculerPanneau(c: Cote) {
   });
 }
 
+/** Les deux parties du panneau de gauche, réduites à leur titre chacune de son côté ; l'autre prend la place. */
+export type PartieGauche = "feuilles" | "calques";
+export function basculerPartie(p: PartieGauche, reduite = !panneau("left").classList.contains(`sans-${p}`)) {
+  panneau("left").classList.toggle(`sans-${p}`, reduite);
+  garder(`fs-reduit-${p}`, reduite ? "1" : null);
+  majPlier();
+}
+/** Boutons « réduire » (celui des feuilles est redessiné avec la liste). */
+export function majPlier() {
+  panneau("left").querySelectorAll<HTMLElement>("[data-plier]").forEach((b) => {
+    const p = b.dataset.plier as PartieGauche, off = panneau("left").classList.contains(`sans-${p}`);
+    b.title = `${off ? "Agrandir" : "Réduire"} la partie ${p === "feuilles" ? "Feuilles" : "Calques et Compétences"}`;
+    b.setAttribute("aria-label", b.title);
+    b.setAttribute("aria-expanded", String(!off));
+    b.innerHTML = svg(off ? "M5 9l7 7 7-7" : "M5 15l7-7 7 7");
+    b.onclick = () => { basculerPartie(p); if (p === "feuilles") document.dispatchEvent(new Event("feuilles-vues")); };
+  });
+}
+
 /** Agrandit le panneau au maximum, ou lui rend sa largeur. */
 function agrandir(c: Cote) {
   changerPlace(() => {
@@ -80,6 +99,7 @@ function agrandir(c: Cote) {
 }
 
 export function initPanneaux() {
+  for (const p of ["feuilles", "calques"] as const) basculerPartie(p, lire(`fs-reduit-${p}`) === "1");
   for (const c of COTES) {
     const w = Number(lire(`fs-${c}-w`)), a = Number(lire(`fs-${c}-avant`));
     if (w) regler(c, w);

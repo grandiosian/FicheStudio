@@ -109,6 +109,13 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   renommer, masquer, verrouiller, et pour un calque : appliquer / remplacer / retirer un modèle de la charte.
 - **Sélection multiple dans Calques** : clic, puis Maj + clic = toutes les lignes entre les deux
   (un calque replié apporte son contenu) ; ⌘/Ctrl + clic ajoute ou retire un élément.
+- **Déroulé au bas de la feuille** (`<<` `<` `>` `>>`) : les doubles flèches changent de feuille, les simples montrent ou retirent la
+  correction étape par étape, comme en présentation. Au clavier : **← / →** une fois pour une étape, **deux appuis rapides** pour une feuille ;
+  quand un objet est sélectionné, les flèches le déplacent (1 mm, 10 mm avec Maj). Le déroulé suit les feuilles de travail, la synthèse
+  et les évaluations, sans les ressources ni les fiches du professeur, et ne passe pas de la classe à la SEGPA. Le document n'est pas modifié :
+  ✕ ou Échap rend la vue normale, de même qu'un ajout ou un œil de calque cliqué. Mêmes flèches et mêmes touches en présentation.
+- **Parties du panneau de gauche** : le chevron de « Feuilles » et celui de « Calques / Compétences » réduisent chacun leur partie à son titre ;
+  l'autre prend la place, et le choix est retenu. Les calques affichés sont ceux de la feuille choisie (son nom est dans le titre).
 - **Panneaux de gauche et de droite** : les languettes posées au bord de la feuille masquent complètement un panneau
   et le réaffichent (touches **G** et **D**), ou l'agrandissent et lui rendent sa largeur ; chaque côté est indépendant
   et le choix est retenu. Un exercice ouvert à côté range les panneaux quand la place manque : la languette en rouvre
@@ -270,6 +277,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   (« Évaluation générale · E08 à E11 · sur 40 »), sa case à cocher et son bouton « Présenter cette évaluation ». Une évaluation commence sur la
   feuille qui porte la ligne « Nom : » et la note totale ; les feuilles suivantes (verso, page 2…) en font partie. La présentation ne passe jamais des feuilles de
   la classe à une évaluation, ni d'une évaluation à l'autre.
+- **Ressources à part** dans Présentation : ressources, fiches du professeur et copies à imprimer sont dans une dernière partie, hors du déroulé ;
+  on peut toujours les présenter seules, ou les ouvrir par les renvois cliquables.
 - **Version SEGPA à part** dans Présentation : ses feuilles sont regroupées sous les autres, avec leur propre bouton « Présenter la version
   SEGPA ». La présentation ne passe jamais de l'une à l'autre, et le pourcentage d'une classe ne compte que les feuilles SEGPA qu'elle a commencées.
 - **Nouvel atelier depuis la Centrale** : `#nouveau` (bouton « ＋ Ajouter un atelier » de la page Ateliers) ouvre un

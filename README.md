@@ -39,6 +39,10 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
 - **Panneau de droite** : l'essentiel de la sélection (texte, couleurs, position, disposition, étape de correction) ;
   le reste (paragraphe, forme, opacité, mode de fusion…) dans **Plus de réglages**, fermé au départ. Sans sélection :
   document et feuille, avec numérotation, format et découpage repliés. L'état de chaque section est retenu.
+- **Barre rapide** (sous la barre du haut) : réglages courants de la sélection sans passer par le panneau de droite :
+  style, police, corps, couleur et alignement du texte ; fond et contour ; tableau ; alignement, plans, grouper,
+  dupliquer, supprimer, étape de correction. Sans sélection : niveau, type et découpage de la feuille. Enregistrer,
+  PDF, imprimer et noir et blanc restent à droite. Écran étroit : plans puis alignement se retirent.
 - **Modes de fusion** (panneau de droite, Plus de réglages) pour tout objet, groupe ou calque :
   Normal, Produit, Superposition (écran), Incrustation, Obscurcir, Éclaircir, Densité couleur −/+,
   Lumière crue/tamisée, Différence, Exclusion, Teinte, Saturation, Couleur, Luminosité ;

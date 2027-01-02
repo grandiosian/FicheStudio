@@ -76,6 +76,7 @@ recherche d'images par nom) et `/__samples`. Le site publié n'en dépend pas.
   `textlayout.ts`, `render.ts`, `textedit.ts` (lecture et écriture), `pdfexport.ts` et
   `affinityExport.ts`.
 - Le panneau de droite ne montre que l'essentiel : un réglage rare va dans « Plus de réglages » (`more` dans `refreshProps`).
+- La barre rapide (`refreshQuickbar`) reprend des champs de ce panneau avec les mêmes `data-k` / `data-act`, branchés par `bindProps`.
 - Les champs du panneau de droite utilisent `field(label, clé, valeur, unité)` et `data-k` ; les actions
   `data-act` sont traitées dans `bindProps`.
 

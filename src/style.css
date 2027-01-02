@@ -16,7 +16,7 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 body {
   display: grid;
-  grid-template: "top top top top" 48px "tools left stage right" 1fr "tools left status right" 24px / 44px 230px 1fr 270px;
+  grid-template: "top top top top" 48px "quick quick quick quick" 40px "tools left stage right" 1fr "tools left status right" 24px / 44px 230px 1fr 270px;
 }
 button, input, select { font: inherit; color: inherit; }
 button { background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 8px; cursor: pointer; }
@@ -54,8 +54,8 @@ code.missing { color: #ffb86b; }
 
 #left, #right { background: var(--panel); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 #left { grid-area: left; border-right: 1px solid var(--line); }
-#right { grid-area: right; border-left: 1px solid var(--line); grid-row: 2 / 4; }
-#left { grid-row: 2 / 4; }
+#right { grid-area: right; border-left: 1px solid var(--line); grid-row: 3 / 5; }
+#left { grid-row: 3 / 5; }
 .panel { padding: 8px 10px; border-bottom: 1px solid var(--line); overflow: auto; }
 .panel.grow { flex: 1; min-height: 0; }
 .panel-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
@@ -1117,3 +1117,25 @@ html.exo-etroit #topbar :is([data-act="zin"], [data-act="zout"], #zoom) { displa
 .ap-feuilles figcaption { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } .ap-feuilles figcaption b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ap-page { background: #fff; box-shadow: 0 4px 18px #0007; overflow: hidden; } .ap-page svg { display: block; width: 100%; height: 100%; }
 #apercu.gris .ap-page { filter: grayscale(1); }
+
+/* ---------- barre rapide sous la barre du haut : réglages courants de la sélection ---------- */
+#quickbar { grid-area: quick; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); container-type: inline-size; }
+.qb-ctx { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; height: 100%; }
+.qb-ctx > *, .qb-fixe { flex: none; }
+.qb-g, .qb-fixe { display: flex; align-items: center; gap: 3px; } .qb-g label + label { margin-left: 8px; }
+.qb-g + .qb-g, .qb-fixe { border-left: 1px solid var(--line); padding-left: 8px; }
+#quickbar button { height: 28px; min-width: 28px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; background: none; }
+#quickbar button:hover { background: var(--panel-2); }
+#quickbar button.on { background: var(--accent-2); border-color: var(--accent); }
+#quickbar button.txt { border-color: var(--line); background: var(--panel-2); }
+#quickbar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+#quickbar svg .f { fill: var(--accent); fill-opacity: .55; }
+#quickbar :is(input:not([type="color"], [type="checkbox"]), select) { height: 28px; }
+#quickbar input[type="color"] { height: 28px; width: 32px; }
+#quickbar label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+#quickbar label > * { color: var(--text); }
+#quickbar .vide input[type="color"] { opacity: .3; }
+.qb-ctx .hint { margin: 0; white-space: nowrap; }
+/* place comptée : on retire d'abord ce qui sert le moins (tout reste dans le panneau de droite) */
+@container (max-width: 1290px) { .qb-plans { display: none !important; } }
+@container (max-width: 1160px) { .qb-align { display: none !important; } }

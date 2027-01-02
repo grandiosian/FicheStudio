@@ -234,10 +234,24 @@ export function closeTextEditor() {
 
 export const isEditingText = () => !!editor;
 
+/** Dernière sélection faite dans l'éditeur, gardée quand le curseur passe dans un champ du panneau ou de la barre. */
+let picked: Range | null = null;
+document.addEventListener("selectionchange", () => {
+  const s = getSelection();
+  if (editor && s?.rangeCount && document.activeElement === editor && editor.contains(s.anchorNode)) picked = s.getRangeAt(0).cloneRange();
+});
+/** Rend le curseur à l'éditeur, avec le texte qui y était sélectionné. */
+function refocus(div: HTMLDivElement) {
+  if (document.activeElement === div) return;
+  const kept = picked, now = getSelection();
+  div.focus();
+  if (now && kept && div.contains(kept.commonAncestorContainer)) { now.removeAllRanges(); now.addRange(kept); }
+}
+
 /** Commandes de mise en forme pendant l'édition (sinon appliquées à tout le texte sélectionné). */
 export function styleCommand(cmd: "bold" | "italic" | "underline" | "color" | "font" | "size" | "align" | "level", value?: string) {
   if (!editor) return false;
-  editor.focus();
+  refocus(editor);
   if (cmd === "level") {
     // paragraphe(s) sous le curseur
     const sel = getSelection();
@@ -265,7 +279,7 @@ export function styleCommand(cmd: "bold" | "italic" | "underline" | "color" | "f
 
 export function insertAtCaret(text: string) {
   if (!editor) return false;
-  editor.focus();
+  refocus(editor);
   document.execCommand("insertText", false, text);
   return true;
 }

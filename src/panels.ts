@@ -747,7 +747,7 @@ function refreshProps() {
   const el = $("#props");
   const nodes = store.selected();
   const editing = isEditingText();
-  if (!nodes.length) { el.innerHTML = docProps(); upgradeSections(el); bindSections(el); bindDocProps(el); return; }
+  if (!nodes.length) { el.innerHTML = docProps(); upgradeSections(el); bindSections(el); bindDocProps(el); refreshQuickbar([], { x: 0, y: 0, w: 0, h: 0 }); return; }
   const boxes = [...selectionBoxes().values()];
   const b = unionBox(boxes) ?? { x: 0, y: 0, w: 0, h: 0 };
   const one = nodes.length === 1 ? nodes[0] : null;
@@ -826,7 +826,7 @@ function refreshProps() {
     ${field("Largeur", "w", n1(toMm(b.w)), "mm")}${field("Hauteur", "h", n1(toMm(b.h)), "mm")}
     ${one ? field("Rotation", "rot", n1(rot), "°") : ""}</div>`));
   parts.push(psec("arrange", "Disposition", `
-    <div class="ico-grid">${(["l", "c", "r", "t", "m", "b"] as const).map((m) => `<button data-align="${m}" class="ico-btn" title="${{ l: "Aligner à gauche", c: "Centrer horizontalement", r: "Aligner à droite", t: "Aligner en haut", m: "Centrer verticalement", b: "Aligner en bas" }[m]} (sur la ${one ? "page" : "sélection"})">${ALIGN_ICON[m]}</button>`).join("")}
+    <div class="ico-grid">${(["l", "c", "r", "t", "m", "b"] as const).map((m) => `<button data-align="${m}" class="ico-btn" title="${ALIGN_LABEL[m]} (sur la ${one ? "page" : "sélection"})">${ALIGN_ICON[m]}</button>`).join("")}
       <button data-act="dist-h" class="ico-btn" title="Répartir horizontalement">${ARRANGE_ICON.disth}</button><button data-act="dist-v" class="ico-btn" title="Répartir verticalement">${ARRANGE_ICON.distv}</button></div>
     <div class="ico-grid">${(["front", "up", "down", "back"] as const).map((a) => `<button data-act="${a}" class="ico-btn" title="${{ front: "Premier plan", up: "Avancer", down: "Reculer", back: "Arrière-plan" }[a]}">${ARRANGE_ICON[a]}</button>`).join("")}</div>
     <div class="btnrow wrap"><button data-act="group">Grouper</button><button data-act="ungroup">Dissocier</button><button data-act="mask" title="La forme du dessus découpe les autres">Masquer</button>
@@ -840,6 +840,7 @@ function refreshProps() {
   parts.push(psec("more", "Plus de réglages", more.join(""), "keep-editor", false));
   el.innerHTML = parts.join("");
   bindProps(el, nodes, b);
+  refreshQuickbar(nodes, b);
   bindSections(el);
   el.querySelector<HTMLElement>("[data-tabopen]")?.addEventListener("click", (e) => {
     // à côté du panneau, pas dessus
@@ -851,6 +852,57 @@ function refreshProps() {
     try { const msg = await booleanOp(btn.dataset.bool as BoolOp); if (st) st.textContent = msg; }
     catch (e) { console.error(e); if (st) st.textContent = `Opération impossible : ${(e as Error).message}`; }
   }));
+}
+
+/** Barre rapide : les réglages les plus courants du panneau de droite, branchés par les mêmes fonctions. */
+function refreshQuickbar(nodes: SceneNode[], b: Box) {
+  const el = $("#quickbar .qb-ctx"), g = (body: string, cls = "") => `<div class="qb-g ${cls}">${body}</div>`;
+  const opts = (list: [string, string][], cur: string) => list.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("");
+  if (!nodes.length) {
+    const d = store.doc, p = store.page;
+    if (store.editingMaster) { el.innerHTML = ""; return; }
+    const levels = Object.keys(d.levelColors).filter((l) => l !== "6" || d.fields.niveau === "6");
+    el.innerHTML = g(`<label>Niveau <select data-f="niveau">${opts(levels.map((l) => [l, `${l}e`]), d.fields.niveau ?? "")}</select></label>
+      <label>Feuille <select data-p="kind">${opts((Object.keys(SHEET_KINDS) as SheetKind[]).map((k) => [k, `${SHEET_KINDS[k].prefix} · ${SHEET_KINDS[k].label}`]), p.kind ?? "fiche")}</select></label>
+      <label>Découpage <select data-p="sections">${opts([["1", "Pleine page"], ["2", "2 parties ✂"], ["3", "3 parties ✂"]], String(p.sections ?? 1))}</select></label>`)
+      + `<p class="hint">Sélectionnez un objet : ses réglages s'affichent ici.</p>`;
+    bindDocProps(el);
+    return;
+  }
+  const text = nodes.find((n) => n.type === "text") as TextNode | undefined;
+  const v = nodes.find((n) => n.type === "shape" || n.type === "path") as ShapeNode | undefined;
+  const act = (a: string, title: string, body: string, on = false) => `<button data-act="${a}" class="${on ? "on" : ""}" title="${title}" aria-label="${title}">${body}</button>`;
+  const parts: string[] = [];
+  if (selectedTable()) parts.push(g(`<button class="txt" data-tabopen title="Rangées, colonnes, fusion des cases, largeurs et hauteurs">Tableau…</button>`));
+  if (text) {
+    const r = firstRun(text), p = text.paragraphs[0];
+    parts.push(g(`<select data-k="tstyle" title="Style de la charte" style="width:112px"><option value="">Style…</option>${TEXT_STYLES.map((s) => `<option value="${s.id}">${esc(s.label)}</option>`).join("")}</select>
+      <input list="fontlist" data-k="font" title="Police" style="width:112px" value="${esc(r.font)}">
+      <input data-k="fsize" title="Corps (pt)" style="width:44px" inputmode="decimal" value="${n1(toPt(r.size))}">
+      <input type="color" data-k="fcolor" title="Couleur du texte" value="${r.color}">
+      ${act("bold", "Gras", "<b>G</b>", r.weight >= 600)}${act("italic", "Italique", "<i>I</i>", r.italic)}${act("underline", "Souligné", "<u>S</u>", r.underline)}`));
+    parts.push(g(([["left", "Aligné à gauche"], ["center", "Centré"], ["right", "Aligné à droite"], ["justify", "Justifié"]] as const).map(([a, l]) => act(`al-${a}`, l, TEXT_ALIGN_ICON[a], p?.align === a)).join("")));
+  }
+  if (v) {
+    const color = (key: "fill" | "stroke", label: string, paint: Paint) => {
+      const none = paint.type === "none", c = paint.type === "solid" ? paint.color : none ? "#ffffff" : paint.stops[0]?.color ?? "#000000";
+      return `<label class="${none ? "vide" : ""}" title="${label}${none ? " : aucun" : ""}">${label} <input type="color" data-k="${key}.color" value="${c}"></label><button data-none="${key}" class="${none ? "on" : ""}" title="${label} : aucun" aria-label="${label} : aucun">∅</button>`;
+    };
+    const dash = !v.stroke.dash ? "solid" : v.stroke.dash[0] < 0.5 ? "dot" : "dash";
+    parts.push(g(color("fill", "Fond", v.fill)));
+    parts.push(g(`${color("stroke", "Contour", v.stroke.paint)}<input data-k="sw" title="Épaisseur du contour (pt)" style="width:44px" inputmode="decimal" value="${n1(toPt(v.stroke.width))}">
+      <select data-k="dash" title="Style du contour">${opts([["solid", "Plein"], ["dash", "Tirets"], ["dot", "Pointillés"]], dash)}</select>`));
+  }
+  parts.push(g((["l", "c", "r", "t", "m", "b"] as const).map((m) => `<button data-align="${m}" title="${ALIGN_LABEL[m]} (sur la ${nodes.length === 1 ? "page" : "sélection"})" aria-label="${ALIGN_LABEL[m]}">${ALIGN_ICON[m]}</button>`).join(""), "qb-align"));
+  parts.push(g(act("front", "Premier plan", ARRANGE_ICON.front) + act("back", "Arrière-plan", ARRANGE_ICON.back), "qb-plans"));
+  parts.push(g((nodes.length > 1 ? act("group", "Grouper (⌘G)", QUICK_ICON.group) : "") + (nodes.some((n) => n.type === "group" && !n.isLayer) ? act("ungroup", "Dissocier (⌘⇧G)", QUICK_ICON.ungroup) : "")
+    + act("dup", "Dupliquer (⌘D)", QUICK_ICON.dup) + act("del", "Supprimer", QUICK_ICON.del)));
+  parts.push(g(`<label title="En présentation, l'objet est masqué au départ puis révélé pas à pas"><input type="checkbox" data-k="step" ${nodes.every((n) => n.step) ? "checked" : ""}> Étape</label>`));
+  el.innerHTML = parts.join("");
+  bindProps(el, nodes, b);
+  el.querySelectorAll<HTMLElement>("[data-none]").forEach((btn) => (btn.onclick = () => applyToVectors((n) => { if (btn.dataset.none === "fill") n.fill = NONE; else n.stroke.paint = NONE; })));
+  const t = el.querySelector<HTMLElement>("[data-tabopen]");
+  if (t) t.onclick = () => { const q = t.getBoundingClientRect(); tablePicker(t, false, new DOMRect(q.left - 6, q.bottom + 6, 0, 0)); };
 }
 
 /** Tableau sélectionné, ou qui contient toute la sélection (une case, un texte). */
@@ -934,6 +986,11 @@ const ico = (d: string, fill = "") => `<svg viewBox="0 0 24 24" aria-hidden="tru
 const ALIGN_ICON: Record<"l" | "c" | "r" | "t" | "m" | "b", string> = {
   l: ico("M4 3v18", "M7 6h11v4H7z M7 14h7v4H7z"), c: ico("M12 3v18", "M6 6h12v4H6z M8 14h8v4H8z"), r: ico("M20 3v18", "M6 6h11v4H6z M10 14h7v4h-7z"),
   t: ico("M3 4h18", "M6 7h4v11H6z M14 7h4v7h-4z"), m: ico("M3 12h18", "M6 6h4v12H6z M14 8h4v8h-4z"), b: ico("M3 20h18", "M6 6h4v11H6z M14 10h4v7h-4z"),
+};
+const ALIGN_LABEL = { l: "Aligner à gauche", c: "Centrer horizontalement", r: "Aligner à droite", t: "Aligner en haut", m: "Centrer verticalement", b: "Aligner en bas" };
+const QUICK_ICON = {
+  group: ico("M3 3h18v18H3z", "M6 6h7v7H6z M11 11h7v7h-7z"), ungroup: ico("M4 4h7v7H4z M13 13h7v7h-7z"),
+  dup: ico("M8 8h12v12H8z M16 8V4H4v12h4"), del: ico("M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5"),
 };
 const ARRANGE_ICON = {
   disth: ico("M4 4v16 M20 4v16", "M9 8h6v8H9z"), distv: ico("M4 4h16 M4 20h16", "M8 9h8v6H8z"),
@@ -1270,7 +1327,7 @@ function bindProps(el: HTMLElement, nodes: SceneNode[], b: Box) {
       else if (k === "tstyle") { const st = TEXT_STYLES.find((s) => s.id === v); if (st) applyToParas((p) => applyTextStyle(p, st)); }
       else if (k === "bindfill") applyToVectors((n) => { n.bind = (inp as HTMLInputElement).checked ? { ...n.bind, fill: "couleur_niveau" } : { ...n.bind, fill: undefined }; });
     };
-    if (inp.tagName === "INPUT" && (inp as HTMLInputElement).type !== "color") inp.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter") inp.blur(); });
+    if (inp.tagName === "INPUT" && (inp as HTMLInputElement).type !== "color") inp.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Enter") { e.preventDefault(); inp.blur(); } }); // sinon Entrée passe dans le texte en cours
     // couleurs : application en direct pendant le glisser, un seul niveau d'annulation à la fin
     if ((inp as HTMLInputElement).type === "color" && !isEditingText()) liveColor(inp as HTMLInputElement, `${inp.dataset.k}:${store.selection.join(",")}`);
   });

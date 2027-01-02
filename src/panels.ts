@@ -10,12 +10,12 @@ import {
   alignSelection, arrange, convertToCurves, deleteSelection, distribute, duplicate, groupSelection,
   maskSelection, transformNode, ungroupSelection, cloneNode,
 } from "./ops";
-import { isEditingText, styleCommand, insertAtCaret } from "./textedit";
+import { closeTextEditor, isEditingText, styleCommand, insertAtCaret } from "./textedit";
 import { findVars, parseCsv, SCHEMES } from "./templates";
 import { refreshCompetences, compPicker, setFramer, setIsolated, isolated, subByCode } from "./competences";
 import { renderPage } from "./render";
 import { competencePill, themeColor, fixLevel, LEVELS, charteMasters, makeTable, applyTemplate, templateFor, TEMPLATES, TEMPLATE_PREFIX } from "./charte";
-import { tableCells, tableSizes, layoutTable, growTable, mergeCells, wholeRange, type Range } from "./tableau";
+import { tableCells, tableOf, tableSizes, layoutTable, growTable, mergeCells, wholeRange, type Range } from "./tableau";
 import { startCharte, variantOf, palette, TEXT_STYLES, applyTextStyle } from "./charte";
 import { builtinItems, deleteItem, instantiate, saveItem, userItems, assetsOf, type LibItem } from "./library";
 import { embedAsset, relinkImage, canLinkFiles } from "./assets";
@@ -747,7 +747,7 @@ function refreshProps() {
   const el = $("#props");
   const nodes = store.selected();
   const editing = isEditingText();
-  if (!nodes.length) { el.innerHTML = docProps(); upgradeSections(el); bindSections(el); bindDocProps(el); if (!store.editingMaster) tableTool(el, true); return; }
+  if (!nodes.length) { el.innerHTML = docProps(); upgradeSections(el); bindSections(el); bindDocProps(el); return; }
   const boxes = [...selectionBoxes().values()];
   const b = unionBox(boxes) ?? { x: 0, y: 0, w: 0, h: 0 };
   const one = nodes.length === 1 ? nodes[0] : null;
@@ -759,59 +759,10 @@ function refreshProps() {
   const kindLabel: Record<string, string> = { shape: "Forme", path: "Courbe", text: "Texte", image: "Image", group: "Groupe" };
   const kinds = [...new Set(nodes.map((n) => (n.type === "group" && n.isLayer ? "Calque" : kindLabel[n.type])))];
   parts.push(`<div class="sel-head"><span class="sel-kind">${kinds.join(" · ")}</span><b>${one ? esc(one.name || kindLabel[one.type]) : `${nodes.length} objets`}</b></div>`);
-  parts.push(psec("geo", "Position et taille", `<div class="grid2">${field("X", "x", n1(toMm(b.x)), "mm")}${field("Y", "y", n1(toMm(b.y)), "mm")}
-    ${field("Largeur", "w", n1(toMm(b.w)), "mm")}${field("Hauteur", "h", n1(toMm(b.h)), "mm")}
-    ${one ? field("Rotation", "rot", n1(rot), "°") : ""}</div>`));
-  parts.push(psec("look", "Apparence", `<div class="grid2">${field("Opacité", "op", String(Math.round((one?.opacity ?? 1) * 100)), "%")}
-    <label class="fld" title="Comment l'objet se mélange avec ce qui est dessous"><span>Mode de fusion</span><select data-k="blend">${BLEND_MODES.map((m) => `<option value="${m.id}" ${(nodes.every((n) => (n.blend ?? "normal") === m.id)) ? "selected" : ""}>${m.label}</option>`).join("")}${new Set(nodes.map((n) => n.blend ?? "normal")).size > 1 ? `<option value="" selected disabled>(mixte)</option>` : ""}</select></label></div>`));
-  if (vec.length) {
-    const v = vec[0];
-    const dashKind = !v.stroke.dash ? "solid" : v.stroke.dash[0] < 0.5 ? "dot" : "dash";
-    parts.push(psec("fill", "Remplissage", `${paintEditor("fill", v.fill)}${swatches("fill")}
-      <label class="chk"><input type="checkbox" data-k="bindfill" ${v.bind?.fill === "couleur_niveau" ? "checked" : ""}> Couleur du niveau de classe (pastille)</label>`));
-    parts.push(psec("stroke", "Contour", `${paintEditor("stroke", v.stroke.paint)}${swatches("stroke")}
-      <div class="grid2">${field("Épaisseur", "sw", n1(toPt(v.stroke.width)), "pt")}
-      <label class="fld"><span>Style</span><select data-k="dash">
-        <option value="solid" ${dashKind === "solid" ? "selected" : ""}>Plein</option>
-        <option value="dash" ${dashKind === "dash" ? "selected" : ""}>Tirets</option>
-        <option value="dot" ${dashKind === "dot" ? "selected" : ""}>Pointillés</option></select></label>
-      ${v.type === "path" && v.subpaths.some((sp) => !sp.closed) ? `<label class="fld"><span>Pointe de flèche</span><select data-k="arrow">${[["", "Aucune"], ["e", "À la fin"], ["s", "Au début"], ["se", "Aux deux bouts"]].map(([k, l]) => `<option value="${k}" ${k === `${v.stroke.arrowStart ? "s" : ""}${v.stroke.arrowEnd ? "e" : ""}` ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}</div>`));
-    if (one?.type === "shape") {
-      parts.push(psec("shape", "Forme", `<div class="grid2">
-        <label class="fld"><span>Type</span><select data-k="kind">${(["rect", "ellipse", "triangle", "diamond", "arrow"] as const).map((k) => `<option value="${k}" ${one.kind === k ? "selected" : ""}>${{ rect: "Rectangle", ellipse: "Ellipse", triangle: "Triangle", diamond: "Losange", arrow: "Flèche" }[k]}</option>`).join("")}</select></label>
-        ${one.kind === "rect" ? field("Coins", "radius", n1(toMm(one.radius[0])), "mm") : ""}</div>
-        <div class="btnrow"><button data-act="curves">Convertir en courbes</button></div>`));
-    }
-  }
-  // opérations booléennes : au moins deux objets vectoriels (ou un seul pour diviser)
-  const vecCount = nodes.reduce((k, n) => k + (n.type === "shape" || n.type === "path" ? 1 : n.type === "group" ? (() => { let c = 0; walk(n.children, (x) => { if (x.type === "shape" || x.type === "path") c++; }); return c; })() : 0), 0);
-  if (vecCount >= 1) {
-    parts.push(psec("bool", "Opérations booléennes", `<div class="bool-row">${BOOL_OPS.map((o) => `<button data-bool="${o.op}" title="${o.label} — ${o.hint}" ${vecCount < 2 && o.op !== "divide" ? "disabled" : ""}>${BOOL_ICON[o.op]}<span>${o.label}</span></button>`).join("")}</div>
-      <p class="hint">${vecCount < 2 ? "Sélectionnez au moins deux formes (Maj+clic) ; « Diviser » sépare aussi les parties d'une forme." : "Le résultat prend le style de l'objet du dessous. ⌘Z annule."}</p>`));
-  }
-  const cells = one ? tableCells(one) : null;
-  if (cells) {
-    const list = (v: number[]) => v.map((x) => n1(toMm(x)).replace(".", ",")).join(" ; ");
-    parts.push(psec("tabledit", `Tableau ${cells.length} × ${cells[0].length}`, `
-      <label class="fld wide"><span>Largeur de chaque colonne (mm)</span><input data-tab="w" value="${list(tableSizes(cells).widths)}"></label>
-      <label class="fld wide"><span>Hauteur de chaque rangée (mm)</span><input data-tab="h" value="${list(tableSizes(cells).heights)}"></label>
-      <div class="btnrow wrap"><button data-tab="row+">＋ Rangée</button><button data-tab="row-">− Rangée</button><button data-tab="col+">＋ Colonne</button><button data-tab="col-">− Colonne</button></div>
-      <div class="merge-grid" style="grid-template-columns:repeat(${cells[0].length},1fr)" title="Glisser pour choisir les cases à fusionner">${cells.map((r, i) => r.map((c, j) => {
-        const [cs, rs] = c.group.span ?? [1, 1];
-        return c.group.visible ? `<span data-r="${i}" data-c="${j}" style="grid-area:${i + 1}/${j + 1}/span ${rs}/span ${cs}"></span>` : "";
-      }).join("")).join("")}</div>
-      <div class="btnrow"><button data-merge="1" disabled>Fusionner</button><button data-merge="" disabled>Séparer</button></div>
-      <p class="hint">Glissez sur la petite grille pour choisir des cases, puis Fusionner. Double-clic sur une case du tableau pour écrire dedans.</p>`));
-  }
-  if (one?.type === "image") {
-    const a = store.doc.assets[one.asset];
-    const src = !a ? "?" : a.data ? "intégrée au document" : a.link?.kind === "url" ? `liée : ${a.link.url}` : `liée : ${a.link?.path ?? a.name}`;
-    parts.push(psec("image", "Image", `<p class="hint">${esc(a?.name ?? "")} — ${esc(src)}</p>
-      <div class="btnrow wrap">${a && !a.data ? `<button data-act="img-embed" title="Copier l'image dans le document">Intégrer</button>` : ""}
-      ${canLinkFiles() ? `<button data-act="img-relink" title="Choisir le fichier lié (copie ou nouvel emplacement)">Relier…</button>` : ""}
-      <button data-act="img-manager" title="Toutes les images du document : introuvables, relocaliser dans un dossier…">Images…</button>
-      <button data-act="img-size" title="Revenir aux proportions d'origine">Proportions d'origine</button></div>`));
-  }
+  const table = selectedTable(), cells = table && tableCells(table);
+  if (cells) parts.push(`<div class="tab-line"><span>Tableau ${cells.length} × ${cells[0].length}</span><button data-tabopen title="Rangées, colonnes, fusion des cases, largeurs et hauteurs">Régler le tableau…</button></div>`);
+  // l'essentiel d'abord ; le reste va dans « Plus de réglages », fermé au départ
+  const more: string[] = [];
   if (texts.length || editing) {
     const r = texts.length ? firstRun(texts[0]) : null;
     const p = texts[0]?.paragraphs[0];
@@ -827,39 +778,88 @@ function refreshProps() {
         <button data-act="underline" class="${r?.underline ? "on" : ""}" title="Souligné"><u>S</u></button>
         <span class="sep"></span>
         ${(["left", "center", "right", "justify"] as const).map((a) => `<button data-act="al-${a}" class="ico-btn ${p?.align === a ? "on" : ""}" title="${{ left: "Aligné à gauche", center: "Centré", right: "Aligné à droite", justify: "Justifié" }[a]}">${TEXT_ALIGN_ICON[a]}</button>`).join("")}
-      </div>
+      </div>`, "keep-editor"));
+    more.push(`<h5>Paragraphe</h5>
       ${texts[0]?.frame ? `<label class="fld wide"><span>Position dans le cadre</span><select data-k="valign">${[["top", "En haut"], ["middle", "Au milieu"], ["bottom", "En bas"]].map(([k, l]) => `<option value="${k}" ${(texts[0].valign ?? "top") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
-      <h5>Paragraphe</h5>
       <div class="grid2">
       ${field("Interligne", "lh", String(Math.round((p?.lineHeight ?? 1) * 100) / 100), "×")}
       <label class="fld"><span>Titre numéroté</span><select data-k="level">${[0, 1, 2, 3].map((l) => `<option value="${l}" ${(p?.level ?? 0) === l ? "selected" : ""}>${l ? `Niveau ${l}` : "Texte courant"}</option>`).join("")}</select></label>
       ${field("Espace avant", "sb", n1(toPt(p?.spaceBefore ?? 0)), "pt")}${field("Espace après", "sa", n1(toPt(p?.spaceAfter ?? 0)), "pt")}
-      ${field("Retrait gauche", "li", n1(toMm(p?.leftIndent ?? 0)), "mm")}${field("Retrait 1re ligne", "fi", n1(toMm(p?.firstIndent ?? 0)), "mm")}</div>`, "keep-editor"));
+      ${field("Retrait gauche", "li", n1(toMm(p?.leftIndent ?? 0)), "mm")}${field("Retrait 1re ligne", "fi", n1(toMm(p?.firstIndent ?? 0)), "mm")}</div>`);
   }
+  if (one?.type === "image") {
+    const a = store.doc.assets[one.asset];
+    const src = !a ? "?" : a.data ? "intégrée au document" : a.link?.kind === "url" ? `liée : ${a.link.url}` : `liée : ${a.link?.path ?? a.name}`;
+    parts.push(psec("image", "Image", `<p class="hint">${esc(a?.name ?? "")} — ${esc(src)}</p>
+      <div class="btnrow wrap">${a && !a.data ? `<button data-act="img-embed" title="Copier l'image dans le document">Intégrer</button>` : ""}
+      ${canLinkFiles() ? `<button data-act="img-relink" title="Choisir le fichier lié (copie ou nouvel emplacement)">Relier…</button>` : ""}
+      <button data-act="img-manager" title="Toutes les images du document : introuvables, relocaliser dans un dossier…">Images…</button>
+      <button data-act="img-size" title="Revenir aux proportions d'origine">Proportions d'origine</button></div>`));
+  }
+  if (vec.length) {
+    const v = vec[0];
+    const dashKind = !v.stroke.dash ? "solid" : v.stroke.dash[0] < 0.5 ? "dot" : "dash";
+    parts.push(psec("fill", "Remplissage", `${paintEditor("fill", v.fill)}${swatches("fill")}
+      <label class="chk"><input type="checkbox" data-k="bindfill" ${v.bind?.fill === "couleur_niveau" ? "checked" : ""}> Couleur du niveau de classe (pastille)</label>`));
+    parts.push(psec("stroke", "Contour", `${paintEditor("stroke", v.stroke.paint)}${swatches("stroke")}
+      <div class="grid2">${field("Épaisseur", "sw", n1(toPt(v.stroke.width)), "pt")}
+      <label class="fld"><span>Style</span><select data-k="dash">
+        <option value="solid" ${dashKind === "solid" ? "selected" : ""}>Plein</option>
+        <option value="dash" ${dashKind === "dash" ? "selected" : ""}>Tirets</option>
+        <option value="dot" ${dashKind === "dot" ? "selected" : ""}>Pointillés</option></select></label>
+      ${v.type === "path" && v.subpaths.some((sp) => !sp.closed) ? `<label class="fld"><span>Pointe de flèche</span><select data-k="arrow">${[["", "Aucune"], ["e", "À la fin"], ["s", "Au début"], ["se", "Aux deux bouts"]].map(([k, l]) => `<option value="${k}" ${k === `${v.stroke.arrowStart ? "s" : ""}${v.stroke.arrowEnd ? "e" : ""}` ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}</div>`));
+    if (one?.type === "shape") {
+      more.push(`<h5>Forme</h5><div class="grid2">
+        <label class="fld"><span>Type</span><select data-k="kind">${(["rect", "ellipse", "triangle", "diamond", "arrow"] as const).map((k) => `<option value="${k}" ${one.kind === k ? "selected" : ""}>${{ rect: "Rectangle", ellipse: "Ellipse", triangle: "Triangle", diamond: "Losange", arrow: "Flèche" }[k]}</option>`).join("")}</select></label>
+        ${one.kind === "rect" ? field("Coins", "radius", n1(toMm(one.radius[0])), "mm") : ""}</div>
+        <div class="btnrow"><button data-act="curves">Convertir en courbes</button></div>`);
+    }
+  }
+  // opérations booléennes : au moins deux objets vectoriels (ou un seul pour diviser)
+  const vecCount = nodes.reduce((k, n) => k + (n.type === "shape" || n.type === "path" ? 1 : n.type === "group" ? (() => { let c = 0; walk(n.children, (x) => { if (x.type === "shape" || x.type === "path") c++; }); return c; })() : 0), 0);
+  if (vecCount >= 1) {
+    const bool = `<div class="bool-row">${BOOL_OPS.map((o) => `<button data-bool="${o.op}" title="${o.label} — ${o.hint}" ${vecCount < 2 && o.op !== "divide" ? "disabled" : ""}>${BOOL_ICON[o.op]}<span>${o.label}</span></button>`).join("")}</div>
+      <p class="hint">${vecCount < 2 ? "Sélectionnez au moins deux formes (Maj+clic) ; « Diviser » sépare aussi les parties d'une forme." : "Le résultat prend le style de l'objet du dessous. ⌘Z annule."}</p>`;
+    if (nodes.length > 1) parts.push(psec("bool", "Opérations booléennes", bool)); else more.push(`<h5>Opérations booléennes</h5>${bool}`);
+  }
+  parts.push(psec("geo", "Position et taille", `<div class="grid2">${field("X", "x", n1(toMm(b.x)), "mm")}${field("Y", "y", n1(toMm(b.y)), "mm")}
+    ${field("Largeur", "w", n1(toMm(b.w)), "mm")}${field("Hauteur", "h", n1(toMm(b.h)), "mm")}
+    ${one ? field("Rotation", "rot", n1(rot), "°") : ""}</div>`));
   parts.push(psec("arrange", "Disposition", `
-    <div class="ico-grid">${(["l", "c", "r", "t", "m", "b"] as const).map((m) => `<button data-align="${m}" class="ico-btn" title="${{ l: "Aligner à gauche", c: "Centrer horizontalement", r: "Aligner à droite", t: "Aligner en haut", m: "Centrer verticalement", b: "Aligner en bas" }[m]}">${ALIGN_ICON[m]}</button>`).join("")}
+    <div class="ico-grid">${(["l", "c", "r", "t", "m", "b"] as const).map((m) => `<button data-align="${m}" class="ico-btn" title="${{ l: "Aligner à gauche", c: "Centrer horizontalement", r: "Aligner à droite", t: "Aligner en haut", m: "Centrer verticalement", b: "Aligner en bas" }[m]} (sur la ${one ? "page" : "sélection"})">${ALIGN_ICON[m]}</button>`).join("")}
       <button data-act="dist-h" class="ico-btn" title="Répartir horizontalement">${ARRANGE_ICON.disth}</button><button data-act="dist-v" class="ico-btn" title="Répartir verticalement">${ARRANGE_ICON.distv}</button></div>
     <div class="ico-grid">${(["front", "up", "down", "back"] as const).map((a) => `<button data-act="${a}" class="ico-btn" title="${{ front: "Premier plan", up: "Avancer", down: "Reculer", back: "Arrière-plan" }[a]}">${ARRANGE_ICON[a]}</button>`).join("")}</div>
-    <p class="hint">${nodes.length === 1 ? "Un seul objet : alignement sur la page." : "Plusieurs objets : alignement sur la sélection."}</p>
     <div class="btnrow wrap"><button data-act="group">Grouper</button><button data-act="ungroup">Dissocier</button><button data-act="mask" title="La forme du dessus découpe les autres">Masquer</button>
       <button data-act="dup">Dupliquer</button><button data-act="del">Supprimer</button>
       <button data-act="isolate" title="Travailler sur la sélection seule, puis revenir à la vue complète au même endroit (I)">${isIsolated() ? "◎ Quitter la vue isolée" : "◎ Isoler"}</button></div>`));
   parts.push(psec("present", "Présentation et compétences", `
     <label class="chk" title="En présentation, l'objet est masqué au départ puis révélé pas à pas (→ ou Espace)"><input type="checkbox" data-k="step" ${nodes.every((n) => n.step) ? "checked" : ""}> Étape de correction (révélée pas à pas)</label>
     ${one ? `<div class="comp-line"><span>Compétences</span>${one.comp?.length ? one.comp.map((c) => `<span class="code" style="background:${themeColor(c)}">${c}</span>`).join("") : `<small>aucune</small>`}<button data-act="comp">Choisir…</button></div>` : ""}`));
+  more.push(`<h5>Apparence</h5><div class="grid2">${field("Opacité", "op", String(Math.round((one?.opacity ?? 1) * 100)), "%")}
+    <label class="fld" title="Comment l'objet se mélange avec ce qui est dessous"><span>Mode de fusion</span><select data-k="blend">${BLEND_MODES.map((m) => `<option value="${m.id}" ${(nodes.every((n) => (n.blend ?? "normal") === m.id)) ? "selected" : ""}>${m.label}</option>`).join("")}${new Set(nodes.map((n) => n.blend ?? "normal")).size > 1 ? `<option value="" selected disabled>(mixte)</option>` : ""}</select></label></div>`);
+  parts.push(psec("more", "Plus de réglages", more.join(""), "keep-editor", false));
   el.innerHTML = parts.join("");
   bindProps(el, nodes, b);
   bindSections(el);
-  if (one && cells) bindTable(el, one);
+  el.querySelector<HTMLElement>("[data-tabopen]")?.addEventListener("click", (e) => {
+    // à côté du panneau, pas dessus
+    const b = e.currentTarget as HTMLElement, x = $("#right").getBoundingClientRect().left;
+    tablePicker(b, false, new DOMRect(x, b.getBoundingClientRect().top, innerWidth - x, 0));
+  });
   el.querySelectorAll<HTMLButtonElement>("[data-bool]").forEach((btn) => (btn.onclick = async () => {
     const st = document.querySelector("#status");
     try { const msg = await booleanOp(btn.dataset.bool as BoolOp); if (st) st.textContent = msg; }
     catch (e) { console.error(e); if (st) st.textContent = `Opération impossible : ${(e as Error).message}`; }
   }));
-  tableTool(el, false);
 }
 
-/** Section « Tableau » d'un tableau sélectionné : colonnes, rangées. */
+/** Tableau sélectionné, ou qui contient toute la sélection (une case, un texte). */
+function selectedTable(): SceneNode | null {
+  const found = store.selection.map(tableOf);
+  return found.length && found.every((t) => t === found[0]) ? found[0] : null;
+}
+
+/** Fenêtre « Tableau », tableau sélectionné : colonnes, rangées, fusion des cases. */
 function bindTable(el: HTMLElement, n: SceneNode) {
   const mm = (s: string) => s.split(/[;\s]+/).map((x) => fromMm(parseFloat(x.replace(",", ".")))).map((x) => (x > 0 ? x : NaN));
   el.querySelectorAll<HTMLInputElement>("input[data-tab]").forEach((inp) => {
@@ -903,7 +903,7 @@ function psec(key: string, title: string, body: string, cls = "", openByDefault 
 }
 /** Sections simples (h4 + contenu) du panneau → sections repliables, clé tirée du titre. */
 function upgradeSections(el: HTMLElement) {
-  const folded = new Set(["raccourcis", "variables"]); // aide de référence : repliée par défaut
+  const folded = new Set(["raccourcis", "variables", "numerotation", "format"]); // aide et réglages rares : repliés par défaut
   el.querySelectorAll<HTMLElement>(":scope > section").forEach((sec) => {
     const h = sec.querySelector(":scope > h4");
     if (!h) return;
@@ -1081,71 +1081,101 @@ export function templatePicker(anchor: HTMLElement) {
   };
 }
 
-/** Barre d'outils › Tableau : grille à survoler pour choisir rangées × colonnes, puis clic. */
-export function tablePicker(anchor: HTMLElement) {
+/** Barre d'outils › Tableau. Tableau sélectionné : ses réglages ; sinon (ou `fresh`) grille à survoler pour en créer un. */
+export function tablePicker(anchor: HTMLElement, fresh = false, r = anchor.getBoundingClientRect()) {
   document.querySelector(".pop-menu")?.remove();
-  const o = tableOpts, R = 10, C = 8;
+  if (isEditingText()) closeTextEditor(); // le texte en cours est gardé avant de toucher aux cases
+  const id = fresh ? null : selectedTable()?.id ?? null;
   const m = document.createElement("div");
   m.className = "pop-menu menu-body table-picker";
-  m.innerHTML = `<div class="menu-title">Tableau <span class="tp-size">${o.rows} × ${o.cols}</span></div>
-    <div class="tp-grid" style="grid-template-columns:repeat(${C},18px)">${Array.from({ length: R * C }, (_, i) => `<span data-r="${Math.floor(i / C) + 1}" data-c="${(i % C) + 1}"></span>`).join("")}</div>
+  document.body.appendChild(m);
+  const place = () => {
+    const right = r.right + 6 + m.offsetWidth <= innerWidth;
+    m.style.left = `${Math.max(8, right ? r.right + 6 : r.left - m.offsetWidth - 6)}px`;
+    m.style.top = `${Math.max(8, Math.min(r.top, innerHeight - m.offsetHeight - 8))}px`;
+  };
+  const close = () => { m.remove(); unsub(); document.removeEventListener("mousedown", off); document.removeEventListener("keydown", key, true); };
+  const draw = () => {
+    if (!m.isConnected) { close(); return; }
+    if (!id) newTableBody(m, close);
+    else {
+      const n = store.find(id)?.node;
+      if (!n || !tableCells(n)) { close(); return; }
+      const focus = (document.activeElement as HTMLElement | null)?.closest<HTMLInputElement>(".table-picker input[data-tab]")?.dataset.tab;
+      editTableBody(m, n);
+      m.querySelector<HTMLElement>("[data-new]")!.onclick = () => { close(); tablePicker(anchor, true, r); };
+      if (focus) m.querySelector<HTMLInputElement>(`input[data-tab="${focus}"]`)?.select();
+    }
+    bindSections(m);
+    m.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", place));
+    place();
+  };
+  // redessinée après chaque modification (⌘Z compris), une fois le champ suivant atteint au clavier
+  const unsub = store.on((why) => { if (id && why !== "live") requestAnimationFrame(draw); });
+  const off = (e: MouseEvent) => { if (!m.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
+  const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  setTimeout(() => { if (m.isConnected) { document.addEventListener("mousedown", off); document.addEventListener("keydown", key, true); } }, 0);
+  draw();
+}
+
+/** Fenêtre « Tableau » : réglages du tableau sélectionné. */
+function editTableBody(m: HTMLElement, n: SceneNode) {
+  const cells = tableCells(n)!, { widths, heights } = tableSizes(cells);
+  const list = (v: number[]) => v.map((x) => n1(toMm(x)).replace(".", ",")).join(" ; ");
+  const step = (label: string, what: "row" | "col", count: number) =>
+    `<div class="tp-step"><span>${label}</span><button data-tab="${what}-" title="Retirer la dernière" ${count < 2 ? "disabled" : ""}>−</button><b>${count}</b><button data-tab="${what}+" title="Ajouter à la fin">＋</button></div>`;
+  m.innerHTML = `<div class="menu-title">Tableau sélectionné</div>
+    ${step("Rangées", "row", cells.length)}${step("Colonnes", "col", cells[0].length)}
+    <div class="merge-grid" style="grid-template-columns:repeat(${cells[0].length},1fr)" title="Glisser pour choisir les cases à fusionner">${cells.map((r, i) => r.map((c, j) => {
+      const [cs, rs] = c.group.span ?? [1, 1];
+      return c.group.visible ? `<span data-r="${i}" data-c="${j}" style="grid-area:${i + 1}/${j + 1}/span ${rs}/span ${cs}"></span>` : "";
+    }).join("")).join("")}</div>
+    <div class="btnrow"><button data-merge="1" disabled>Fusionner</button><button data-merge="" disabled>Séparer</button></div>
+    <p class="hint">Glissez sur la petite grille pour choisir des cases.</p>
+    ${psec("table-tailles", "Réglages", `
+      <label class="fld wide"><span>Largeur de chaque colonne (mm)</span><input data-tab="w" value="${list(widths)}"></label>
+      <label class="fld wide"><span>Hauteur de chaque rangée (mm)</span><input data-tab="h" value="${list(heights)}"></label>`, "", false)}
+    <div class="btnrow"><button data-new>＋ Nouveau tableau…</button></div>`;
+  bindTable(m, n);
+}
+
+/** Fenêtre « Tableau » : création, taille choisie en survolant la grille ou saisie dans les réglages. */
+function newTableBody(m: HTMLElement, close: () => void) {
+  const o = tableOpts, R = 10, C = 8;
+  m.innerHTML = `<div class="menu-title">Nouveau tableau <span class="tp-size"></span></div>
+    <div class="tp-grid" style="grid-template-columns:repeat(${C},1fr)">${Array.from({ length: R * C }, (_, i) => `<span data-r="${Math.floor(i / C) + 1}" data-c="${(i % C) + 1}"></span>`).join("")}</div>
     <label class="chk"><input type="checkbox" data-t="header" ${o.header ? "checked" : ""}> Rangée de titre</label>
     <label class="chk"><input type="checkbox" data-t="headerCol" ${o.headerCol ? "checked" : ""}> Colonne de titre</label>
-    <p class="hint">Largeur ${n1(o.widthMm)} mm, cases de ${n1(o.cellHmm)} mm : réglables dans Propriétés › Tableau.</p>`;
-  const r = anchor.getBoundingClientRect();
-  m.style.left = `${r.right + 6}px`; m.style.top = `${r.top}px`;
-  document.body.appendChild(m);
+    ${psec("table-nouveau", "Réglages", `<div class="grid2">${field("Rangées", "rows", String(o.rows))}${field("Colonnes", "cols", String(o.cols))}
+      ${field("Largeur", "widthMm", n1(o.widthMm), "mm")}${field("Hauteur des cases", "cellHmm", n1(o.cellHmm), "mm")}</div>
+      <button class="primary" data-t="add">＋ Ajouter le tableau</button>`, "", false)}`;
   const cells = [...m.querySelectorAll<HTMLElement>(".tp-grid span")];
   const show = (rr: number, cc: number) => {
     cells.forEach((c) => c.classList.toggle("on", +c.dataset.r! <= rr && +c.dataset.c! <= cc));
     m.querySelector(".tp-size")!.textContent = `${rr} × ${cc}`;
   };
-  show(o.rows, o.cols);
-  cells.forEach((c) => {
-    c.onmouseenter = () => show(+c.dataset.r!, +c.dataset.c!);
-    c.onclick = () => {
-      o.rows = +c.dataset.r!; o.cols = +c.dataset.c!;
-      close();
-      const t = makeTable({ rows: o.rows, cols: o.cols, header: o.header, headerCol: o.headerCol, width: fromMm(o.widthMm), cellH: fromMm(o.cellHmm) });
-      insertNodes(t.name, [t], 141);
-    };
-  });
-  m.querySelectorAll<HTMLInputElement>("input[data-t]").forEach((i) => (i.onchange = () => { o[i.dataset.t as "header" | "headerCol"] = i.checked; }));
-  const close = () => { m.remove(); document.removeEventListener("mousedown", off); };
-  const off = (e: MouseEvent) => { if (!m.contains(e.target as Node) && e.target !== anchor) close(); };
-  setTimeout(() => document.addEventListener("mousedown", off), 0);
-}
-
-/** Section « Tableau » du panneau Propriétés : insère un tableau à la charte. */
-function tableTool(el: HTMLElement, top: boolean) {
-  const o = tableOpts;
-  const body = `<div class="grid2">${field("Rangées", "rows", String(o.rows))}${field("Colonnes", "cols", String(o.cols))}
-    ${field("Largeur", "widthMm", n1(o.widthMm), "mm")}${field("Hauteur des cases", "cellHmm", n1(o.cellHmm), "mm")}</div>
-    <label class="chk"><input type="checkbox" data-t="header" ${o.header ? "checked" : ""}> Rangée de titre</label>
-    <label class="chk"><input type="checkbox" data-t="headerCol" ${o.headerCol ? "checked" : ""}> Colonne de titre</label>
-    <button class="primary" data-t="add">＋ Ajouter le tableau</button>
-    <p class="hint">Calques : un dossier « Tableau », une rangée par groupe, chaque case = rectangle + texte. En-têtes bleu clair, contours bleus (charte).</p>`;
-  // sans sélection : outil en tête du panneau ; avec une sélection : section repliée par défaut
-  const host = document.createElement("div");
-  host.innerHTML = psec("table", "Nouveau tableau", body, "table-tool", top);
-  const sec = host.firstElementChild as HTMLElement;
-  if (top) el.prepend(sec); else el.append(sec);
-  bindSections(el);
-  // les champs de saisie réutilisent field() : on les relit par leur data-k, sans passer par bindProps
-  sec.querySelectorAll<HTMLInputElement>("[data-k]").forEach((inp) => {
-    inp.onchange = () => {
-      const v = parseFloat(inp.value.replace(",", "."));
-      const k = inp.dataset.k as "rows" | "cols" | "widthMm" | "cellHmm";
-      if (!isNaN(v) && v > 0) o[k] = k === "rows" || k === "cols" ? Math.min(40, Math.round(v)) : v;
-    };
-    inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); };
-  });
-  sec.querySelectorAll<HTMLInputElement>('input[data-t]').forEach((c) => (c.onchange = () => { o[c.dataset.t as "header" | "headerCol"] = c.checked; }));
-  sec.querySelector<HTMLElement>('[data-t="add"]')!.onclick = () => {
-    sec.querySelectorAll<HTMLInputElement>("[data-k]").forEach((i) => i.onchange?.(new Event("change")));
+  const add = () => {
+    close();
     const t = makeTable({ rows: o.rows, cols: o.cols, header: o.header, headerCol: o.headerCol, width: fromMm(o.widthMm), cellH: fromMm(o.cellHmm) });
     insertNodes(t.name, [t], 141);
   };
+  show(o.rows, o.cols);
+  m.querySelector<HTMLElement>(".tp-grid")!.onmouseleave = () => show(o.rows, o.cols);
+  cells.forEach((c) => {
+    c.onmouseenter = () => show(+c.dataset.r!, +c.dataset.c!);
+    c.onclick = () => { o.rows = +c.dataset.r!; o.cols = +c.dataset.c!; add(); };
+  });
+  m.querySelectorAll<HTMLInputElement>("input[data-t]").forEach((i) => (i.onchange = () => { o[i.dataset.t as "header" | "headerCol"] = i.checked; }));
+  m.querySelectorAll<HTMLInputElement>("[data-k]").forEach((inp) => {
+    inp.onchange = () => {
+      const v = parseFloat(inp.value.replace(",", ".")), k = inp.dataset.k as "rows" | "cols" | "widthMm" | "cellHmm";
+      if (v > 0) o[k] = k === "rows" || k === "cols" ? Math.max(1, Math.min(40, Math.round(v))) : v;
+      inp.value = n1(o[k]);
+      show(o.rows, o.cols);
+    };
+    inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); };
+  });
+  m.querySelector<HTMLElement>('[data-t="add"]')!.onclick = add;
 }
 
 /** Nuancier de la charte sous un sélecteur de couleur. */
@@ -1324,6 +1354,8 @@ function docProps() {
     <section><h4>Feuille « ${esc(p.name)} »</h4>
     <label class="fld wide"><span>Nom de la feuille (nom du PDF)</span><input data-p="name" value="${esc(p.name)}"></label>
     <label class="fld wide"><span>Type de feuille <code>{{entete}}</code></span><select data-p="kind">${(Object.keys(SHEET_KINDS) as SheetKind[]).map((k) => `<option value="${k}" ${(p.kind ?? "fiche") === k ? "selected" : ""}>${SHEET_KINDS[k].prefix} · ${SHEET_KINDS[k].label} — ${SHEET_KINDS[k].entete}</option>`).join("")}</select></label>
+    </section>
+    <section><h4>Format et découpage</h4>
     <label class="fld wide"><span>Format</span><select data-d="preset"><option value="">Personnalisé</option>${PRESETS.map(([n, w, h]) => `<option value="${w}x${h}" ${Math.abs(toMm(p.width) - w) < 0.6 && Math.abs(toMm(p.height) - h) < 0.6 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
     <div class="grid2"><label class="fld"><span>Largeur (mm)</span><input data-d="pw" value="${n1(toMm(p.width))}"></label><label class="fld"><span>Hauteur (mm)</span><input data-d="ph" value="${n1(toMm(p.height))}"></label>
       <label class="fld"><span>Découpage</span><select data-p="sections">
@@ -1446,14 +1478,15 @@ function refreshData() {
   const d = store.doc.data;
   const vars = findVars(store.doc);
   const row = store.previewRow;
-  el.innerHTML = `<div class="panel-head"><h3>Données &amp; série</h3><button data-a="csv" title="Importer un fichier CSV">Importer CSV</button></div>
+  el.innerHTML = psec("data", "Données &amp; série", `<div class="btnrow"><button data-a="csv" title="Importer un fichier CSV">Importer CSV</button></div>
     ${d.columns.length ? `<p class="hint">${d.rows.length} ligne(s). Cliquez une colonne pour l'insérer dans le texte en cours d'édition.</p>
     <div class="chips">${d.columns.map((c) => `<button class="chip ${vars.includes(c) ? "used" : ""}" data-col="${esc(c)}">{{${esc(c)}}}</button>`).join("")}</div>
     <div class="rownav"><button data-a="prev">◀</button><label class="chk"><input type="checkbox" data-a="preview" ${row !== null ? "checked" : ""}> Aperçu</label>
       <span>${row !== null ? `${row + 1} / ${d.rows.length}` : "—"}</span><button data-a="next">▶</button></div>
     <button class="primary" data-a="series">PDF de la série (${d.rows.length} exemplaire${d.rows.length > 1 ? "s" : ""})…</button>`
     : `<p class="hint">Écrivez des variables comme <code>{{prénom}}</code> dans vos textes, puis importez un CSV (export Pronote, tableur…) dont l'en-tête porte les mêmes noms : une fiche par ligne.</p>`}
-    ${vars.length ? `<p class="hint">Variables du document : ${vars.map((v) => `<code class="${d.columns.includes(v) ? "ok" : "missing"}">${esc(v)}</code>`).join(" ")}</p>` : ""}`;
+    ${vars.length ? `<p class="hint">Variables du document : ${vars.map((v) => `<code class="${d.columns.includes(v) ? "ok" : "missing"}">${esc(v)}</code>`).join(" ")}</p>` : ""}`, "", d.columns.length > 0);
+  bindSections(el);
   el.querySelector<HTMLElement>('[data-a="csv"]')!.onclick = () => {
     const inp = document.createElement("input");
     inp.type = "file"; inp.accept = ".csv,.tsv,.txt,text/csv";

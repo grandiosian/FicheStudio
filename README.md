@@ -36,9 +36,10 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   Soustraire (les objets du dessus retirés de celui du dessous), Intersection, Exclure, Diviser
   (un morceau par zone). Les courbes de Bézier sont conservées (paper.js, chargé à la demande) ; le
   résultat prend le style de l'objet du dessous ; ⌘Z annule.
-- **Panneau de droite** : sections repliables (état retenu), en-tête de la sélection, unités dans les
-  champs, icônes d'alignement, de répartition et de plans ; exports en barre compacte repliable.
-- **Modes de fusion** (panneau de droite, sous l'opacité) pour tout objet, groupe ou calque :
+- **Panneau de droite** : l'essentiel de la sélection (texte, couleurs, position, disposition, étape de correction) ;
+  le reste (paragraphe, forme, opacité, mode de fusion…) dans **Plus de réglages**, fermé au départ. Sans sélection :
+  document et feuille, avec numérotation, format et découpage repliés. L'état de chaque section est retenu.
+- **Modes de fusion** (panneau de droite, Plus de réglages) pour tout objet, groupe ou calque :
   Normal, Produit, Superposition (écran), Incrustation, Obscurcir, Éclaircir, Densité couleur −/+,
   Lumière crue/tamisée, Différence, Exclusion, Teinte, Saturation, Couleur, Luminosité ;
   repris à l'affichage, en présentation, dans les PDF et le script Affinity, et lus dans les .af.
@@ -106,8 +107,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   et le réaffichent (touches **G** et **D**), ou l'agrandissent et lui rendent sa largeur ; chaque côté est indépendant
   et le choix est retenu. Un exercice ouvert à côté range les panneaux quand la place manque : la languette en rouvre
   un à la fois, et tout revient comme avant à sa fermeture.
-- **Panneau droit** : section **Exporter** en haut (enregistrer, PDF, PDF en série, imprimer, SVG,
-  Affinity), propriétés de la sélection en dessous.
+- **Panneau droit** : section **Exporter** en haut (enregistrer, PDF, imprimer, noir et blanc ; PDF en série, SVG et
+  Affinity sont dans le menu Fichier), propriétés de la sélection en dessous.
 - **Documents** (Fichier › Documents…) : explorateur de tous les fichiers .af (sous-dossiers compris)
   d'un dossier, avec leur miniature (celle enregistrée par Affinity dans le fichier), recherche, tri,
   et **boutons de filtre par sous-dossier** (fil d'Ariane pour remonter, nombre de fichiers par dossier).
@@ -298,10 +299,11 @@ La charte ([docs/charte_ateliers.md](docs/charte_ateliers.md)) est intégrée :
   de page se copient dans le calque actif (celui conseillé pour son nom est entouré) ; les titres de
   la variante et tous les blocs s'insèrent d'un clic. Choix de la **classe** (Document, 6e, 5e, 4e, 3e) :
   avec une classe, les pastilles sont figées sur son numéro et sa couleur ;
-- **Tableau** (icône de la barre d'outils : grille à survoler pour choisir rangées × colonnes ; ou panneau Propriétés) : rangées, colonnes, rangée et colonne de titre, largeur, hauteur
-  des cases. Le tableau est un dossier de calques : une rangée par groupe, chaque case = rectangle +
-  texte ; en-têtes bleu clair, contours bleus. Tableau sélectionné : largeur de chaque colonne, hauteur de chaque
-  rangée, ajout ou retrait d'une rangée ou d'une colonne ; petite grille à parcourir à la souris pour
+- **Tableau** (icône de la barre d'outils) : grille à survoler pour choisir rangées × colonnes, rangée et colonne de
+  titre ; **Réglages** : nombre exact de rangées et de colonnes, largeur, hauteur des cases. Le tableau est un dossier de
+  calques : une rangée par groupe, chaque case = rectangle + texte ; en-têtes bleu clair, contours bleus. Tableau (ou
+  case) sélectionné : la même icône, ou « Régler le tableau… » à droite, ouvre ses réglages : ajout ou retrait d'une
+  rangée ou d'une colonne, largeur de chaque colonne, hauteur de chaque rangée ; petite grille à parcourir à la souris pour
   **fusionner** des cases (les textes se suivent dans la case obtenue) ou les **séparer**. Agrandir le
   tableau avec ses poignées change la taille des cases, pas celle du texte ;
 - nuancier de la charte sous chaque couleur, et **styles de texte de la charte** (corps, puces,

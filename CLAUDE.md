@@ -50,7 +50,7 @@ Pas de tests automatisés : vérifier dans le navigateur (voir « Vérifier » p
 | `miseajour.ts`, `fiches.ts` | « Synchroniser » (du Mac vers FicheStudio) : comparaison des dossiers et de la Centrale, étapes de correction décalées, remplacement (version précédente gardée). `fiches.ts` : empreinte de chaque fiche à l'import (`doc.source.fiches`), qui dit de quel côté elle a changé ; augmenter `LECTEUR_AF` quand `io/afimport.ts` lit mieux, pour que tous les ateliers soient comparés de nouveau |
 | `versmac.ts` | « Synchroniser » (de FicheStudio vers le Mac) : plan puis renommage des dossiers d'ateliers d'après l'ordre de l'année, VO / V1 / V2…, état par dossier (`fichestudio.json`). Chrome ne renomme pas un dossier : les fichiers sont déplacés un à un, et tout est remis en place s'il en reste (verrous `~lock~` et liens symboliques lui sont invisibles). Ne jamais y supprimer un dossier de façon récursive |
 | `navigation.ts` | Barre commune aux quatre parties (Mes ateliers, Atelier, FicheStudio, Présentation) et passage de l'une à l'autre : `aller(partie)`. Un écran posé sur l'éditeur appelle `entrer(partie, close)`, et son `close` appelle `sortir()` ; ses outils propres vont dans `.barre-partie`, jamais dans la barre |
-| `tableau.ts` | Tableaux (rangées de cases) : grille, fusion (`span` sur la première case, cases couvertes masquées), rangées et colonnes |
+| `tableau.ts` | Tableaux (rangées de cases) : grille, fusion (`span` sur la première case, cases couvertes masquées), rangées et colonnes. Leurs réglages sont dans la fenêtre « Tableau » (`tablePicker`, `panels.ts`), pas dans le panneau de droite |
 | `charte*.ts`, `competences.ts`, `templates.ts`, `library.ts` | Charte des ateliers, compétences du programme, variables `{{…}}`, blocs |
 | `vueclasses.ts` | Présentation, vue « Toutes les classes » (ateliers × classes, lecture seule). `tauxDe` : seul calcul du pourcentage d'une classe ; augmenter `LECTURE` quand `countSteps` compte autrement |
 | `exercices.ts` | Présentation : exercices des applications (sans fiche papier) rangés par application, icône de progression (`suivi`, calculé par la Centrale). Visuels : `public/exercices/<app>/<id>.webp` (320 × 240) ; un exercice sans image montre le logo de son application |
@@ -75,6 +75,7 @@ recherche d'images par nom) et `/__samples`. Le site publié n'en dépend pas.
 - **Rendu et éditeur doivent rester d'accord** : toute nouvelle propriété de texte se reporte dans
   `textlayout.ts`, `render.ts`, `textedit.ts` (lecture et écriture), `pdfexport.ts` et
   `affinityExport.ts`.
+- Le panneau de droite ne montre que l'essentiel : un réglage rare va dans « Plus de réglages » (`more` dans `refreshProps`).
 - Les champs du panneau de droite utilisent `field(label, clé, valeur, unité)` et `data-k` ; les actions
   `data-act` sont traitées dans `bindProps`.
 

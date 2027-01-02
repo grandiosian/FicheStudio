@@ -9,7 +9,7 @@ import { addToLayer, transformNode } from "./ops";
 import { isolateIds } from "./competences";
 import { tableCells } from "./tableau";
 import { applyTextStyle, TEXT_STYLES, themeColor } from "./charte";
-import { openTextEditor } from "./textedit";
+import { closeTextEditor, openTextEditor } from "./textedit";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -353,7 +353,11 @@ export const isTyping = () => {
 };
 
 function onDown(e: PointerEvent) {
-  if (store.editingText) return;
+  if (store.editingText) {
+    // le curseur est passé dans le panneau de droite : l'éditeur ne perdra plus le focus, on le ferme ici
+    if (!(document.activeElement as HTMLElement | null)?.isContentEditable) closeTextEditor();
+    return;
+  }
   const p = toDoc(e);
   if (e.button === 1 || spaceDown || store.tool === "hand") {
     drag = { kind: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };

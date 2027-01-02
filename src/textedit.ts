@@ -1,4 +1,5 @@
 // Édition de texte riche en place : un bloc contentEditable superposé au texte SVG.
+import { tableOf } from "./tableau";
 import { store } from "./store";
 import { screenMatrixOf, stageEl, render, drawOverlay } from "./canvas";
 import { defaultRun, newParagraph, type Paragraph, type Run, type TextNode } from "./model";
@@ -210,8 +211,10 @@ export function closeTextEditor() {
     const n = f.node;
     const paragraphs = readEditor(div, n);
     const empty = paragraphs.every((p) => p.runs.every((r) => !r.text.trim()));
+    const inCell = empty && !!tableOf(id); // case laissée vide : son texte reste, sinon le tableau n'en est plus un
     store.commit(() => {
-      if (empty) { f.parent.children.splice(f.parent.children.indexOf(n), 1); store.selection = []; }
+      if (inCell) n.paragraphs = paragraphs;
+      else if (empty) { f.parent.children.splice(f.parent.children.indexOf(n), 1); store.selection = []; }
       else {
         n.paragraphs = paragraphs;
         n.name = paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").slice(0, 30) || "Texte";

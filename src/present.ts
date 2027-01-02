@@ -145,7 +145,7 @@ class Presenter {
     chargerExos().catch(() => { /* hors connexion : pas de point sur le bouton */ });
     this.onResize();
     this.load();
-    this.hint("→ / Espace : étape suivante · → deux fois : feuille suivante · Espace maintenu ou bouton du milieu : déplacer · clic sur « ressource 9 » : la ressource (↩ pour revenir) · clic sur un bloc ou rectangle tracé : plein écran · rectangle tracé vers la gauche : dézoom · molette : zoom · P stylo · M surligneur · A flèche · G gomme · J repère de fin de cours · Échap : quitter");
+    this.hint("→ / Espace : étape suivante · → trois fois : feuille suivante · Espace maintenu ou bouton du milieu : déplacer · clic sur « ressource 9 » : la ressource (↩ pour revenir) · clic sur un bloc ou rectangle tracé : plein écran · rectangle tracé vers la gauche : dézoom · molette : zoom · P stylo · M surligneur · A flèche · G gomme · J repère de fin de cours · Échap : quitter");
   }
 
   close = () => {
@@ -1060,7 +1060,7 @@ class Presenter {
     if (!this.spacePanned) this.next();
   };
 
-  /** ← / → : un appui = une étape de correction, deux appuis rapides = une feuille. */
+  /** ← / → : un appui = une étape de correction, trois appuis rapides = une feuille. */
   fleche(sens: 1 | -1, e: KeyboardEvent) {
     const ici = (f: () => void) => () => { if (current === this) f(); };
     fleche(sens, e.repeat, ici(() => (sens > 0 ? this.next() : this.prev())), ici(() => this.gotoSheet(sens)));
@@ -1144,13 +1144,13 @@ class Presenter {
         <button data-a="newBoard" title="Nouvelle page de tableau">${ic(IC.plus)}</button>`,
     };
     this.bar.innerHTML = `${this.sub ? `<div class="psub">${subs[this.sub]}</div>` : ""}
-      <button class="big step" data-a="prevSheet" title="Feuille précédente (← deux fois)">${ic(ICONES_FLECHES.feuillePrec)}</button>
+      <button class="big step" data-a="prevSheet" title="Feuille précédente (← trois fois)">${ic(ICONES_FLECHES.feuillePrec)}</button>
       <button class="big step" data-a="prev" title="Étape précédente (←)">${ic(IC.prev)}</button>
       <div class="pinfo" title="${this.label ? `Classe ${this.label} · ` : ""}${name.replace(/"/g, "&quot;")}">
         <b>${this.steps.length ? `${this.shown} / ${this.steps.length}` : "—"}</b>
         <small>${this.label ? `${this.label.replace(/</g, "&lt;")} · ` : ""}${(this.board !== null ? name : this.page?.name ?? "").replace(/</g, "&lt;")}</small></div>
       <button class="big step" data-a="next" title="Étape suivante (→ ou Espace)">${ic(IC.next)}</button>
-      <button class="big step" data-a="nextSheet" title="Feuille suivante (→ deux fois)">${ic(ICONES_FLECHES.feuilleSuiv)}</button>
+      <button class="big step" data-a="nextSheet" title="Feuille suivante (→ trois fois)">${ic(ICONES_FLECHES.feuilleSuiv)}</button>
       <span class="vsep"></span>
       ${big("sheets", IC.sheets, "Feuilles")}
       ${big("zoom", IC.zoom, "Zoom", this.focus ? `<i class="dot"></i>` : "")}

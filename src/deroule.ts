@@ -88,11 +88,11 @@ function dessiner() {
   const page = store.page, actif = pas?.page === page.id ? pas : null, n = actif ? actif.steps.length : countSteps(page);
   const b = (k: string, d: string, t: string, off = false) => `<button type="button" data-d="${k}" title="${t}" aria-label="${t}" ${off ? "disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
   const avant = feuilleVoisine(store.doc.pages, store.pageIndex, -1) === null, apres = feuilleVoisine(store.doc.pages, store.pageIndex, 1) === null;
-  barre.innerHTML = b("f-", ICONES_FLECHES.feuillePrec, "Feuille précédente (← deux fois)", avant)
+  barre.innerHTML = b("f-", ICONES_FLECHES.feuillePrec, "Feuille précédente (← trois fois)", avant)
     + b("p-", ICONES_FLECHES.pasPrec, "Étape de correction précédente (←)", avant && !(actif && dernierRang(actif) >= 0))
     + `<span><b>${esc(page.name)}</b><small>${actif ? `${actif.shown} / ${n}` : n ? `${n} étape${n > 1 ? "s" : ""}` : "sans correction"}</small></span>`
     + b("p+", ICONES_FLECHES.pasSuiv, "Étape de correction suivante (→)", apres && !(actif ? actif.shown < n : n))
-    + b("f+", ICONES_FLECHES.feuilleSuiv, "Feuille suivante (→ deux fois)", apres)
+    + b("f+", ICONES_FLECHES.feuilleSuiv, "Feuille suivante (→ trois fois)", apres)
     + (actif ? b("x", "M6 6l12 12 M18 6 6 18", "Revenir à la vue normale (Échap)") : "");
 }
 

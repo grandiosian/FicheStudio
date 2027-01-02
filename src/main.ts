@@ -580,7 +580,7 @@ function onKey(e: KeyboardEvent) {
   const arrows: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
   if (arrows[k]) {
     e.preventDefault();
-    // rien de sélectionné : ← / → suivent le déroulé (un appui : étape de correction, deux appuis rapides : feuille)
+    // rien de sélectionné : ← / → suivent le déroulé (un appui : étape de correction, trois appuis rapides : feuille)
     if (!store.selection.length) {
       if (arrows[k][0] && !e.shiftKey && !e.altKey) flecheDeroule(arrows[k][0] as 1 | -1, e.repeat, () => partie() === "fichestudio" && !isPresenting() && !isEditingText() && !isTyping() && !store.selection.length);
       return;

@@ -110,7 +110,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
 - **Sélection multiple dans Calques** : clic, puis Maj + clic = toutes les lignes entre les deux
   (un calque replié apporte son contenu) ; ⌘/Ctrl + clic ajoute ou retire un élément.
 - **Déroulé au bas de la feuille** (`<<` `<` `>` `>>`) : les doubles flèches changent de feuille, les simples montrent ou retirent la
-  correction étape par étape, comme en présentation. Au clavier : **← / →** une fois pour une étape, **deux appuis rapides** pour une feuille ;
+  correction étape par étape, comme en présentation. Au clavier : **← / →** une fois pour une étape, **trois appuis rapides** pour une feuille ;
   quand un objet est sélectionné, les flèches le déplacent (1 mm, 10 mm avec Maj). Le déroulé suit les feuilles de travail, la synthèse
   et les évaluations, sans les ressources ni les fiches du professeur, et ne passe pas de la classe à la SEGPA. Le document n'est pas modifié :
   ✕ ou Échap rend la vue normale, de même qu'un ajout ou un œil de calque cliqué. Mêmes flèches et mêmes touches en présentation.

@@ -6,7 +6,8 @@ import { idsUniques, renderPage } from "./render";
 import { atelierVide, fines, lireAtelier, niveauAtelier, supportGlobal, SUPPORTS, titreAtelier, type Etape, type Feuille, type Seance, type Support } from "./etapes";
 import { chargerNumerique, etapeNumerique, feuilleNumerique, lienNumerique, listerNumeriques, planNumerique } from "./numerique";
 import { chargerExos, exoEtape, exosDe, NOMS } from "./exos";
-import { ICONE_EXO, ouvrirExo } from "./exopanneau";
+import { ICONE_EXO, ouvrirExo, ouvrirRessource } from "./exopanneau";
+import { trouver } from "./ressources";
 import { ICONE_IMPRESSION, openApercu } from "./apercu";
 import { docBrowser } from "./docbrowser";
 import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation";
@@ -32,7 +33,11 @@ const garde = (s: Support) => filtre === "tout" || s === "deux" || (filtre === "
 const reste = (e: Etape): boolean => fines([e]).some((x) => garde(x.support));
 
 let ouvrirFichier: (f: File) => Promise<void> = async () => {};
-export function initVueAtelier(ouvrir: (f: File) => Promise<void>) { ouvrirFichier = ouvrir; }
+export function initVueAtelier(ouvrir: (f: File) => Promise<void>) {
+  ouvrirFichier = ouvrir;
+  // ressource du panneau de droite, ouverte en grand dans l'éditeur
+  document.addEventListener("ouvrir-feuille", (e) => { const { feuille, node } = (e as CustomEvent<{ feuille: Feuille; node: string | null }>).detail; aller("fichestudio"); allerA(feuille, node ?? undefined); });
+}
 
 export function openVueAtelier() {
   const root = document.createElement("div");
@@ -156,7 +161,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
         ${g ? "" : `<option value="" selected>Plusieurs</option>`}${ORDRE.map((s) => `<option value="${s}" ${s === g ? "selected" : ""}>${SUPPORTS[s].court}</option>`).join("")}
         ${corrige ? `<option value="auto">↺ Comme sur la feuille</option>` : ""}</select>
       <button class="va-txt" data-aller="${esc(f.id)}" data-node="${esc(e.node)}" title="Voir l'étape sur la feuille"><b>${esc(e.num)}</b> ${esc(e.titre)}</button>
-      <span class="va-tags">${boutonExo(e, f)}${e.outils.map((o) => `<span class="va-outil">${esc(o)}</span>`).join("")}${e.ressources.map((r) => `<span class="va-res">R${esc(r)}</span>`).join("")}</span>
+      <span class="va-tags">${boutonExo(e, f)}${e.outils.map((o) => `<span class="va-outil">${esc(o)}</span>`).join("")}${e.ressources.map((r) => (trouver({ key: r, kind: "res" }) ? `<button class="va-res" data-res="${esc(r)}" data-pour="${esc(f.id)}" title="Ouvrir à côté : ressource ${esc(r)}">R${esc(r)}</button>` : `<span class="va-res">R${esc(r)}</span>`)).join("")}</span>
       ${n ? `<span class="va-num ${en ? (en.ordi ? "manip" : "oui") : "non"}" title="${esc(en ? `Dans la version numérique (${fn!.code}) : ${en.titre || en.type}` : fn ? "Pas de question de ce numéro dans la version numérique" : "Cette feuille n'est pas dans la version numérique")}">${en ? (en.ordi ? "✓ à programmer" : "✓ en ligne") : e.sous.length ? "" : "—"}</span>` : ""}
       ${e.sous.length ? `<ul>${e.sous.map((x) => etape(x, f, prof + 1)).join("")}</ul>` : ""}</li>`;
   };
@@ -224,6 +229,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
   });
   on("[data-seance]", (el) => root.querySelector(`#va-s${el.dataset.seance}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   on("[data-exo]", (el) => { const b = boutons[+el.dataset.exo!]; ouvrirExo(b.x, b.f); });
+  on("[data-res]", (el) => void ouvrirRessource({ key: el.dataset.res!, kind: "res" }, toutes.find((x) => x.id === el.dataset.pour)));
   on("[data-aller]", (el) => {
     const f = toutes.find((x) => x.id === el.dataset.aller)!;
     aller("fichestudio");

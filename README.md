@@ -162,11 +162,15 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
 - **Avancement de la correction** : pour chaque classe, l'étape affichée de chaque feuille est enregistrée (sur la
   Centrale si FicheStudio y est ouvert) ; en revenant sur une feuille, ses calques de correction déjà montrés à la classe
   réapparaissent.
-- **Renvois cliquables en présentation** : « (aide : ressource 9) », « ressources 9 et 10 », « ressource SEGPA 2 »
-  ou un nom de feuille (« R09 », « E01 ») sont encadrés en bleu sur l'écran du professeur (jamais projetés). Un clic
-  affiche la ressource : sa feuille, cadrée sur l'encadré titré « Ressource 9 » quand il existe (R04 contient les
-  ressources 8 et 9). Le bouton **↩ Revenir à la correction** (ou →, ←, Échap, R) ramène à la feuille, à l'étape et
-  au zoom d'où l'on venait ; pendant le détour, l'avancement de la classe ne bouge pas et 🏁 marque la correction.
+- **Renvois cliquables, ressource à côté** (FicheStudio et Présentation) : « (aide : ressource 9) », « ressource n°3 », « ressources 9 et 10 »,
+  « ressource SEGPA 2 », « ressource évaluation » ou un nom de feuille (« R09 », « E01 ») sont encadrés en bleu (jamais imprimés ni projetés).
+  Un clic ouvre la ressource à droite de la feuille, à l'endroit de l'encadré titré « Ressource 9 » quand il existe (R04 contient les
+  ressources 8 et 9), sans ses corrigés. Chaque ressource citée sur la feuille a son onglet, à côté de ceux des exercices : on passe de l'un à
+  l'autre sans rien perdre de ce qui est fait dans l'exercice. − / + (⌘ ou Ctrl + molette) changent la taille, ⤢ l'affiche en grand. Dans
+  l'éditeur, glisser, double-clic et Maj + clic agissent toujours sur le texte du renvoi ; dans Atelier, les étiquettes « R8 » s'ouvrent aussi.
+  En présentation, ⤢ met la ressource à la place de la feuille, comme un clic en double vue (seule la feuille est projetée) :
+  **↩ Revenir à la correction** (ou →, ←, Échap, R) ramène à l'étape et au zoom d'où l'on venait ; pendant le détour, l'avancement de la
+  classe ne bouge pas et 🏁 marque la correction.
 - **Mes ateliers, vue de l'année** (affichée d'abord ; « Cartes » pour la vue détaillée) : tous les ateliers d'un niveau à la suite, en
   ligne (**⇆ Année**) ou en colonne (**⇅ Année**), avec les mois, les vacances et la fin de l'année. Le curseur **On en est là** est sur
   le dernier atelier ouvert au calendrier de la classe ; on le glisse sur un autre atelier si besoin. Les ateliers se déplacent à la souris ou

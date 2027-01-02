@@ -5,12 +5,12 @@ import { Projector } from "./projector";
 import { fitText, oneAnswer, stepsHtml } from "./textfs";
 import { ordreFeuilles, partiesFeuilles } from "./layerpages";
 import { store } from "./store";
-import { aExo, basculerExo, exoOuvert, ICONE_EXO, suivrePage } from "./exopanneau";
+import { aExo, basculerExo, exoOuvert, ICONE_EXO, ouvrirRessource, suivrePage } from "./exopanneau";
 import { chargerExos } from "./exos";
-import { findNode, type Page, type SceneNode, isCorrection } from "./model";
+import { findNode, type Page } from "./model";
 import { countSteps, dernierRang, hasText, ordonner, parties, rangSuivant, rendreCorrige, reveler } from "./corrige";
 import { fleche, ICONES_FLECHES } from "./fleches";
-import { findRefs, resourceIndex, type RefTarget } from "./reflinks";
+import { blocVisuel, poserRenvois, resourceIndex, type RefTarget } from "./reflinks";
 
 type Tool = "pointer" | "hand" | "pen" | "marker" | "arrow" | "eraser" | "pin";
 /** Repère de fin de cours (épingle datée) : id = date de pose (ms) ; shown / total : étape de la feuille à la pose. */
@@ -100,7 +100,7 @@ class Presenter {
   pinFocus = false;
   pinG!: SVGGElement;
   linksG!: SVGGElement;
-  linkTargets: RefTarget[] = [];
+  links: ReturnType<typeof poserRenvois> = [];
   backEl: HTMLButtonElement | null = null;
   refs = resourceIndex(store.doc);
   steps: string[] = [];
@@ -142,10 +142,11 @@ class Presenter {
     this.svg.addEventListener("wheel", this.onWheel, { passive: false });
     this.root.addEventListener("pointermove", this.wake);
     for (const t of ["exos", "exo-panneau"]) document.addEventListener(t, this.onExos);
+    document.addEventListener("ressource-en-grand", this.onGrand);
     chargerExos().catch(() => { /* hors connexion : pas de point sur le bouton */ });
     this.onResize();
     this.load();
-    this.hint("→ / Espace : étape suivante · → trois fois : feuille suivante · Espace maintenu ou bouton du milieu : déplacer · clic sur « ressource 9 » : la ressource (↩ pour revenir) · clic sur un bloc ou rectangle tracé : plein écran · rectangle tracé vers la gauche : dézoom · molette : zoom · P stylo · M surligneur · A flèche · G gomme · J repère de fin de cours · Échap : quitter");
+    this.hint("→ / Espace : étape suivante · → trois fois : feuille suivante · Espace maintenu ou bouton du milieu : déplacer · clic sur « ressource 9 » : la ressource à côté · clic sur un bloc ou rectangle tracé : plein écran · rectangle tracé vers la gauche : dézoom · molette : zoom · P stylo · M surligneur · A flèche · G gomme · J repère de fin de cours · Échap : quitter");
   }
 
   close = () => {
@@ -155,6 +156,7 @@ class Presenter {
     window.removeEventListener("keyup", this.onKeyUp, true);
     window.removeEventListener("resize", this.onResize);
     for (const t of ["exos", "exo-panneau"]) document.removeEventListener(t, this.onExos);
+    document.removeEventListener("ressource-en-grand", this.onGrand);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     this.root.remove();
     cancelAnimationFrame(this.anim);
@@ -317,69 +319,20 @@ class Presenter {
 
   /** Zones cliquables sur les renvois de la feuille (« ressource 9 », « R09 ») ; jamais projetées. */
   buildLinks() {
-    this.linksG.innerHTML = "";
-    this.linkTargets = [];
     const page = this.page;
-    if (!page) return;
-    const sheets = new Map(store.doc.pages.map((p, i) => [p.name, i]));
-    const worldInv = this.world.getCTM()?.inverse();
-    if (!worldInv) return;
-    const texts: SceneNode[] = [];
-    const visit = (nodes: SceneNode[]) => {
-      for (const n of nodes) {
-        if (!n.visible || isCorrection(n) || n.step) continue; // les corrigés apparaissent étape par étape : pas de renvoi
-        if (n.type === "group") visit(n.children);
-        else if (n.type === "text" && !this.refs.titleIds.has(n.id)) texts.push(n);
-      }
-    };
-    visit(page.layers);
-    for (const n of texts) {
-      const g = this.sheet.querySelector(`[data-id="${n.id}"]`);
-      if (!g) continue;
-      // les lignes du cadre, mises bout à bout (un renvoi peut passer à la ligne)
-      const lines = [...g.querySelectorAll<SVGTextElement>("text")];
-      let full = "";
-      const at: { el: SVGTextElement; i: number }[] = [];
-      lines.forEach((el, li) => {
-        const t = el.textContent ?? "";
-        for (let i = 0; i < t.length; i++) at.push({ el, i });
-        full += t;
-        if (li < lines.length - 1) { full += " "; at.push({ el, i: -1 }); }
-      });
-      for (const ref of findRefs(full, new Set(sheets.keys()))) {
-        const target: RefTarget | undefined = ref.kind === "res" ? this.refs.targets.get(ref.key)
-          : { page: sheets.get(ref.key)!, node: null, label: `Feuille ${ref.key}` };
-        if (!target || (target.page === this.pageIndex && !target.node)) continue;
-        // un rectangle par ligne touchée
-        const byLine = new Map<SVGTextElement, DOMRect[]>();
-        for (let c = ref.start; c < ref.end; c++) {
-          const a = at[c];
-          if (!a || a.i < 0) continue;
-          try { (byLine.get(a.el) ?? byLine.set(a.el, []).get(a.el)!).push(a.el.getExtentOfChar(a.i)); } catch { /* caractère non dessiné */ }
-        }
-        const k = this.linkTargets.push(target) - 1;
-        for (const [el, ext] of byLine) {
-          const m = worldInv.multiply(el.getCTM()!);
-          const x0 = Math.min(...ext.map((e) => e.x)), x1 = Math.max(...ext.map((e) => e.x + e.width));
-          const y0 = Math.min(...ext.map((e) => e.y)), y1 = Math.max(...ext.map((e) => e.y + e.height));
-          const pts = [[x0, y0], [x1, y1]].map(([x, y]) => ({ x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f }));
-          const r = document.createElementNS(NS, "rect");
-          const pad = (y1 - y0) * 0.12;
-          r.setAttribute("x", String(Math.min(pts[0].x, pts[1].x) - pad));
-          r.setAttribute("y", String(Math.min(pts[0].y, pts[1].y) - pad));
-          r.setAttribute("width", String(Math.abs(pts[1].x - pts[0].x) + 2 * pad));
-          r.setAttribute("height", String(Math.abs(pts[1].y - pts[0].y) + 2 * pad));
-          r.setAttribute("rx", String(pad * 2));
-          r.setAttribute("class", "reflink");
-          r.dataset.k = String(k);
-          const tt = document.createElementNS(NS, "title");
-          tt.textContent = `Afficher ${target.label}`;
-          r.appendChild(tt);
-          this.linksG.appendChild(r);
-        }
-      }
-    }
+    if (!page) { this.linksG.innerHTML = ""; return; }
+    this.links = poserRenvois(this.linksG, this.sheet, page.layers, this.refs, new Map(store.doc.pages.map((p, i) => [p.name, i])), this.pageIndex,
+      (t) => `Ouvrir à côté : ${t.label}`);
   }
+
+  /** Renvoi cliqué : la ressource s'ouvre à côté, la correction reste en place. En double vue, seule la feuille est projetée :
+   *  la ressource prend sa place, pour que la classe la voie. */
+  suivreRenvoi(k: number) {
+    const l = this.links[k];
+    if (l && (this.proj?.alive || !ouvrirRessource(l.ref))) this.follow(l.cible);
+  }
+  /** « En grand » dans le panneau de la ressource. */
+  onGrand = (e: Event) => this.follow((e as CustomEvent<RefTarget>).detail);
 
   /** Affiche la ressource visée (son encadré si on le trouve) ; le bouton ↩ ramène à la correction. */
   follow(t: RefTarget | undefined) {
@@ -796,7 +749,7 @@ class Presenter {
       if (m.x1 < m.x0 && w * this.view.s > 12) { this.zoomOutAt(m.x0, m.y0); return; }
       if (w * this.view.s > 12 && h * this.view.s > 12) { this.zoomTo({ x: Math.min(m.x0, m.x1), y: Math.min(m.y0, m.y1), w, h }, 0); return; }
       const link = (m.target as Element).closest?.<SVGElement>(".reflink");
-      if (link && w * this.view.s <= 12) { this.follow(this.linkTargets[+link.dataset.k!]); return; }
+      if (link && w * this.view.s <= 12) { this.suivreRenvoi(+link.dataset.k!); return; }
       const txt = this.corrTextAt(m.target);
       if (txt) { this.openOne(txt); return; }
       if (this.focus) { this.zoomTo(null); return; }
@@ -992,31 +945,7 @@ class Presenter {
       for (const l of page?.layers ?? []) if (l.visible) for (const c of l.children) if (c.visible) ids.add(c.id);
       this.blocks = [...ids].map((id) => this.boxOf(id)).filter((b): b is Rect => !!b && b.w * b.h > 0);
     }
-    const hits = this.blocks.filter((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
-    const sheet = this.sheetRect();
-    // les fonds qui couvrent presque toute la feuille ne comptent pas comme blocs
-    // on part du plus petit objet sous le clic, puis on agrège les objets qui le touchent
-    // (cellules d'un tableau, blocs collés…) : le « bloc » visuel, même s'il n'est pas groupé
-    const area = sheet.w * sheet.h;
-    const pool = this.blocks.filter((b) => b.w * b.h < area * 0.6);
-    const seed = hits.filter((b) => b.w * b.h < area * 0.6).sort((a, b) => a.w * a.h - b.w * b.h)[0];
-    if (!seed) return null;
-    const tol = sheet.w * 0.004;
-    let u = { ...seed }, grew = true;
-    const used = new Set<Rect>([seed]);
-    while (grew) {
-      grew = false;
-      for (const b of pool) {
-        if (used.has(b)) continue;
-        if (b.x <= u.x + u.w + tol && b.x + b.w >= u.x - tol && b.y <= u.y + u.h + tol && b.y + b.h >= u.y - tol) {
-          const x0 = Math.min(u.x, b.x), y0 = Math.min(u.y, b.y);
-          const nu = { x: x0, y: y0, w: Math.max(u.x + u.w, b.x + b.w) - x0, h: Math.max(u.y + u.h, b.y + b.h) - y0 };
-          if (nu.w * nu.h > area * 0.6) continue; // on ne déborde pas sur toute la feuille
-          u = nu; used.add(b); grew = true;
-        }
-      }
-    }
-    return u;
+    return blocVisuel(this.blocks, x, y, this.sheetRect());
   }
 
   /** Bloc à agrandir : étape de correction, sinon objet de premier niveau d'un calque. */

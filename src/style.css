@@ -246,8 +246,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 #present .pin-ed button.ok { background: #f5a51e; border-color: #f5a51e; color: #1b2230; font-weight: 700; }
 #present .pin-ed small { color: #9aa4b5; }
 #present .sheet { filter: drop-shadow(0 6px 24px rgba(0,0,0,.5)); }
-#present .reflink { fill: rgba(79,140,255,.13); stroke: rgba(79,140,255,.85); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
-#present .reflink:hover { fill: rgba(79,140,255,.3); }
+#present .reflink, #renvois .reflink, .exo-ress .reflink { fill: rgba(79,140,255,.13); stroke: rgba(79,140,255,.85); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
+#present .reflink:hover, #renvois .reflink:hover, .exo-ress .reflink:hover { fill: rgba(79,140,255,.3); }
 #present svg:not([data-tool="pointer"]) .reflink { pointer-events: none; }
 #present .pback { position: absolute; top: 14px; left: 14px; z-index: 6; display: flex; align-items: baseline; gap: 10px;
   padding: 10px 18px; border-radius: 999px; border: 0; background: #f5a51e; color: #1b2230; font: 700 16px system-ui, sans-serif; cursor: pointer; box-shadow: 0 6px 22px rgba(0,0,0,.45); }
@@ -1153,6 +1153,10 @@ html.exo-ouvert :is(#present, #pspace, #atelier, #ateliers, #apercu, .modal) { r
 .exo-corps { flex: 1; min-height: 0; position: relative; }
 .exo-corps iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 .exo-info { position: absolute; inset: 0; overflow: auto; padding: 14px 16px; font-size: 14px; }
+.exo-ress { position: absolute; inset: 0; overflow: auto; background: #8b909a; outline: none; }
+#exo .exo-ress svg { display: block; height: auto; margin: 0 auto; background: #fff; }
+#exo header button.exo-o-res > svg { stroke: #ff8c00; }
+button.va-res { border: 0; cursor: pointer; } button.va-res:hover { background: rgba(255,140,0,.45); color: #fff; }
 .exo-info h4 { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: 14px; }
 .exo-info ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 8px; }
 .exo-info li button { width: 100%; padding: 7px 10px; text-align: left; } .exo-info li small { color: var(--muted); }

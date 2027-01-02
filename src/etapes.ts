@@ -77,7 +77,7 @@ function supportEtiquette(t: string): Support {
 }
 
 /** « 9 et 10 » → 9, 10 ; « 6 à 8 » → 6, 7, 8 ; « SEGPA 2 » → S2. */
-function ressourcesDans(t: string): string[] {
+export function ressourcesDans(t: string): string[] {
   const out = new Set<string>();
   for (const m of t.matchAll(RESSOURCE)) {
     let avant: number | null = null;

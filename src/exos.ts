@@ -37,7 +37,7 @@ export function chargerExos(): Promise<void> {
 
 let lues = new WeakMap<Doc, Feuille[]>();
 store.on((why) => { if (why !== "selection" && why !== "live" && why !== "page") lues = new WeakMap(); });
-const feuilles = (doc: Doc) => { if (!lues.has(doc)) lues.set(doc, feuillesDe(doc)); return lues.get(doc)!; };
+export const feuilles = (doc: Doc) => { if (!lues.has(doc)) lues.set(doc, feuillesDe(doc)); return lues.get(doc)!; };
 /** Fiche montrée par une page ; fichier Affinity (une page, une fiche par calque) : celle du calque affiché. */
 export function feuilleDePage(i: number): Feuille | null {
   const doc = store.doc, l = feuilles(doc).filter((f) => f.page === i);
@@ -50,7 +50,7 @@ export function feuilleDePage(i: number): Feuille | null {
 
 const simple = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9']+/g, " ").trim();
 const textes = new WeakMap<Feuille, string[]>();
-const texteFeuille = (f: Feuille): string[] => {
+export const texteFeuille = (f: Feuille): string[] => {
   const deja = textes.get(f);
   if (deja) return deja;
   const out: string[] = [];

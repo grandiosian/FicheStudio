@@ -11,6 +11,9 @@ import { isolateIds } from "./competences";
 import { tableCells } from "./tableau";
 import { applyTextStyle, TEXT_STYLES, themeColor } from "./charte";
 import { closeTextEditor, openTextEditor } from "./textedit";
+import { feuilleDePage } from "./exos";
+import { ouvrirRessource } from "./exopanneau";
+import { renvoisEditeur, type Ref } from "./ressources";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -28,7 +31,7 @@ const toScreen = (p: Vec): Vec => ({ x: p.x * view.zoom + view.x, y: p.y * view.
 
 export function initCanvas(el: HTMLElement) {
   stage = el;
-  stage.insertAdjacentHTML("afterbegin", `<svg id="canvas" xmlns="${NS}"><defs></defs><g id="world"><rect id="page-shadow"/><g id="content"></g><g id="comp-badges"></g></g><g id="overlay"></g></svg>`);
+  stage.insertAdjacentHTML("afterbegin", `<svg id="canvas" xmlns="${NS}"><defs></defs><g id="world"><rect id="page-shadow"/><g id="content"></g><g id="comp-badges"></g><g id="renvois"></g></g><g id="overlay"></g></svg>`);
   svg = stage.querySelector("svg")!;
   defs = svg.querySelector("defs")!;
   world = svg.querySelector("#world")!;
@@ -63,8 +66,31 @@ export function render() {
   sh.setAttribute("height", String(page.height));
   if (store.editingText) content.querySelector(`[data-id="${store.editingText}"]`)?.setAttribute("opacity", "0");
   drawCompBadges();
+  planifierRenvois();
   applyView();
 }
+
+// ------------------------------------------------------------------ renvois vers les ressources
+
+let renvois: Ref[] = [], attenteRenvois = 0;
+/** Renvois « ressource 3 » de la feuille : reposés un instant après le dernier changement (lire la feuille est trop lent
+ *  pour chaque image d'un glisser) ; aucun pendant qu'on écrit ou qu'on modifie un gabarit. */
+function planifierRenvois() {
+  const g = svg.querySelector<SVGGElement>("#renvois")!;
+  g.innerHTML = "";
+  clearTimeout(attenteRenvois);
+  attenteRenvois = window.setTimeout(() => {
+    if (store.editingText || store.editingMaster || drag) return;
+    renvois = renvoisEditeur(g, content, feuilleDePage(store.pageIndex));
+  }, 250);
+}
+/** Clic en cours sur un renvoi, et sélection d'avant : ouvrir la ressource ne change pas ce qui est sélectionné. */
+let clicRenvoi: { ref: Ref; x: number; y: number; selection: string[]; scope: string | null } | null = null, ouverture = 0;
+/** Objet de la feuille sous le curseur, à travers le rectangle d'un renvoi. */
+const dessous = (e: MouseEvent): Element | null => {
+  const t = e.target as Element;
+  return t.closest?.("#renvois") ? document.elementsFromPoint(e.clientX, e.clientY).find((x) => content.contains(x)) ?? null : t;
+};
 
 /** Vue création : pastilles des compétences attribuées, dans la marge gauche (x = 8, comme la charte),
  *  à hauteur du haut de l'élément, empilées l'une sous l'autre ; jamais imprimées. */
@@ -402,7 +428,9 @@ function onDown(e: PointerEvent) {
     return;
   }
   // sélection / nœuds
-  const id = pickable(e.target);
+  const lien = e.button === 0 && !e.shiftKey && tool === "select" ? (e.target as Element).closest?.<SVGElement>(".reflink") : null;
+  clicRenvoi = lien ? { ref: renvois[+lien.dataset.k!], x: e.clientX, y: e.clientY, selection: [...store.selection], scope: store.scope } : null;
+  const id = pickable(dessous(e));
   if (id) {
     if (e.shiftKey) {
       store.select(store.selection.includes(id) ? store.selection.filter((s) => s !== id) : [...store.selection, id]);
@@ -541,19 +569,28 @@ function onUp(e: PointerEvent) {
       break;
     case "pen-handle": drawOverlay(); break;
   }
+  const c = clicRenvoi;
+  clicRenvoi = null;
+  if (!svg.querySelector("#renvois")!.firstChild) planifierRenvois();   // effacés pendant le geste
+  if (!c || Math.hypot(e.clientX - c.x, e.clientY - c.y) > 3) return;
+  store.scope = c.scope;
+  store.select(c.selection);
+  clearTimeout(ouverture);
+  ouverture = window.setTimeout(() => ouvrirRessource(c.ref), 300);   // un double-clic modifie le texte : on lui laisse le temps d'arriver
 }
 
 function onDblClick(e: MouseEvent) {
   if (store.tool === "pen") { finishPen(); return; }
   // texte cliqué, même au fond d'un groupe : édition directe
-  const leaf = (e.target as Element).closest?.("[data-id]")?.getAttribute("data-id");
+  clearTimeout(ouverture);
+  const cible = dessous(e), leaf = cible?.closest?.("[data-id]")?.getAttribute("data-id");
   const lf = leaf ? store.find(leaf) : null;
   if (lf?.node.type === "text" && !lf.node.locked) {
     if (!store.page.layers.includes(lf.parent)) store.scope = lf.parent.id;
     openTextEditor(lf.node.id);
     return;
   }
-  const id = pickable(e.target);
+  const id = pickable(cible);
   if (!id) return;
   const n = store.find(id)?.node;
   if (!n) return;
@@ -578,6 +615,7 @@ let previewBase: Map<string, Box> | null = null;
 
 function previewTransform(M: Mat, skip?: Map<string, unknown>) {
   previewBase ??= selectionBoxes();
+  svg.querySelector("#renvois")!.innerHTML = "";
   for (const id of store.selection) {
     if (skip?.has(id)) continue;
     const el = content.querySelector(`[data-id="${id}"]`);

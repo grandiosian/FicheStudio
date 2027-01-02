@@ -13,6 +13,7 @@ import { avecEnAttente, centraleAdmin, centraleApi, centraleGarde, revenirDocume
 import { listerNumeriques, type NumeriqueListe } from "./numerique";
 import type { Support } from "./etapes";
 import { anneeHtml, brancherAnnee, dernierRepere, oublierDefilement, type Sens } from "./vueannee";
+import { feuillesDocuments, type Feuilles } from "./vueclasses";
 import { bande, esc, legende, nb, total } from "./vueatelier";
 import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation";
 
@@ -32,6 +33,7 @@ export function initGestionnaire(ouvrir: (f: File) => Promise<void>) { ouvrirFic
 let classes: CentraleClasse[] = [];
 let calendriers: Record<string, CalendrierLigne[]> = {};
 let avancement: Record<string, Record<string, unknown>> = {};   // correction de chaque classe (repères 📍), lecture seule
+let feuilles = new Map<string, Feuilles | null>();   // feuilles des documents où une classe a un repère
 let jours: AnneeCentrale | null = null;
 let simulation = false;   // accueil de la Centrale sur « Simulées »
 let numeriques: Numerique[] = [];
@@ -73,6 +75,9 @@ export function openGestionnaire() {
     catch (e) { dire(`Calendrier de la Centrale : ${(e as Error).message}`); }
     void chargerAnnee().then((j) => { jours = j; draw(); }).catch(() => {});   // sans elle : une séance par semaine
     await agir(() => chargerDocumentsCentrale(dire));
+    // place exacte des repères : feuilles des documents concernés (gardées sur ce poste, relues si le document change)
+    const noms = new Set(Object.values(avancement).flatMap((a) => dernierRepere("", "", a, [], feuilles)?.fichier ?? []));
+    await feuillesDocuments([...noms], (nom, f) => { feuilles.set(nom, f); }).then(draw).catch(() => {});
   })();
 }
 
@@ -175,7 +180,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
     const cal = (essai && calendriers[essai.id]?.length ? essai : vraie)?.id ?? "", cours = (essai && jours?.seances[essai.id]?.length ? essai : vraie)?.id ?? "";
     const ici = tous.filter((a) => a.niveau === n);
     const reperes = (essai ? [essai] : vraies).flatMap((c) => [{ id: c.id, nom: c.court || c.nom }, ...c.groupes.map((g) => ({ id: g.id, nom: `${c.court || c.nom} ${g.nom}` }))]
-      .flatMap((x) => dernierRepere(c.nom, x.nom, avancement[x.id], ici) ?? []));
+      .flatMap((x) => dernierRepere(c.nom, x.nom, avancement[x.id], ici, feuilles) ?? []));
     return anneeHtml({
       reperes, reference: (essai ?? vraie)?.nom ?? "",
       niveau: n, couleur: couleur(n), sens: vue.sens, ateliers: ici, essai: essai?.nom ?? "", classe: cal, calendrier: calendriers[cal] ?? [],
@@ -214,7 +219,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
     <main class="va-main">
       <div class="ga-tete"><span class="va-legende">${legende(sommes)}</span>
         ${aRelier ? `<span class="muted">${aRelier === 1 ? "1 fichier à relier" : `${aRelier} fichiers à relier`} : « ${synchro ? "Synchroniser" : choisir ? "Ajouter un dossier" : "Choisir un dossier"} », puis le dossier qui contient 4EME et 5EME, pour voir les miniatures et ouvrir les feuilles.</span>` : ""}</div>
-      ${enAnnee ? `<p class="an-note">Glissez un atelier pour le déplacer, et le curseur <b>On en est là</b> sur l'atelier en cours : les dates suivent. C'est votre prévision, gardée sur cet ordinateur : elle ne change pas ${centraleAdmin ? `<a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>` : "le calendrier de la Centrale"}, que voient les élèves.</p>` : ""}
+      ${enAnnee ? `<p class="an-note">Glissez un atelier pour le déplacer, et le curseur <b>On en est là</b> sur l'atelier en cours : les dates suivent. Chaque 📍 montre où la classe s'est arrêtée en correction. C'est votre prévision, gardée sur cet ordinateur : elle ne change pas ${centraleAdmin ? `<a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>` : "le calendrier de la Centrale"}, que voient les élèves.</p>` : ""}
       <div class="ga-niveaux ${montres.length > 1 && !(enAnnee && vue.sens === "h") ? "deux" : ""}">${sections}</div>
       ${sansNiveau.length ? `<section class="ga-niveau"><header><h4>Niveau non lu sur les feuilles</h4></header><div class="ga-cartes">${sansNiveau.map((a) => carte(a, false, 0)).join("")}</div></section>` : ""}
     </main>`;

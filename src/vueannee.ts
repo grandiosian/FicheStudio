@@ -4,6 +4,7 @@
 import { cleAnnee, compteDe, ordreAnnee, placer, selonCalendrier, type Atelier } from "./ateliers";
 import { nomDocumentCentrale, type AnneeCentrale, type CalendrierLigne } from "./centrale";
 import type { DocProg } from "./presentspace";
+import type { Feuilles } from "./vueclasses";
 import type { Support } from "./etapes";
 import { bande, esc, nb } from "./vueatelier";
 
@@ -29,9 +30,20 @@ const mois = (d: string) => date(d).toLocaleDateString("fr-FR", { month: "long" 
 // ------------------------------------------------------------------ repères 📍 posés pendant la correction
 
 /** Dernier repère d'une classe (ou d'un groupe) : `texte` = commentaire écrit à la main ; `depuis` : premier repère sur ce document. */
-export interface Dernier { classe: string; nom: string; cle: string; titre: string; feuille: string; etape: string; texte: string; at: number; depuis: number }
+export interface Dernier { classe: string; nom: string; cle: string; titre: string; feuille: string; etape: string; texte: string; at: number; depuis: number; fichier: string; part: number }
+/** Part de l'atelier déjà corrigée au repère, de 0 à 1 : rang de la feuille parmi P, S et E (sans SEGPA), et étape dans la feuille.
+ *  `f` : feuilles du document ; pas encore lues, le numéro de la feuille et le nombre de séances donnent une estimation. */
+function partFaite(feuille: string, etape: number, total: number, f: Feuilles | null | undefined, seances: number): number {
+  const dans = total ? Math.min(1, etape / total) : 0.5, rang = (k: string) => "PSE".indexOf(k[0].toUpperCase());
+  const l = (f ?? []).map(([k]) => k).filter((k) => /^[PSE]\s?\d/i.test(k) && !/segpa/i.test(k))
+    .sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, "fr", { numeric: true }));
+  const i = l.indexOf(feuille);
+  if (i >= 0) return (i + dans) / l.length;
+  const n = +(feuille.match(/^P\s?(\d+)/i)?.[1] ?? 0);
+  return n ? (n - 1 + dans) / Math.max(n, seances) : /^[SE]/i.test(feuille) ? 1 : 0.5;
+}
 /** `classe` : nom commun à la classe et à ses groupes. undefined : aucun repère posé. */
-export function dernierRepere(classe: string, nom: string, avancement: Record<string, unknown> | undefined, ateliers: Atelier[]): Dernier | undefined {
+export function dernierRepere(classe: string, nom: string, avancement: Record<string, unknown> | undefined, ateliers: Atelier[], feuilles: Map<string, Feuilles | null>): Dernier | undefined {
   const tous = Object.entries(avancement ?? {}).flatMap(([doc, v]) => {
     const d = v as DocProg | null, l = d?.reperes ?? (d?.mark ? [{ ...d.mark, t: d.mark.pt?.t }] : []);   // anciens fichiers : le marqueur seul
     return l.map((r) => ({ doc, r, depuis: Math.min(...l.map((x) => x.at)) }));
@@ -41,10 +53,22 @@ export function dernierRepere(classe: string, nom: string, avancement: Record<st
   const fichier = nomDocumentCentrale(x.doc), base = (f: string) => nomDocumentCentrale(f.replace(/\.[^.]+$/, ""));
   const a = ateliers.find((y) => [y.fichier, ...y.versions.flatMap((v) => [v.fichier, v.resume.source ?? ""])].some((f) => f && base(f) === fichier));
   return { classe, nom, cle: a?.cle ?? "", titre: a?.titre ?? x.doc, feuille: x.r.page, etape: x.r.shown ? `étape ${x.r.shown}${x.r.total ? `/${x.r.total}` : ""}` : "",
-    texte: /^fin de cours( \d+\/\d+)?$/i.test(x.r.t?.trim() ?? "") ? "" : x.r.t?.trim() ?? "", at: x.r.at, depuis: x.depuis };
+    texte: /^fin de cours( \d+\/\d+)?$/i.test(x.r.t?.trim() ?? "") ? "" : x.r.t?.trim() ?? "", at: x.r.at, depuis: x.depuis,
+    fichier, part: partFaite(x.r.page, x.r.shown, x.r.total ?? 0, feuilles.get(fichier), a?.seances ?? 1) };
 }
-/** Repères des classes, sous l'atelier en cours ; l'atelier est nommé quand une classe en est à un autre. */
-function reperesHtml(d: DonneesAnnee, cle: string): string {
+/** Épingles des classes sur la ligne de l'année, à la part de l'atelier déjà corrigée. Celles qui se toucheraient vont sur une autre voie. */
+function epingles(l: Dernier[], sens: Sens, longueur: number): { html: string; voies: number } {
+  const voies: number[] = [], large = (r: Dernier) => (sens === "h" ? 30 + 7.5 * (r.nom.length + (r.texte ? 2 : 0)) : 21);
+  const html = [...l].sort((a, b) => a.part - b.part).map((r) => {
+    const w = large(r), x = r.part * (longueur - w), libre = voies.findIndex((fin) => fin <= x), v = libre < 0 ? voies.length : libre;
+    voies[v] = x + w + 3;
+    const aide = `${r.nom} : ${[r.feuille, r.etape, jour(iso(new Date(r.at)))].filter(Boolean).join(" · ")}${r.texte ? ` · « ${r.texte} »` : ""}`;
+    return `<span class="an-epingle" style="--p:${(r.part * 100).toFixed(1)}%;--v:${v}" title="${esc(aide)}">📍${esc(r.nom)}${r.texte ? " 💬" : ""}</span>`;
+  }).join("");
+  return { html, voies: voies.length };
+}
+/** Détail des repères sous l'atelier ; son nom est écrit quand la classe en est à un autre, absent de l'année. */
+function reperesHtml(d: { reperes: Dernier[] }, cle: string): string {
   if (!d.reperes.length) return "";
   return `<ul class="an-reperes" aria-label="Dernier repère de correction de chaque classe">${d.reperes.map((r) => `<li title="${esc(`Repère posé le ${new Date(r.at).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}, feuille ${r.feuille}`)}"><b>📍 ${esc(r.nom)}</b> <span>${esc([r.feuille, r.etape, jour(iso(new Date(r.at)))].filter(Boolean).join(" · "))}</span>${r.cle === cle ? "" : `<em>${esc(r.titre)}</em>`}${r.texte ? `<q>${esc(r.texte)}</q>` : ""}</li>`).join("")}</ul>`;
 }
@@ -135,15 +159,27 @@ export function anneeHtml(d: DonneesAnnee): string {
   const quand = (p: Place) => p.etat === "avant" ? (p.du ? `${jour(p.du)}${p.au && p.au !== p.du ? ` → ${jour(p.au)}` : ""}` : "avant, sans date")
     : !p.du ? "après l'année" : `${jour(p.du)} → ${p.au ? jour(p.au) : "non terminé"}`;
   const detail = (p: Place) => p.etat === "cours" ? (p.au && p.au < aujourdhui ? `${nb(p.n, "séance")}, toutes passées` : `séance ${Math.max(1, p.faites)} sur ${p.n}`) : nb(p.n, "séance");
+  // chaque classe sous l'atelier où elle s'est arrêtée ; un atelier absent de l'année : sous celui en cours
+  const ou = (r: Dernier) => { const i = rangee.findIndex((a) => a.cle === r.cle); return i < 0 ? ici : i; };
+  const parCase = places.map((_, i) => d.reperes.filter((r) => ou(r) === i));
+  const surLigne = parCase.map((l, i) => {
+    const n = l.length, longueur = d.sens === "h" ? (n > 4 ? 430 : n ? 250 : 136) : 85 + 48 * Math.ceil(n / 2);
+    return epingles(l.filter((r) => r.cle === rangee[i].cle), d.sens, longueur);
+  });
+  const voies = Math.max(0, ...surLigne.map((x) => x.voies));
+  const colonne = d.sens === "v" && voies ? Math.max(...d.reperes.map((r) => 32 + 7.5 * (r.nom.length + (r.texte ? 2 : 0)))) : 21;
+  // le curseur : là où la classe suivie s'est arrêtée, sinon d'après les séances passées
+  const suivie = ici < 0 ? undefined : parCase[ici].filter((r) => r.classe === d.reference && r.cle === rangee[ici].cle).sort((a, b) => b.at - a.at)[0];
+  const partIci = ici < 0 ? 0 : suivie?.part ?? places[ici].faites / places[ici].n;
   let vu = "", finVue = false;
   const cases = places.map((p, i) => {
     const m = p.du && mois(p.du) !== vu ? (vu = mois(p.du)) : "", a = p.a;
     const avant = (entre.get(i) ?? []).map((t) => `<li class="an-sep" aria-label="${esc(t)}"><span>${esc(t)}</span></li>`).join("")
       + (p.trop && !finVue ? ((finVue = true), `<li class="an-sep fin"><span>Fin de l'année</span></li>`) : "");
-    return `${avant}<li class="an-case ${p.etat} ${p.trop ? "trop" : ""} ${i === ici && d.reperes.length ? `suivi${d.reperes.length > 4 ? " large" : ""}` : ""}" data-rang="${i}" ${p.etat === "cours" ? `aria-current="step"` : ""}>
-      <span class="an-mois">${esc(m)}</span><span class="an-place">${i === ici ? curseur : ""}</span>
+    return `${avant}<li class="an-case ${p.etat} ${p.trop ? "trop" : ""} ${parCase[i].length ? `suivi${parCase[i].length > 4 ? " large" : ""}` : ""}" data-rang="${i}" ${p.etat === "cours" ? `aria-current="step"` : ""}>
+      <span class="an-mois">${esc(m)}</span><span class="an-voies">${surLigne[i].html}</span><span class="an-place" ${i === ici ? `style="--p:${(partIci * 100).toFixed(1)}%"` : ""}>${i === ici ? curseur : ""}</span>
       <article class="an-carte" data-cle="${esc(a.cle)}" data-glisser draggable="true">
-        ${ouvrir(a, `${mini(a)}<span class="an-corps"><b>${esc(a.titre)}</b><small class="an-dates" title="${p.calendrier ? "Date du calendrier de la Centrale" : p.etat === "avant" ? "Placé avant l'atelier en cours, mais pas au calendrier de la classe" : "Date prévue, pas encore au calendrier de la Centrale"}">${esc(quand(p))}</small><small>${esc(detail(p))}${pendant.has(i) ? ` · ${esc(pendant.get(i)!.join(", "))}` : ""}</small>${bande(compteDe(a) as Record<Support, number>)}</span>`)}${i === ici ? reperesHtml(d, a.cle) : ""}
+        ${ouvrir(a, `${mini(a)}<span class="an-corps"><b>${esc(a.titre)}</b><small class="an-dates" title="${p.calendrier ? "Date du calendrier de la Centrale" : p.etat === "avant" ? "Placé avant l'atelier en cours, mais pas au calendrier de la classe" : "Date prévue, pas encore au calendrier de la Centrale"}">${esc(quand(p))}</small><small>${esc(detail(p))}${pendant.has(i) ? ` · ${esc(pendant.get(i)!.join(", "))}` : ""}</small>${bande(compteDe(a) as Record<Support, number>)}</span>`)}${reperesHtml({ reperes: parCase[i] }, a.cle)}
         <span class="an-gestes"><button data-vers="-1" ${i ? "" : "disabled"} aria-label="Avancer « ${esc(a.titre)} » dans l'année" title="Plus tôt">${fleches[0]}</button><button data-vers="1" ${i < places.length - 1 ? "" : "disabled"} aria-label="Reculer « ${esc(a.titre)} » dans l'année" title="Plus tard">${fleches[1]}</button><span class="spacer"></span><button data-retirer aria-label="Retirer « ${esc(a.titre)} » de l'année" title="Retirer de l'année : il va dans « À placer »">×</button></span>
       </article></li>`;
   }).join("");
@@ -158,8 +194,8 @@ export function anneeHtml(d: DonneesAnnee): string {
       <span class="muted">${esc(bilan)}</span>${trop ? `<span class="ga-tag alerte">${trop > 1 ? `${trop} ateliers ne tiennent pas` : "1 atelier ne tient pas"} dans l'année</span>` : ""}<span class="spacer"></span>
       ${annulations[annulations.length - 1]?.niveau === d.niveau ? `<button data-annuler title="Revenir à l'ordre et au repère d'avant">↶ Annuler</button>` : ""}${d.choix}</header>
     ${d.avertissement ? `<p class="hint">${d.avertissement}</p>` : ""}${d.seances.length ? "" : `<p class="hint">Emploi du temps non connu : dates comptées à une séance par semaine.</p>`}
-    ${ici < 0 && places.length ? `<p class="an-depart">${curseur} <span class="muted">Aucun atelier en cours : glissez ce curseur sur celui que vous faites.</span></p>${reperesHtml(d, "")}` : ""}
-    ${places.length ? `<ol class="an-piste ${d.sens}">${cases}</ol>` : `<p class="hint">Aucun atelier placé dans l'année.</p>`}
+    ${ici < 0 && places.length ? `<p class="an-depart">${curseur} <span class="muted">Aucun atelier en cours : glissez ce curseur sur celui que vous faites.</span></p>${reperesHtml({ reperes: d.reperes.filter((r) => ou(r) < 0) }, "")}` : ""}
+    ${places.length ? `<ol class="an-piste ${d.sens}" style="--voies:${voies};--voie:${Math.round(colonne)}px">${cases}</ol>` : `<p class="hint">Aucun atelier placé dans l'année.</p>`}
     ${sansFiche.length ? `<p class="hint">Aussi au calendrier, sans fiche papier : ${sansFiche.join(", ")}.</p>` : ""}
     <div class="ga-reste" data-dehors><h4>À placer</h4><div class="an-reste">${neufs.map(aPlacer).join("") || `<p class="hint">Glissez ici un atelier à retirer de l'année.</p>`}</div>
       ${anciens.length ? `<details data-anciens ${ouverts.has(d.niveau) ? "open" : ""}><summary>Premiers ateliers 2025-2026 (${anciens.length})</summary><div class="an-reste">${anciens.map(aPlacer).join("")}</div></details>` : ""}</div></section>`;

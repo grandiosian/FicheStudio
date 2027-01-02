@@ -5,7 +5,7 @@ import { DEFAULT_LEVEL_COLORS, type Doc } from "./model";
 import { countSteps } from "./present";
 import { kvGet, kvSet } from "./docbrowser";
 import { ouvrirDoc } from "./ateliers";
-import { chargerDocument, nomDocumentCentrale, type AteliersClasses, type CentraleAtelier } from "./centrale";
+import { chargerDocument, listerDocuments, nomDocumentCentrale, type AteliersClasses, type CentraleAtelier } from "./centrale";
 import type { Classe, DocProg, Progress } from "./presentspace";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -38,6 +38,27 @@ function lecteur(ranges: Map<string, number> | null, viaCentrale: boolean): Lire
     return g && ranges && g.lecture === LECTURE && g.maj === ranges.get(fichier) ? g.f : undefined;
   };
 }
+/** Lit les feuilles d'un document de la Centrale et les garde ; l'erreur d'un document illisible est gardée aussi (null). */
+async function lireUn(nom: string, maj: number) {
+  let f: Feuilles | null = null, lu = true;
+  try {
+    const fichier = await chargerDocument(nom, false).catch((e) => { lu = false; throw e; });
+    f = feuillesDe(await ouvrirDoc(fichier));
+  } catch (e) { console.warn(nom, e); }
+  gardees![nom] = { lecture: LECTURE, maj, f };
+  if (lu) await kvSet(K_FEUILLES, gardees).catch(() => {});   // coupure réseau : on réessaiera à la prochaine visite
+}
+/** Feuilles de quelques documents (vue de l'année) ; `suite` est appelée après chaque document connu. */
+export async function feuillesDocuments(noms: string[], suite: (nom: string, f: Feuilles | null) => void) {
+  const ranges = new Map((await listerDocuments()).map((d) => [d.nom, d.maj]));
+  gardees ??= (await kvGet<NonNullable<typeof gardees>>(K_FEUILLES)) ?? {};
+  for (const nom of noms) {
+    const maj = ranges.get(nom), g = gardees[nom];
+    if (maj === undefined) continue;
+    if (g?.lecture !== LECTURE || g.maj !== maj) await lireUn(nom, maj);
+    suite(nom, gardees[nom].f);
+  }
+}
 let enLecture = false;
 /** Lit l'un après l'autre les documents affichés « … » ; `encore` : la vue est toujours à l'écran. */
 export async function lireFeuilles(root: HTMLElement, ranges: Map<string, number> | null, encore: () => boolean, redraw: () => void) {
@@ -49,13 +70,7 @@ export async function lireFeuilles(root: HTMLElement, ranges: Map<string, number
       const nom = encore() ? root.querySelector<HTMLElement>("[data-alire]")?.dataset.alire : undefined;
       const maj = nom === undefined ? undefined : ranges.get(nom);
       if (nom === undefined || maj === undefined) return;
-      let f: Feuilles | null = null, lu = true;
-      try {
-        const fichier = await chargerDocument(nom, false).catch((e) => { lu = false; throw e; });
-        f = feuillesDe(await ouvrirDoc(fichier));
-      } catch (e) { console.warn(nom, e); }
-      gardees[nom] = { lecture: LECTURE, maj, f };
-      if (lu) await kvSet(K_FEUILLES, gardees).catch(() => {});   // coupure réseau : on réessaiera à la prochaine visite
+      await lireUn(nom, maj);
       if (encore()) redraw();
     }
   } finally { enLecture = false; }

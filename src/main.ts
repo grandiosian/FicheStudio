@@ -29,6 +29,7 @@ import type { PdfOptions } from "./io/pdfexport";
 // pdf-lib et fontkit sont lourds : chargés seulement pour l'export PDF
 const pdfModule = () => import("./io/pdfexport");
 import { canLinkFiles, linkLocalImage, linkUrlImage, resolveLinks } from "./assets";
+import { openApercu } from "./apercu";
 import { layerPagesDialog } from "./layerpages";
 import { startPresentation, isPresenting, stopPresentation } from "./present";
 
@@ -264,6 +265,7 @@ const ACTIONS: Record<string, () => void | Promise<void>> = {
   pdf: () => pdfDialog(),
   pdfseries: () => pdfDialog(true),
   print: () => printPdf(store.doc, [previewVars()]),
+  apercu: () => { closeTextEditor(); openApercu(true); },
   svg: () => exportSvg(store.doc, store.pageIndex, previewVars()),
   affinity: async () => {
     status("Préparation du script Affinity…");

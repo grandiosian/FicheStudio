@@ -84,6 +84,9 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   d'après les feuilles, ZIP, série CSV, polices intégrées ; **version élève, corrigé ou les deux**, dégradés et
   pointes de flèche compris ; un caractère absent de la police, comme → ou ✓, est pris dans une autre), impression du navigateur, SVG par
   page, format natif **`.fstudio`** (les anciens `.fiche.json` s'ouvrent toujours), et **script Affinity**.
+- **Aperçu noir et blanc** (bouton sous la barre dans Atelier ; section Exporter et menu dans FicheStudio) : toutes les feuilles de
+  l'atelier comme elles sortiront d'une imprimante sans couleur. Bascule Noir et blanc / Couleurs pour comparer, version élève ou
+  corrigé, zoom, impression de tout l'atelier ou d'une seule feuille (en gris, textes et traits toujours nets). Les couleurs du document ne changent pas.
 - Annuler/rétablir (200 niveaux), sauvegarde automatique locale (IndexedDB).
 - **Barre d'outils** en groupes : sélection (V, A, H) · dessin (P, L, M, E) · texte (T) · insertion
   (modèles, tableau, image) ; la lettre du raccourci est rappelée dans le coin de chaque bouton.

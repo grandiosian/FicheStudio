@@ -189,6 +189,12 @@ export function renderPage(doc: Doc, page: Page, opts: RenderOpts = {}): { defs:
   return { defs: c.defs.join(""), body: parts.join("") };
 }
 
+/** Plusieurs feuilles dans la même page web : dégradés et découpes sont numérotés par feuille, leurs noms se répéteraient. */
+export function idsUniques(r: { defs: string; body: string }, prefixe: string): { defs: string; body: string } {
+  const f = (s: string) => s.replace(/(id="|url\(#)((?:grad|clip)\d+)/g, `$1${prefixe}-$2`);
+  return { defs: f(r.defs), body: f(r.body) };
+}
+
 /** SVG autonome d'une page (dimensions physiques en mm). */
 export function pageToSvg(doc: Doc, page: Page, row: Record<string, string> | null = null): string {
   const { defs, body } = renderPage(doc, page, { row });

@@ -41,6 +41,7 @@ Pas de tests automatisés : vérifier dans le navigateur (voir « Vérifier » p
 | `io/afimport.ts` | `.af` → `Doc` (formes, courbes, textes, images liées, masques, styles) |
 | `io/affinityExport.ts` | `Doc` → script JS pour le SDK Affinity |
 | `io/pdfexport.ts` | Export PDF (pdf-lib), polices intégrées |
+| `apercu.ts` | Aperçu avant impression en noir et blanc (filtre à l'écran ; à l'impression, `printPages(…, gris)` remplace les couleurs pour rester vectoriel) |
 | `boolean.ts` | Opérations booléennes (paper.js) |
 | `assets.ts`, `imagemanager.ts` | Images intégrées ou liées, relocalisation des sources |
 | `etapes.ts`, `vueatelier.ts`, `numerique.ts` | Vue de l'atelier : lecture des séances et étapes (étiquettes ORDI / PAPIER, minutes des binômes), écran, atelier TechnoStudio mis en face. Seuls les choix de l'enseignant sont gardés (`doc.atelier`) |

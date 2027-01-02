@@ -2,11 +2,12 @@
 // leur support (papier, PC, les deux…), le passage de l'un à l'autre pour chaque binôme, et la version numérique en face.
 import { store } from "./store";
 import { SHEET_KINDS, type Doc } from "./model";
-import { renderPage } from "./render";
+import { idsUniques, renderPage } from "./render";
 import { atelierVide, fines, lireAtelier, niveauAtelier, supportGlobal, SUPPORTS, titreAtelier, type Etape, type Feuille, type Seance, type Support } from "./etapes";
 import { chargerNumerique, etapeNumerique, feuilleNumerique, lienNumerique, listerNumeriques, planNumerique } from "./numerique";
 import { chargerExos, exoEtape, exosDe, NOMS } from "./exos";
 import { ICONE_EXO, ouvrirExo } from "./exopanneau";
+import { ICONE_IMPRESSION, openApercu } from "./apercu";
 import { docBrowser } from "./docbrowser";
 import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation";
 
@@ -36,7 +37,7 @@ export function openVueAtelier() {
   root.id = "atelier";
   document.body.appendChild(root);
   const onKey = (e: KeyboardEvent) => {
-    if (document.querySelector(".modal")) return;
+    if (document.querySelector(".modal, #apercu")) return;
     if (e.key === "Escape") { close(); return; }
     // les raccourcis de l'éditeur (Suppr, flèches…) agiraient sur la feuille cachée dessous ; ⌘Z et ⌘S restent utiles ici
     const k = e.key.toLowerCase();
@@ -99,12 +100,11 @@ export const bande = (n: Record<Support, number>) => {
 };
 export const legende = (n: Record<Support, number>) => ORDRE.filter((s) => n[s]).map((s) => pastille(s, `${SUPPORTS[s].court} ${n[s]}`)).join("");
 
-/** Miniature de la feuille élève ; les identifiants (dégradés, découpes) sont rendus uniques d'une miniature à l'autre. */
+/** Miniature de la feuille élève. */
 function miniature(doc: Doc, f: Feuille, k: number): string {
   try {
-    const { defs, body } = renderPage(doc, f.vue, { cutMarks: false });
-    const uniq = (s: string) => s.replace(/(id="|url\(#)((?:grad|clip)\d+)/g, `$1va${k}-$2`);
-    return `<svg viewBox="0 0 ${f.vue.width} ${f.vue.height}"><defs>${uniq(defs)}</defs>${uniq(body)}</svg>`;
+    const { defs, body } = idsUniques(renderPage(doc, f.vue, { cutMarks: false }), `va${k}`);
+    return `<svg viewBox="0 0 ${f.vue.width} ${f.vue.height}"><defs>${defs}</defs>${body}</svg>`;
   } catch { return ""; }
 }
 
@@ -169,6 +169,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
     <div class="barre-partie">
       <button data-k="docs" title="Ouvrir un autre atelier (.af, .fstudio)">${svg("M3.5 6.5h6l2 2h9v10h-17z")}<span>Documents…</span></button>
       <button data-k="num" title="Mettre l'atelier TechnoStudio en face des étapes papier">${ICO.ordi}<span>Version numérique…</span></button>
+      <button data-k="apercu" title="Voir toutes les feuilles comme elles sortiront d'une imprimante noir et blanc">${svg(ICONE_IMPRESSION)}<span>Aperçu noir et blanc</span></button>
     </div>
     <main class="va-main">
       <section class="va-tete">
@@ -191,6 +192,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
   const on = (sel: string, f: (el: HTMLElement) => void) => root.querySelectorAll<HTMLElement>(sel).forEach((el) => (el.onclick = (e) => { e.preventDefault(); f(el); }));
   brancherEntete(root);
   on('[data-k="docs"]', () => docBrowser(ouvrirFichier, "Choisir l'atelier à voir"));
+  on('[data-k="apercu"]', () => openApercu());
   on('[data-k="num"]', () => void choisirNumerique());
   on('[data-k="delier"]', () => store.commit(() => { delete doc.atelier!.numerique; }));
   on('[data-k="maj"]', () => void relier(() => chargerNumerique(n!.id)));

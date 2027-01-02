@@ -132,6 +132,7 @@ code.missing { color: #ffb86b; }
   body.printing > *:not(#print-host) { display: none !important; }
   body.printing #print-host { display: block; }
   .print-page { break-after: page; overflow: hidden; }
+  .print-page:last-child { break-after: auto; }   /* sinon une page vide sort à la fin */
   .print-page svg { display: block; }
 }
 
@@ -1052,7 +1053,7 @@ button.va-txt:hover { text-decoration: underline; }
 
 /* ---------- exercice sur ordinateur à côté de la fiche : l'écran partagé en deux ---------- */
 html.exo-ouvert body { margin-right: var(--exo-w); }
-html.exo-ouvert :is(#present, #pspace, #atelier, #ateliers, .modal) { right: var(--exo-w); }
+html.exo-ouvert :is(#present, #pspace, #atelier, #ateliers, #apercu, .modal) { right: var(--exo-w); }
 #exo { position: fixed; top: 0; right: 0; bottom: 0; width: var(--exo-w); z-index: 210; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); color: var(--text); }
 #exo [hidden] { display: none; }
 #exo > header { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--line); }
@@ -1094,3 +1095,15 @@ html.exo-etroit #present .pbar :is(button.big, button.big.step) { width: 37px; m
 html.exo-etroit #present .pbar button.big svg { width: 24px; height: 24px; } html.exo-etroit #present .pbar .vsep { display: none; }
 html.exo-etroit #present .pbar { gap: 3px; padding: 5px 8px; } html.exo-etroit #present .pbar .pinfo { min-width: 64px; } html.exo-etroit #present .phint { width: 90%; }
 html.exo-etroit #topbar :is([data-act="zin"], [data-act="zout"], #zoom) { display: none; }
+
+/* ---------- aperçu avant impression, en noir et blanc ---------- */
+#apercu { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--canvas); color: var(--text); }
+#apercu .barre-partie h2 { flex: 1 1 180px; min-width: 0; margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-choix { display: inline-flex; }
+#apercu .ap-choix button { border-radius: 0; } #apercu .ap-choix button:first-child { border-radius: 8px 0 0 8px; } #apercu .ap-choix button:last-child { border-radius: 0 8px 8px 0; }
+#apercu .ap-choix button.on { background: var(--accent-2); border-color: var(--accent); color: #fff; }
+.ap-feuilles { flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; justify-content: safe center; align-content: flex-start; gap: 22px; padding: 22px; }
+.ap-feuilles figure { flex: none; width: var(--ap-l, 620px); margin: 0; }
+.ap-feuilles figcaption { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } .ap-feuilles figcaption b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ap-page { background: #fff; box-shadow: 0 4px 18px #0007; overflow: hidden; } .ap-page svg { display: block; width: 100%; height: 100%; }
+#apercu.gris .ap-page { filter: grayscale(1); }

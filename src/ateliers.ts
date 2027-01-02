@@ -386,7 +386,7 @@ export function selonCalendrier(l: Atelier[], cal: CalendrierLigne[]): { etapes:
 interface Annee { liste: Record<string, string[]>; dehors: string[] }
 const K_ANNEE = "fichestudio.ateliers.annee";
 /** `essai` : nom d'une classe simulée, qui a son propre ordre ; tant qu'il n'a pas été changé, il part de celui de l'enseignant. */
-const cleAnnee = (essai: string) => (essai ? `${K_ANNEE}.${essai}` : K_ANNEE);
+export const cleAnnee = (essai: string) => (essai ? `${K_ANNEE}.${essai}` : K_ANNEE);
 function annee(essai = ""): Annee {
   try { return { liste: {}, dehors: [], ...JSON.parse(localStorage.getItem(cleAnnee(essai)) ?? localStorage.getItem(K_ANNEE) ?? "{}") }; } catch { return { liste: {}, dehors: [] }; }
 }
@@ -423,10 +423,24 @@ function clesAnnee(l: Atelier[], niveau: string, essai: string): string[] {
   return cles;
 }
 
-/** Met un atelier à la séquence `seq` (0 = à placer) ; les autres se décalent. `l` : tous les ateliers du niveau. */
-export function placer(a: Atelier, seq: number, l: Atelier[], essai = "") {
+/** Ordre de la vue de l'année : celui de l'enseignant s'il a déjà rangé ce niveau ; sinon le calendrier de la classe, complété par l'ordre proposé. */
+export function ordreAnnee(l: Atelier[], cal: CalendrierLigne[], essai = ""): Atelier[] {
+  const niveau = l[0]?.niveau ?? "", parCle = new Map(l.map((a) => [a.cle, a]));
+  const suite = clesAnnee(l, niveau, essai).flatMap((c) => parCle.get(c) ?? []);
+  if (annee(essai).liste[niveau]) return suite;
+  // un atelier absent du calendrier reste derrière celui qui le précède dans l'ordre proposé : le premier de l'année passe devant
+  const out = selonCalendrier(l, cal).etapes.flatMap((e) => e.ateliers);
+  let avant = -1;
+  for (const a of suite) { if (!out.includes(a)) out.splice(avant + 1, 0, a); avant = out.indexOf(a); }
+  return out;
+}
+
+/** Met un atelier à la séquence `seq` (0 = à placer) ; les autres se décalent. `l` : tous les ateliers du niveau.
+ *  `affiche` : ordre montré à l'écran, gardé tel quel au premier déplacement (vue de l'année). */
+export function placer(a: Atelier, seq: number, l: Atelier[], essai = "", affiche?: Atelier[]) {
   const p = annee(essai), presents = new Set(l.map((x) => x.cle));
-  const cles = clesAnnee(l, a.niveau, essai).filter((c) => c !== a.cle);
+  const base = affiche && !p.liste[a.niveau] ? affiche.map((x) => x.cle) : clesAnnee(l, a.niveau, essai);
+  const cles = base.filter((c) => c !== a.cle);
   p.dehors = p.dehors.filter((c) => c !== a.cle);
   if (seq) {
     const suivant = cles.filter((c) => presents.has(c))[seq - 1];

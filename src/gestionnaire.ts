@@ -9,17 +9,20 @@ import { examiner, mettreAJour, relierRenommes, type Effet, type Examen, type Mi
 import { appliquerMac, planifier, type BilanMac, type Ligne, type Ordre, type Plan } from "./versmac";
 import { aEnvoyer, envoyerSurCentrale, type Bilan } from "./envoi";
 import { canPickDir } from "./docbrowser";
-import { centraleAdmin, centraleApi, centraleGarde, revenirDocument, chargerCalendriers, chargerCentrale, nomDocumentCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
+import { centraleAdmin, centraleApi, centraleGarde, revenirDocument, chargerCalendriers, chargerAnnee, chargerCentrale, nomDocumentCentrale, type AnneeCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
 import { listerNumeriques, type NumeriqueListe } from "./numerique";
 import type { Support } from "./etapes";
+import { anneeHtml, brancherAnnee, oublierDefilement, type Sens } from "./vueannee";
 import { bande, esc, legende, nb, total } from "./vueatelier";
 import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation";
 
 type Numerique = NumeriqueListe;
 const K_VUE = "fichestudio.ateliers.vue";
 /** Choix gardés sur ce poste : niveau affiché, et ordre suivi par niveau (« feuilles », une classe, ou « essai:5SIM » : les
- *  séquences d'une classe simulée). `ordreSim` : le choix fait pendant la simulation, à part. */
-const vue: { niveau: string; ordre: Record<string, string>; ordreSim: Record<string, string> } = { niveau: "", ordre: {}, ordreSim: {} };
+ *  séquences d'une classe simulée). `ordreSim` : le choix fait pendant la simulation, à part.
+ *  `mode` et `sens` : l'année d'un coup d'œil (en ligne ou en colonne) ou les cartes ; `dates` : classe qui donne les dates de l'année, par niveau. */
+const vue: { niveau: string; ordre: Record<string, string>; ordreSim: Record<string, string>; mode: "annee" | "cartes"; sens: Sens; dates: Record<string, string> } =
+  { niveau: "", ordre: {}, ordreSim: {}, mode: "annee", sens: "h", dates: {} };
 try { Object.assign(vue, JSON.parse(localStorage.getItem(K_VUE) ?? "{}")); } catch { /* choix illisibles */ }
 const garderVue = () => { try { localStorage.setItem(K_VUE, JSON.stringify(vue)); } catch { /* stockage indisponible */ } };
 
@@ -28,6 +31,7 @@ export function initGestionnaire(ouvrir: (f: File) => Promise<void>) { ouvrirFic
 
 let classes: CentraleClasse[] = [];
 let calendriers: Record<string, CalendrierLigne[]> = {};
+let jours: AnneeCentrale | null = null;
 let simulation = false;   // accueil de la Centrale sur « Simulées »
 let numeriques: Numerique[] = [];
 
@@ -40,6 +44,7 @@ export function openGestionnaire() {
   root.id = "ateliers";
   document.body.appendChild(root);
   let message = "", fermees = 0;
+  oublierDefilement();
   const close = () => { root.remove(); window.removeEventListener("keydown", onKey, true); sortir(); };
   entrer("ateliers", close);
   const onKey = (e: KeyboardEvent) => {
@@ -65,6 +70,7 @@ export function openGestionnaire() {
     if (!centraleApi) return;
     try { [{ classes, simulation = false }, calendriers] = await Promise.all([chargerCentrale(), chargerCalendriers()]); draw(); }
     catch (e) { dire(`Calendrier de la Centrale : ${(e as Error).message}`); }
+    void chargerAnnee().then((j) => { jours = j; draw(); }).catch(() => {});   // sans elle : une séance par semaine
     await agir(() => chargerDocumentsCentrale(dire));
   })();
 }
@@ -160,7 +166,22 @@ function rendre(root: HTMLElement, cx: Contexte) {
       ${seuls.length ? `<p class="hint">Seulement dans TechnoStudio : ${seuls.map((x) => esc(x.titre)).join(", ")}.</p>` : ""}</section>`;
   };
 
-  const sections = montres.map(niveau).join("");
+  /** Année d'un niveau : ordre de l'enseignant (ou d'essai), dates d'après les cours d'une de ses classes. */
+  const annee = (n: string) => {
+    const essai = essaiDe(n), vraies = classes.filter((c) => !c.simule && chiffre(c.niveau || c.nom) === n);
+    const vraie = vraies.find((c) => c.id === vue.dates[n]) ?? classesDe(n).find((c) => !c.simule) ?? vraies[0];
+    // une classe simulée sans calendrier ni emploi du temps suit une vraie classe de son niveau
+    const cal = (essai && calendriers[essai.id]?.length ? essai : vraie)?.id ?? "", cours = (essai && jours?.seances[essai.id]?.length ? essai : vraie)?.id ?? "";
+    return anneeHtml({
+      niveau: n, couleur: couleur(n), sens: vue.sens, ateliers: tous.filter((a) => a.niveau === n), essai: essai?.nom ?? "", classe: cal, calendrier: calendriers[cal] ?? [],
+      seances: jours?.seances[cours] ?? [], vacances: jours?.vacances[cours] ?? [], aujourdhui: jours?.aujourdhui, fin: jours?.fin,
+      choix: essai ? `<label>Essai <select data-ordre>${simulees(n).map((c) => `<option value="essai:${esc(c.nom)}" ${c === essai ? "selected" : ""}>${nomSim(c)}</option>`).join("")}</select></label>`
+        : vraies.length ? `<label>Dates de <select data-dates>${vraies.map((c) => `<option value="${esc(c.id)}" ${c === vraie ? "selected" : ""}>${esc(c.court || c.nom)}</option>`).join("")}</select></label>` : "",
+      avertissement: essai ? `Essai avec ${nomSim(essai)} : l'ordre de vos vraies classes ne change pas.` : "",
+    });
+  };
+  const enAnnee = vue.mode === "annee";
+  const sections = montres.map(enAnnee ? annee : niveau).join("");
   const affiches = tous.filter((a) => montres.includes(a.niveau));
   const sommes = affiches.reduce((t, a) => { for (const [k, v] of Object.entries(compteDe(a))) t[k as Support] = (t[k as Support] ?? 0) + (v ?? 0); return t; }, {} as Record<Support, number>);
   const sansNiveau = tous.filter((a) => !/^[3-6]$/.test(a.niveau)), aRelier = affiches.filter((a) => !a.versions.length).length;
@@ -174,6 +195,8 @@ function rendre(root: HTMLElement, cx: Contexte) {
     ${enteteHtml("ateliers")}
     <div class="barre-partie">
       <span class="va-filtre" role="group" aria-label="Niveau affiché">${["", ...niveaux].map((n) => `<button data-niv="${n}" class="${vue.niveau === n ? "on" : ""}" aria-pressed="${vue.niveau === n}">${n ? `${n}e` : "5e et 4e"}</button>`).join("")}</span>
+      <span class="va-filtre" role="group" aria-label="Présentation de l'année">${([["h", "⇆ Année", "Toute l'année en ligne, de gauche à droite"], ["v", "⇅ Année", "Toute l'année en colonne, de haut en bas"], ["", "Cartes", "Cartes détaillées, séquence par séquence"]] as const)
+        .map(([s, nom, aide]) => { const ici = s ? enAnnee && vue.sens === s : !enAnnee; return `<button data-sens="${s}" class="${ici ? "on" : ""}" aria-pressed="${ici}" title="${aide}" aria-label="${aide}">${nom}</button>`; }).join("")}</span>
       ${simulees().length ? `<span class="va-filtre ga-sim" role="group" aria-label="Classes simulées"><small>Simulées</small>${paireSim().length > 1 ? `<button data-sims class="${simsEnsemble ? "on" : ""}" aria-pressed="${simsEnsemble}" title="Réorganiser les deux classes côte à côte">${paireSim().map(nomSim).join(" et ")}</button>` : ""}${simulees().map((c) => { const n = chiffre(c.niveau || c.nom), ici = vue.niveau === n && essaiDe(n) === c; return `<button data-sim="${esc(c.nom)}" class="${ici ? "on" : ""}" aria-pressed="${ici}" title="Réorganiser les séquences de ${nomSim(c)}">${nomSim(c)}</button>`; }).join("")}</span>` : ""}
       ${simsVues.length ? `<button data-recopier title="${esc(simsVues.map((c) => c.court || c.nom).join(" et "))} : remplace l'ordre d'essai par celui de vos vraies classes, qui ne change pas">Recopier l'ordre ${simsVues.map((c) => `${chiffre(c.niveau || c.nom)}e`).join(" et ")}</button>${annulerCopie ? `<button data-annuler-copie title="Revenir à l'ordre d'essai d'avant la recopie">Annuler la recopie</button>` : ""}` : ""}
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
@@ -186,7 +209,8 @@ function rendre(root: HTMLElement, cx: Contexte) {
     <main class="va-main">
       <div class="ga-tete"><span class="va-legende">${legende(sommes)}</span>
         ${aRelier ? `<span class="muted">${aRelier === 1 ? "1 fichier à relier" : `${aRelier} fichiers à relier`} : « ${synchro ? "Synchroniser" : choisir ? "Ajouter un dossier" : "Choisir un dossier"} », puis le dossier qui contient 4EME et 5EME, pour voir les miniatures et ouvrir les feuilles.</span>` : ""}</div>
-      <div class="ga-niveaux ${montres.length > 1 ? "deux" : ""}">${sections}</div>
+      ${enAnnee ? `<p class="an-note">Glissez un atelier pour le déplacer, et le curseur <b>On en est là</b> sur l'atelier en cours : les dates suivent. C'est votre prévision, gardée sur cet ordinateur : elle ne change pas ${centraleAdmin ? `<a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>` : "le calendrier de la Centrale"}, que voient les élèves.</p>` : ""}
+      <div class="ga-niveaux ${montres.length > 1 && !(enAnnee && vue.sens === "h") ? "deux" : ""}">${sections}</div>
       ${sansNiveau.length ? `<section class="ga-niveau"><header><h4>Niveau non lu sur les feuilles</h4></header><div class="ga-cartes">${sansNiveau.map((a) => carte(a, false, 0)).join("")}</div></section>` : ""}
     </main>`;
   root.querySelector<HTMLElement>(".va-main")!.scrollTop = haut;
@@ -277,6 +301,9 @@ function rendre(root: HTMLElement, cx: Contexte) {
   clic('[data-k="rouvrir"]', () => void cx.agir(() => rouvrirSources(dire, autoriser)));
   if (champ) champ.onchange = () => { const l = [...(champ.files ?? [])], lire = () => ajouterListe(l, dire); if (l.length) void cx.agir(() => (synchro ? comparer(lire) : lire())); };
   clic("[data-niv]", (el) => { vue.niveau = el.dataset.niv!; garderVue(); cx.draw(); });
+  clic("[data-sens]", (el) => { const s = el.dataset.sens as Sens | ""; vue.mode = s ? "annee" : "cartes"; if (s) vue.sens = s; garderVue(); cx.draw(); });
+  root.querySelectorAll<HTMLSelectElement>("[data-dates]").forEach((s) => (s.onchange = () => { vue.dates[s.closest<HTMLElement>("[data-niveau]")!.dataset.niveau!] = s.value; garderVue(); cx.draw(); }));
+  if (enAnnee) brancherAnnee(root, () => { annulerCopie = null; cx.draw(); });
   clic("[data-sims]", () => {
     for (const c of paireSim()) ordres()[chiffre(c.niveau || c.nom)] = `essai:${c.nom}`;
     vue.niveau = ""; garderVue(); cx.draw();
@@ -303,7 +330,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const ranger = (el: HTMLElement, seq: number) => { const a = atelierDe(el); annulerCopie = null; placer(a, seq, tous.filter((x) => x.niveau === a.niveau), essaiDe(a.niveau)?.nom); cx.draw(); };
   root.querySelectorAll<HTMLSelectElement>("select[data-seq]").forEach((s) => (s.onchange = () => ranger(s, +s.value)));
   let glisse: HTMLElement | null = null;
-  root.querySelectorAll<HTMLElement>("[draggable]").forEach((c) => {
+  root.querySelectorAll<HTMLElement>(".ga-carte[draggable]").forEach((c) => {
     c.ondragstart = (e) => { glisse = c; c.classList.add("dragging"); e.dataTransfer!.effectAllowed = "move"; e.dataTransfer!.setData("text/plain", c.dataset.cle!); };
     c.ondragend = () => { glisse = null; c.classList.remove("dragging"); };
   });

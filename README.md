@@ -158,6 +158,12 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   affiche la ressource : sa feuille, cadrée sur l'encadré titré « Ressource 9 » quand il existe (R04 contient les
   ressources 8 et 9). Le bouton **↩ Revenir à la correction** (ou →, ←, Échap, R) ramène à la feuille, à l'étape et
   au zoom d'où l'on venait ; pendant le détour, l'avancement de la classe ne bouge pas et 🏁 marque la correction.
+- **Mes ateliers, vue de l'année** (affichée d'abord ; « Cartes » pour la vue détaillée) : tous les ateliers d'un niveau à la suite, en
+  ligne (**⇆ Année**) ou en colonne (**⇅ Année**), avec les mois, les vacances et la fin de l'année. Le curseur **On en est là** est sur
+  le dernier atelier ouvert au calendrier de la classe ; on le glisse sur un autre atelier si besoin. Les ateliers se déplacent à la souris ou
+  avec leurs flèches, et « ↶ Annuler » revient en arrière. Les dates prévues s'enchaînent sur les vrais cours de la classe choisie (« Dates de »), sinon
+  à une séance par semaine ; ce qui ne tient pas avant juillet est signalé. C'est une prévision gardée sur ce poste : le calendrier de la
+  Centrale et le portail des élèves ne changent pas.
 - **Mes ateliers** (1re partie de la barre) : tous les ateliers de 5e et de 4e sur un écran, dans l'ordre de l'année. Chaque
   carte donne les séances, la part papier / PC, les logiciels, la version SEGPA et l'atelier TechnoStudio correspondant ; un
   clic ouvre la vue de l'atelier. **Ordre** : le calendrier d'une classe (ouvert depuis la Centrale ; les ateliers absents sont

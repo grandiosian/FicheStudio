@@ -46,6 +46,13 @@ export async function chargerCalendriers(): Promise<Record<string, CalendrierLig
   const r = await fetch(`${centraleApi}?calendriers`, { cache: "no-store", credentials: "same-origin" });
   return (await lireJson(r)).calendriers ?? {};
 }
+/** Jours de cours de chaque classe sur l'année et vacances (`fin` : jour de reprise). null : Centrale plus ancienne. */
+export interface AnneeCentrale { aujourdhui: string; fin: string; seances: Record<string, string[]>; vacances: Record<string, { libelle: string; debut: string; fin: string }[]> }
+export async function chargerAnnee(): Promise<AnneeCentrale | null> {
+  const r = await fetch(`${centraleApi}?annee`, { cache: "no-store", credentials: "same-origin" });
+  const d = await lireJson(r);
+  return d.seances && d.aujourdhui ? { ...d, vacances: d.vacances ?? {} } : null;
+}
 
 // --- Envoi regroupé : une seule requête par (classe, document) toutes les 1,5 s au plus, nouvel essai si échec ---
 // Tant que la Centrale n'a pas confirmé, l'avancement est AUSSI gardé dans ce navigateur (localStorage) : un onglet

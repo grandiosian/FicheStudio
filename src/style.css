@@ -651,6 +651,7 @@ details.psec > summary:hover { color: var(--text); }
 .ps-sheets td button { color: var(--text); }
 .ps-sheets tr.ps-part td { padding-top: 12px; font-weight: 600; border-bottom: 1px solid var(--line); }
 .ps-sheets tr.ps-part small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.ps-sheets tr.ps-part.eval td { padding-top: 22px; border-bottom-color: #a33b3b; }
 .ps-sheets tr.ps-part.segpa td { padding-top: 30px; border-bottom-color: #ff8c00; }
 .ps-sheets tr.ps-part td:last-child { width: auto; white-space: nowrap; }
 .modal-card.recent { width: 520px; }

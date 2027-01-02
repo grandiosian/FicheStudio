@@ -80,7 +80,7 @@ type Source = DirHandle | (FileSystemFileHandle & Pick<DirHandle, "queryPermissi
 let sources: Source[] = [];
 const K_SOURCES = "ateliers.sources", K_RESUMES = "ateliers.resumes";
 /** Augmenté quand la lecture des feuilles change : les résumés gardés sont refaits. */
-const LECTURE = 1;
+const LECTURE = 2;
 interface Garde { lecture: number; modifie: number; taille: number; chemin: string; resume: Resume | null }
 let gardes: Record<string, Garde> = {};
 const versions = new Map<string, Version>();

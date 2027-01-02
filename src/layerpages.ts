@@ -46,6 +46,46 @@ export function ordreFeuilles(pages: Pick<Page, "name" | "kind">[]): number[] {
   return pages.map((_, i) => i).sort((a, b) => rangs[a][0] - rangs[b][0] || rangs[a][1] - rangs[b][1] || a - b);
 }
 
+/** Évaluations distinctes d'un atelier (E01 et E02 = recto verso de l'une, E08 à E11 = une autre). Une évaluation commence sur la
+ *  feuille qui porte la ligne « Nom : » et la note totale ; celles qui suivent (« Verso », « Page 2 sur 4 ») en font partie. `l` : dans l'ordre. */
+export function separerEvaluations<T>(l: T[], page: (x: T) => Pick<Page, "name" | "layers">): { titre: string; feuilles: T[] }[] {
+  const out: { nom: string; total: number; noms: string[]; feuilles: T[] }[] = [];
+  for (const x of l) {
+    const p = page(x), lignes: string[] = [];
+    walk(p.layers, (n) => { if (n.type === "text") lignes.push(...n.paragraphs.map((g) => g.runs.map((r) => r.text).join("").trim())); });
+    // barème de l'évaluation (« …… / 20 »), pas celui d'une question
+    const total = Math.max(0, ...lignes.map((t) => +(t.match(/^[….\s]*\/\s*(\d{1,3})$/)?.[1] ?? 0)).filter((n) => n >= 10));
+    if (!out.length || (total && lignes.some((t) => /^Nom\s*:/i.test(t)) && !lignes.some((t) => /^(Verso|Page\s*[2-9])\b/i.test(t)))) {
+      const nom = lignes.find((t) => /^[ÉE]VALUATION(?!\p{L})/iu.test(t))?.split(/\s+[-–:]\s+/)[0] ?? "";
+      out.push({
+        nom: nom && nom.length <= 40 ? `É${nom.slice(1).toLowerCase().replace("segpa", "SEGPA")}` : "Évaluation",
+        total, noms: [], feuilles: [],
+      });
+    }
+    const e = out[out.length - 1];
+    e.feuilles.push(x); e.noms.push(p.name.match(/E(?:VAL)?\d{0,3}$/i)?.[0] ?? p.name);
+  }
+  return out.map((e) => ({
+    titre: [e.nom, e.noms.length > 1 ? `${e.noms[0]} à ${e.noms[e.noms.length - 1]}` : e.noms[0], ...(e.total ? [`sur ${e.total}`] : [])].join(" · "),
+    feuilles: e.feuilles,
+  }));
+}
+
+/** Parties à présenter séparément : feuilles de la classe, chaque évaluation, puis la même suite pour la version SEGPA.
+ *  `feuilles` : rangs dans le document, dans l'ordre de la correction. */
+export interface Partie { titre: string; segpa: boolean; evaluation: boolean; feuilles: number[] }
+export function partiesFeuilles(pages: Page[]): Partie[] {
+  const copie = /-BIS\d*$|\(\d+\)$/i;   // verso à imprimer : reste avec les feuilles de la classe
+  const evaluation = (p: Page) => !copie.test(p.name) && (layerKind(p.name) === "eval" || (layerKind(p.name) === "autre" && p.kind === "eval"));
+  const ordre = ordreFeuilles(pages), out: Partie[] = [];
+  for (const segpa of [false, true]) {
+    const l = ordre.filter((i) => estSegpa(pages[i]) === segpa), cours = l.filter((i) => !evaluation(pages[i]));
+    if (cours.length) out.push({ titre: segpa ? "Version SEGPA" : "Feuilles de la classe", segpa, evaluation: false, feuilles: cours });
+    out.push(...separerEvaluations(l.filter((i) => evaluation(pages[i])), (i) => pages[i]).map((e) => ({ ...e, segpa, evaluation: true })));
+  }
+  return out;
+}
+
 const isCorrection = (n: SceneNode) => n.type === "group" && /(_|\s|^)corr(ig[ée])?(_|\s|$)/i.test(n.name);
 
 /** Nom court de la feuille : « AT_Radar_P03 » -> « P03 » quand un préfixe commun existe. */

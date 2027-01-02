@@ -3,7 +3,7 @@
 // minutes 9 à 22 ». Rien n'est écrit dans les feuilles ; ce que l'enseignant corrige à la main est gardé dans `doc.atelier`.
 import { SHEET_KINDS, type Doc, type GroupNode, type Mat, type Page, type Paragraph, type SceneNode, type SheetKind, type TextNode } from "./model";
 import { apply, mul } from "./geom";
-import { layerKind, SHEET_OF, shortNames } from "./layerpages";
+import { layerKind, separerEvaluations, SHEET_OF, shortNames } from "./layerpages";
 import { computeNumbering, prepareText, varsFor } from "./templates";
 
 /** « deux » : étiquettes ORDI et PAPIER sur la même ligne, un binôme sur l'écran et l'autre sur papier. */
@@ -259,23 +259,26 @@ export function feuillesDe(doc: Doc): Feuille[] {
   return out;
 }
 
-/** Séances dans l'ordre (la version SEGPA à part, puis synthèse et évaluation), et feuilles sans étape (ressources, fiches du professeur). */
+/** Séances dans l'ordre, puis la synthèse et chaque évaluation (la version SEGPA à part), et feuilles sans étape (ressources, fiches du professeur). */
 export function lireAtelier(doc: Doc): Atelier {
   const seances = new Map<string, Seance & { ordre: number }>();
   const annexes: Feuille[] = [];
   for (const f of feuillesDe(doc)) {
     if (f.kind === "ressource" || f.kind === "evalres" || f.kind === "peda" || f.kind === "prof") { annexes.push(f); continue; }
     const bilan = f.kind !== "fiche" && f.seance === null;
-    const cle = `${f.segpa ? "S" : ""}${bilan ? "bilan" : f.seance !== null ? `${f.seance}-${f.seanceFin}` : `?${f.nom}`}`;
-    const titre = `${f.segpa ? "SEGPA · " : ""}${bilan ? "Synthèse et évaluation" : f.seance !== null ? (f.seanceFin! > f.seance ? `Séances ${f.seance} et ${f.seanceFin}` : `Séance ${f.seance}`) : f.kind === "fiche" ? f.nom : SHEET_KINDS[f.kind].label}`;
-    const s = seances.get(cle) ?? { cle, titre, feuilles: [], ordre: (f.segpa ? 1000 : 0) + (bilan ? 900 : f.seance !== null ? f.seance + (f.seanceFin! - f.seance) / 100 : 500 + seances.size) };
+    const cle = `${f.segpa ? "S" : ""}${bilan ? f.kind : f.seance !== null ? `${f.seance}-${f.seanceFin}` : `?${f.nom}`}`;
+    const titre = `${f.segpa ? "SEGPA · " : ""}${bilan ? SHEET_KINDS[f.kind].label : f.seance !== null ? (f.seanceFin! > f.seance ? `Séances ${f.seance} et ${f.seanceFin}` : `Séance ${f.seance}`) : f.kind === "fiche" ? f.nom : SHEET_KINDS[f.kind].label}`;
+    const s = seances.get(cle) ?? { cle, titre, feuilles: [], ordre: (f.segpa ? 1000 : 0) + (bilan ? 900 + SHEET_KINDS[f.kind].order : f.seance !== null ? f.seance + (f.seanceFin! - f.seance) / 100 : 500 + seances.size) };
     s.feuilles.push(f);
     seances.set(cle, s);
   }
   // dans un fichier Affinity, les calques vont du dernier au premier
   const rang = (a: Feuille, b: Feuille) => +a.segpa - +b.segpa || SHEET_KINDS[a.kind].order - SHEET_KINDS[b.kind].order || a.nom.localeCompare(b.nom, "fr", { numeric: true });
   for (const s of seances.values()) s.feuilles.sort(rang);
-  return { seances: [...seances.values()].sort((a, b) => a.ordre - b.ordre), annexes: annexes.sort(rang) };
+  // chaque évaluation à part (E01 et E02 : recto verso de la même ; E08 : une autre)
+  const parties = [...seances.values()].sort((a, b) => a.ordre - b.ordre).flatMap((s) => (!/^S?eval$/.test(s.cle) ? [s]
+    : separerEvaluations(s.feuilles, (f) => ({ name: f.nom, layers: f.vue.layers })).map((e, i) => ({ ...s, cle: `${s.cle}${i || ""}`, titre: `${s.feuilles[0].segpa && !/SEGPA/.test(e.titre) ? "SEGPA · " : ""}${e.titre}`, feuilles: e.feuilles }))));
+  return { seances: parties, annexes: annexes.sort(rang) };
 }
 
 /** Étapes les plus fines (4.1, 4.2 plutôt que 4) : ce qu'on compte. */

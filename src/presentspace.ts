@@ -12,7 +12,7 @@ import { atelierVide, niveauAtelier, titreAtelier } from "./etapes";
 import { actualiserOnglet, empreinteDoc } from "./recent";
 import { feuillesDe, lireFeuilles, tauxDe, vueClassesHtml } from "./vueclasses";
 import { brancherExercices, estExercice, exercicesHtml, iconeHtml, suiviTexte, visuelHtml } from "./exercices";
-import { estSegpa, ordreFeuilles } from "./layerpages";
+import { partiesFeuilles } from "./layerpages";
 import { aller, brancherEntete, enteteHtml, entrer, quitter, sortir } from "./navigation";
 
 /** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale) ; simule : classe fictive. */
@@ -299,10 +299,11 @@ function render(root: HTMLElement, redraw: () => void) {
   const cls = classes.find((c) => c.id === current) ?? null;
   const ex = new Set(excluded[docKey()] ?? []);
   // dans l'ordre de la correction (P01 d'abord), quel que soit l'ordre des calques ; i : rang dans le document
-  const pages = ordreFeuilles(doc.pages).map((i) => ({ p: doc.pages[i], i, key: pageKey(doc.pages[i], i), segpa: estSegpa(doc.pages[i]) }));
+  // `partie` : feuilles de la classe, chaque évaluation, version SEGPA… présentées à part, jamais à la suite l'une de l'autre
+  const parties = partiesFeuilles(doc.pages), deux = parties.length > 1;
+  const pages = parties.flatMap((x, partie) => x.feuilles.map((i) => ({ p: doc.pages[i], i, key: pageKey(doc.pages[i], i), segpa: x.segpa, partie })));
   const chosen = pages.filter((x) => !ex.has(x.key));
-  // version SEGPA : présentée à part, jamais à la suite des feuilles de la classe
-  const deux = pages.some((x) => x.segpa) && pages.some((x) => !x.segpa), aPresenter = (segpa: boolean) => chosen.filter((x) => !deux || x.segpa === segpa);
+  const aPresenter = (partie: number) => chosen.filter((x) => x.partie === partie);
   const choisies = new Set(chosen.map((x) => x.key)), feuilles = feuillesDe(doc).filter(([k]) => choisies.has(k));
   const pct = (classId: string) => tauxDe(feuilles, progress[classId]?.[docKey()]);
   const dp = cls ? progress[cls.id]?.[docKey()] : undefined;
@@ -325,7 +326,7 @@ function render(root: HTMLElement, redraw: () => void) {
   // tableau « toutes les classes » : via la Centrale, seulement celles qui ont commencé ce document (et la classe choisie)
   const matrixClasses = viaCentrale ? classes.filter((c) => c.id === current || progress[c.id]?.[docKey()]) : classes;
   // colonnes SEGPA : seulement celles qu'une classe a commencées
-  const colonnes = chosen.filter((x) => !deux || !x.segpa || matrixClasses.some((c) => progress[c.id]?.[docKey()]?.pages[x.key]));
+  const colonnes = chosen.filter((x) => !x.segpa || !parties.some((y) => !y.segpa) || matrixClasses.some((c) => progress[c.id]?.[docKey()]?.pages[x.key]));
   const posLabel = (p: Pos | null) => (p ? `${esc(p.page)}, étape ${p.shown}${p.total ? ` / ${p.total}` : ""}${p.pt ? " 📍" : ""}` : "début");
 
   // --- accès rapide : la classe du cours du moment et son atelier
@@ -411,7 +412,7 @@ function render(root: HTMLElement, redraw: () => void) {
         ${choisi}
         <div class="ps-actions" ${vide ? `style="display:none"` : ""}>
           ${resume ? `<button class="primary-inline big" data-k="resume">▶ Reprendre ${esc(cls!.name)}${resume.mark ? ` au 📍 du ${day(dp!.mark!.at)}` : ""} — ${esc(doc.pages[resume.i].name)}, étape ${resume.shown}${(() => { const t = statusOf(cls!.id, doc.pages[resume.i], resume.i).total; return t ? ` / ${t}` : ""; })()}</button>` : ""}
-          <button class="${resume ? "" : "primary-inline big"}" data-k="start" ${aPresenter(false).length ? "" : "disabled"}>▶ ${resume ? "Depuis le début" : `Présenter${cls ? ` à ${esc(cls.name)}` : ""}`} (${aPresenter(false).length} feuille(s))</button>
+          <button class="${resume ? "" : "primary-inline big"}" data-k="start" ${aPresenter(0).length ? "" : "disabled"}>▶ ${resume ? "Depuis le début" : `Présenter${cls ? ` à ${esc(cls.name)}` : ""}`} (${aPresenter(0).length} feuille(s))</button>
           ${cls ? `<button data-k="reset" title="Effacer l'avancement de cette classe pour ce document">↺ Remettre à zéro</button>` : ""}
           <label class="ps-dual" title="Interface sur cet écran, projection plein écran dans une seconde fenêtre (sur le vidéoprojecteur)"><input type="checkbox" data-k="dual" ${dual ? "checked" : ""}> 🖥 Double vue (vidéoprojecteur)</label>
         </div>
@@ -419,16 +420,16 @@ function render(root: HTMLElement, redraw: () => void) {
         ${vide ? "" : `<h3 class="ps-sub">Feuilles de l'atelier choisi</h3>`}
         <table class="ps-sheets" ${vide ? `style="display:none"` : ""}>
           <thead><tr><th><input type="checkbox" data-all ${chosen.length === pages.length ? "checked" : ""} title="Toutes / aucune"></th><th>Feuille</th><th>${cls ? `Avancement · ${esc(cls.name)}` : "Corrections"}</th><th></th></tr></thead>
-          <tbody>${pages.map(({ p, i, key, segpa }, n) => {
+          <tbody>${pages.map(({ p, i, key, segpa, partie }, n) => {
             const s = cls ? statusOf(cls.id, p, i) : { st: "todo" as Status, shown: 0, total: countSteps(p) };
             const w = s.total ? Math.round((100 * Math.min(s.shown, s.total)) / s.total) : s.st === "done" ? 100 : 0;
             const reps = (dp?.reperes ?? []).filter((r) => r.page === key);
             const flag = reps.map((r) => `<span class="ps-flag" title="Repère de fin de cours de ${esc(cls!.name)}, posé le ${day(r.at)} à l'étape ${r.shown}${r.total ? ` / ${r.total}` : ""}">📍 ${esc(r.t || pinDefaultLabel(r.at))}</span>`).join(" ")
               || (dp?.mark && dp.mark.page === key ? `<span class="ps-flag" title="Fin du dernier cours de ${esc(cls!.name)}">🏁 fin du cours du ${day(dp.mark.at)} · étape ${dp.mark.shown}</span>` : "");
-            const part = pages.filter((x) => x.segpa === segpa), titre = deux && (n === 0 || pages[n - 1].segpa !== segpa) ? `<tr class="ps-part ${segpa ? "segpa" : ""}">
-              <td><input type="checkbox" data-part="${segpa ? 1 : 0}" ${part.every((x) => !ex.has(x.key)) ? "checked" : ""} title="Toutes / aucune"></td>
-              <td colspan="2">${segpa ? "Version SEGPA" : "Feuilles de la classe"} <small>${part.length} feuille(s)</small></td>
-              <td>${segpa ? `<button data-k="start-segpa" ${aPresenter(true).length ? "" : "disabled"} title="Présenter seulement les feuilles SEGPA">▶ Présenter la version SEGPA</button>` : ""}</td></tr>` : "";
+            const part = pages.filter((x) => x.partie === partie), titre = deux && (n === 0 || pages[n - 1].partie !== partie) ? `<tr class="ps-part ${segpa ? "segpa" : parties[partie].evaluation ? "eval" : ""}">
+              <td><input type="checkbox" data-part="${partie}" ${part.every((x) => !ex.has(x.key)) ? "checked" : ""} title="Toutes / aucune"></td>
+              <td colspan="2">${esc(parties[partie].titre)} <small>${part.length} feuille(s)</small></td>
+              <td>${partie ? `<button data-start-part="${partie}" ${aPresenter(partie).length ? "" : "disabled"} title="Présenter seulement ces feuilles">▶ Présenter ${parties[partie].evaluation ? "cette évaluation" : "la version SEGPA"}</button>` : ""}</td></tr>` : "";
             return `${titre}<tr class="${ex.has(key) ? "off" : ""} ${resume?.i === i ? "last" : ""}">
               <td><input type="checkbox" data-sel="${esc(key)}" ${ex.has(key) ? "" : "checked"}></td>
               <td><span class="kind-tag k-${p.kind ?? "fiche"}">${SHEET_KINDS[p.kind ?? "fiche"].prefix}</span> ${esc(p.name)} ${flag}</td>
@@ -508,7 +509,7 @@ function render(root: HTMLElement, redraw: () => void) {
   };
   root.querySelectorAll<HTMLInputElement>("[data-sel]").forEach((c) => (c.onchange = () => setSel([c.dataset.sel!], c.checked)));
   $<HTMLInputElement>("[data-all]")!.onchange = (e) => setSel(pages.map((x) => x.key), (e.target as HTMLInputElement).checked);
-  root.querySelectorAll<HTMLInputElement>("[data-part]").forEach((c) => (c.onchange = () => setSel(pages.filter((x) => x.segpa === (c.dataset.part === "1")).map((x) => x.key), c.checked)));
+  root.querySelectorAll<HTMLInputElement>("[data-part]").forEach((c) => (c.onchange = () => setSel(pages.filter((x) => x.partie === +c.dataset.part!).map((x) => x.key), c.checked)));
   $<HTMLElement>('[data-k="reset"]')?.addEventListener("click", () => {
     if (!cls || !confirm(`Remettre à zéro l'avancement de ${cls.name} pour « ${doc.name} » ?`)) return;
     delete progress[cls.id]?.[docKey()];
@@ -516,8 +517,8 @@ function render(root: HTMLElement, redraw: () => void) {
   });
 
   const launch = (start?: number, shown?: number, focusPin?: number) => {
-    const segpa = start !== undefined && estSegpa(store.doc.pages[start]);
-    const order = pages.filter((x) => (choisies.has(x.key) || x.i === start) && (!deux || x.segpa === segpa)).map((x) => x.i);
+    const partie = pages.find((x) => x.i === start)?.partie ?? 0;
+    const order = pages.filter((x) => (choisies.has(x.key) || x.i === start) && x.partie === partie).map((x) => x.i);
     if (!order.length) return;
     const c = cls;
     // point de départ de la séance (pour l'historique « de … à … »)
@@ -574,8 +575,8 @@ function render(root: HTMLElement, redraw: () => void) {
     });
   };
   $<HTMLInputElement>('[data-k="dual"]')!.onchange = (e) => { dual = (e.target as HTMLInputElement).checked; save("fichestudio.dualView", dual); };
-  $<HTMLElement>('[data-k="start"]')!.onclick = () => launch(aPresenter(false)[0]?.i, 0);
-  $<HTMLElement>('[data-k="start-segpa"]')?.addEventListener("click", () => launch(aPresenter(true)[0]?.i, 0));
+  $<HTMLElement>('[data-k="start"]')!.onclick = () => launch(aPresenter(0)[0]?.i, 0);
+  root.querySelectorAll<HTMLElement>("[data-start-part]").forEach((b) => (b.onclick = () => launch(aPresenter(+b.dataset.startPart!)[0]?.i, 0)));
   root.querySelectorAll<HTMLElement>("[data-sdel]").forEach((b) => (b.onclick = () => {
     if (!cls || !dp?.sessions || !confirm("Supprimer cette séance de l'historique ?")) return;
     dp.sessions.splice(+b.dataset.sdel!, 1);

@@ -265,6 +265,10 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   démarrage, au changement d'onglet et au retour dans la fenêtre. Plus ancien et non retouché, il est mis à jour tout seul, sur la même
   feuille ; retouché, FicheStudio demande : prendre la version de la Centrale, garder les deux, ou plus tard. « Enregistrer » demande
   avant de remplacer une version plus récente. Jamais pendant une présentation.
+- **Évaluations à part** dans Présentation, comme dans Atelier : chaque évaluation a sa partie, avec son nom, ses feuilles et son barème
+  (« Évaluation générale · E08 à E11 · sur 40 »), sa case à cocher et son bouton « Présenter cette évaluation ». Une évaluation commence sur la
+  feuille qui porte la ligne « Nom : » et la note totale ; les feuilles suivantes (verso, page 2…) en font partie. La présentation ne passe jamais des feuilles de
+  la classe à une évaluation, ni d'une évaluation à l'autre.
 - **Version SEGPA à part** dans Présentation : ses feuilles sont regroupées sous les autres, avec leur propre bouton « Présenter la version
   SEGPA ». La présentation ne passe jamais de l'une à l'autre, et le pourcentage d'une classe ne compte que les feuilles SEGPA qu'elle a commencées.
 - **Nouvel atelier depuis la Centrale** : `#nouveau` (bouton « ＋ Ajouter un atelier » de la page Ateliers) ouvre un

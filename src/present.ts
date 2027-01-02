@@ -3,7 +3,7 @@
 // tableau blanc. Les annotations restent en mémoire le temps de la session.
 import { Projector } from "./projector";
 import { fitText, oneAnswer, stepsHtml } from "./textfs";
-import { estSegpa, ordreFeuilles } from "./layerpages";
+import { ordreFeuilles, partiesFeuilles } from "./layerpages";
 import { store } from "./store";
 import { aExo, basculerExo, exoOuvert, ICONE_EXO, suivrePage } from "./exopanneau";
 import { chargerExos } from "./exos";
@@ -1360,9 +1360,9 @@ export function startPresentation(pages?: number[], opts: PresentOptions = {}) {
   if (pages?.length) {
     current.order = pages;
     if (!pages.includes(current.pageIndex)) current.pageIndex = pages[0];
-  } else {   // F5 : la version de la feuille affichée, élèves de la classe ou SEGPA
-    const l = store.doc.pages, segpa = estSegpa(l[current.pageIndex] ?? { name: "" });
-    current.order = current.order.filter((i) => estSegpa(l[i]) === segpa);
+  } else {   // F5 : la partie de la feuille affichée (classe, une évaluation, SEGPA)
+    const i = current.pageIndex;
+    current.order = partiesFeuilles(store.doc.pages).find((x) => x.feuilles.includes(i))?.feuilles ?? current.order;
   }
   if (opts.start !== undefined && current.order.includes(opts.start)) current.pageIndex = opts.start;
   current.pendingShown = opts.shown ?? null;

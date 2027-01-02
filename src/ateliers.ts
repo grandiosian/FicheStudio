@@ -6,7 +6,7 @@ import { pageToSvg } from "./render";
 import { fines, lireAtelier, type Support } from "./etapes";
 import { afThumbnail, kvGet, kvSet, scanDir, type DirHandle, type DocEntry } from "./docbrowser";
 import { centraleApi, chargerDocument, chargerPiece, chargerResumes, enregistrerResume, listerDocuments, listerPieces, nomDocumentCentrale, type CalendrierLigne, type CentraleDocument } from "./centrale";
-import type { FichierImage } from "./assets";
+import { linkedPath, type FichierImage } from "./assets";
 import type { Doc } from "./model";
 import base from "./ateliers-base.json";
 import anciens from "./ateliers-anciens.json";
@@ -104,6 +104,26 @@ function relierAnciens(l: DocEntry[], prefixe: string) {
 
 /** Dossiers reliés, pour y écrire (versmac.ts). */
 export const dossiersRelies = () => sources.filter((s): s is DirHandle => s.kind === "directory");
+/** Dossier d'atelier, tel qu'écrit dans les liens d'images : « 4eme/03-reseau ». */
+export const cleLien = (niveau: string, dossier: string) => `${niveau}/${dossier}`.normalize("NFC").toLowerCase();
+const liens = new Map<string, string[]>();   // par fichier, tant qu'il n'a pas changé
+/** Dossiers où des fichiers Affinity cherchent leurs images : renommés, Affinity ne les trouverait plus. */
+export async function dossiersLies(progres: Progres): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const v of versions.values()) if (!v.centrale && /\.af$/i.test(v.fichier)) {
+    const id = `${v.chemin}${v.fichier}:${v.modifie}`;
+    if (!liens.has(id)) {
+      progres(`Liens d'images de ${v.fichier}…`);
+      const doc = await ouvrirDoc(await v.lire());
+      liens.set(id, Object.values(doc.assets).flatMap((a) => {
+        const p = linkedPath(a)?.split(/[\\/]/) ?? [], i = p.findIndex((x) => /^[3-6]\s*[eè]me/i.test(x.normalize("NFC")));
+        return i >= 0 && p[i + 2] ? [cleLien(p[i], p[i + 1])] : [];
+      }));
+    }
+    liens.get(id)!.forEach((x) => out.add(x));
+  }
+  return out;
+}
 /** Document de la Centrale affiché par une version d'atelier. */
 export const documentDe = (v: Version) => (v.centrale ? docsCentrale.find((d) => `${d.nom}.fstudio` === v.fichier) ?? null : null);
 /** Dossiers à relire avant une synchronisation : reliés et gardés (Chrome, Edge). */

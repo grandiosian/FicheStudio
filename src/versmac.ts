@@ -1,7 +1,7 @@
-// « Synchroniser », sens de FicheStudio vers le Mac : les dossiers d'ateliers suivent l'ordre de l'année (« 03-AT-Nom ») et chaque
+// « Synchroniser », sens de FicheStudio vers le Mac : les numéros des dossiers d'ateliers suivent l'ordre de l'année et chaque
 // version de la Centrale y est copiée. Dans un dossier : VO = fichiers Affinity d'origine, V1, V2… = document et PDF de chaque
 // synchronisation où il a changé. Rien n'est écrasé ni supprimé ; un dossier qui ne peut pas être renommé en entier garde son nom.
-import { documentDe, dossiersRelies, ressemblance, type Atelier, type Etape, type Progres, type Version } from "./ateliers";
+import { documentDe, cleLien, dossiersLies, dossiersRelies, type Atelier, type Etape, type Progres, type Version } from "./ateliers";
 import { chargerDocument, nomDocumentCentrale, type CentraleDocument } from "./centrale";
 import type { DirHandle } from "./docbrowser";
 import { parseNative } from "./io/export";
@@ -13,7 +13,7 @@ export interface Ordre { niveau: string; etapes: Etape[]; reste: Atelier[] }
 export interface Ligne {
   id: string; titre: string; niveau: string;
   de: string | null; vers: string;      // dossier actuel (null : à créer) et nom voulu
-  place: boolean;                       // dans l'ordre de l'année ; sinon son dossier garde son nom
+  lie: boolean;                         // numéro gardé : des fichiers Affinity cherchent leurs images par le nom du dossier
   af: { dossier: string; chemin: string; nom: string }[];   // fichiers Affinity à ranger dans VO
   docs: CentraleDocument[]; version: number;                // documents changés, et version qui les recevra
 }
@@ -55,7 +55,7 @@ async function ecrire(d: FileSystemDirectoryHandle, nom: string, contenu: string
 
 // ------------------------------------------------------------------ noms
 
-const court = (n: string) => n.replace(/^(\d+|XX)[-_ ]+/i, "").replace(/^AT[-_ ]+/i, "");
+const numeroDe = (n: string) => { const m = n.match(/^(\d+)[-_ ]/); return m ? +m[1] : null; };
 /** Nom d'un dossier à créer, d'après le fichier : « AT_MatriceLED_Binaire_4e-02 » → « MatriceLED_Binaire ». */
 const nomNeuf = (fichier: string) => fichier.replace(/\.[^.]+$/, "").replace(/^AT[-_ ]+/i, "").replace(/([-_ ]+([3-6]e|\d+))+$/i, "").replace(/[-_. ]+$/, "").slice(0, 60) || "Atelier";
 
@@ -68,7 +68,7 @@ function situer(v: Version, niveau: string): { dossier: string; chemin: string; 
 // ------------------------------------------------------------------ comparaison
 
 /** Compare les dossiers du Mac avec l'ordre de l'année et la Centrale. Rien n'est modifié, aucun document n'est téléchargé. */
-export async function planifier(ordres: Ordre[]): Promise<Plan> {
+export async function planifier(ordres: Ordre[], progres: Progres): Promise<Plan> {
   const niveaux = await dossiersNiveaux(), plan: Plan = { lignes: [], aJour: 0, niveaux: [...niveaux.keys()], ecriture: true };
   for (const { niveau, etapes, reste } of ordres) {
     const racine = niveaux.get(niveau);
@@ -86,28 +86,28 @@ export async function planifier(ordres: Ordre[]): Promise<Plan> {
       const connu = [...dossiers].find(([, d]) => d.etat && docs.some((x) => d.etat!.docs[x.nom]))?.[0];
       return { a, n, docs, af, connu, dossier: (connu ?? af[0]?.dossier ?? null) as string | null };
     });
-    const pris: string[] = [];
-    for (const t of tous) {
-      // deux ateliers dans un même dossier : il reste à celui dont il porte le nom, l'autre aura le sien
-      if (t.dossier && !t.connu) {
-        const note = (x: (typeof tous)[number]) => (x.connu ? 2 : ressemblance(x.a.titre, court(t.dossier!).replace(/([a-z])([A-Z])/g, "$1 $2")));
-        const rivaux = tous.filter((x) => x !== t && x.dossier === t.dossier);
-        if (rivaux.some((x) => note(x) > note(t) || (note(x) === note(t) && tous.indexOf(x) < tous.indexOf(t)))) t.dossier = null;
-      }
-    }
+    // Les numéros des dossiers sont ceux de l'enseignant : ils ne changent que si les ateliers de l'ordre de l'année ne s'y suivent pas,
+    // et ces ateliers échangent alors leurs numéros entre eux. Le reste du nom ne change jamais ; plusieurs ateliers peuvent partager un dossier.
+    const ranges = [...new Set(tous.flatMap((t) => (t.n && t.dossier && numeroDe(t.dossier) !== null ? [t.dossier] : [])))];
+    const echanger = (l: string[]) => {
+      const numeros = l.map((d) => d.match(/^\d+/)![0]).sort((a, b) => +a - +b);
+      const m = new Map(l.map((d, k) => [d, +numeros[k] === numeroDe(d) ? d : d.replace(/^\d+/, numeros[k])] as const));
+      for (const [d, v] of m) if (d !== v && [...dossiers.keys()].some((x) => meme(x, v))) m.set(d, d);   // nom déjà pris
+      return m;
+    };
+    let noms = echanger(ranges);
+    const changes = [...noms].flatMap(([d, v]) => (d === v ? [] : [d])), lies = changes.length ? await dossiersLies(progres) : new Set<string>();
+    const estLie = (d: string) => lies.has(cleLien(racine.name, d));
+    if (changes.some(estLie)) noms = echanger(ranges.filter((d) => !estLie(d)));
+    let suivant = Math.max(0, ...[...dossiers.keys()].map((d) => numeroDe(d) ?? 0));
     for (const t of tous) {
       if (!t.docs.length && !t.dossier && !t.af.length) continue;
       let de = t.dossier, vers: string;
-      const fichier = t.af[0]?.nom ?? `${t.docs[0]?.nom ?? t.a.titre}.fstudio`, base = (de && court(de)) || nomNeuf(fichier);
       if (enCours && de && (meme(de, enCours.de) || meme(de, enCours.vers))) ({ de, vers } = enCours);   // onglet fermé pendant ce renommage : à finir d'abord
-      else if (t.n) vers = `${String(t.n).padStart(2, "0")}-AT-${base}`;
-      else vers = de && !/^\d\d-AT-/.test(de) ? de : `XX-AT-${base}`;   // son ancien numéro servirait à un autre
-      for (let k = 2, v = vers; pris.some((x) => meme(x, vers)); k++) vers = `${v}-${k}`;
-      pris.push(vers);
-      if (de && meme(de, vers)) vers = de;
+      else vers = de ? noms.get(de) ?? de : `${String(++suivant).padStart(2, "0")}-AT-${nomNeuf(t.af[0]?.nom ?? `${t.docs[0]?.nom ?? t.a.titre}.fstudio`)}`;
       const d = de ? dossiers.get(de) : undefined, etat = d?.etat;
       const docs = t.docs.filter((x) => { const e = etat?.docs[x.nom]; return !e || e.maj !== x.maj || e.taille !== x.taille; });
-      const l: Ligne = { id: t.docs[0]?.nom ?? nomDocumentCentrale(t.a.versions[0].fichier.replace(/\.[^.]+$/, "")), titre: t.a.titre, niveau, de, vers, place: !!t.n,
+      const l: Ligne = { id: t.docs[0]?.nom ?? nomDocumentCentrale(t.a.versions[0].fichier.replace(/\.[^.]+$/, "")), titre: t.a.titre, niveau, de, vers, lie: !!de && de === vers && changes.includes(de) && estLie(de),
         af: t.af.filter((x) => !/^VO(\/|$)/.test(x.chemin)), docs, version: etat?.encours ?? (d?.max ?? 0) + 1 };
       if (de === vers && !l.af.length && !docs.length) plan.aJour++; else plan.lignes.push(l);
     }
@@ -193,7 +193,7 @@ export async function appliquerMac(lignes: Ligne[], progres: Progres): Promise<B
   window.addEventListener("beforeunload", rester);
   try {
     for (const l of lignes) {
-      if (!l.de || l.de === l.vers) continue;
+      if (!l.de || l.de === l.vers || noms.has(cle(l, l.de)) || refuses.has(cle(l, l.de))) continue;   // dossier partagé : une seule fois
       const racine = niveaux.get(l.niveau)!;
       progres(`Dossier ${l.vers}…`);
       try {

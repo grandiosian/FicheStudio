@@ -213,7 +213,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
       ${simulees().length ? `<span class="va-filtre ga-sim" role="group" aria-label="Classes simulées"><small>Simulées</small>${paireSim().length > 1 ? `<button data-sims class="${simsEnsemble ? "on" : ""}" aria-pressed="${simsEnsemble}" title="Réorganiser les deux classes côte à côte">${paireSim().map(nomSim).join(" et ")}</button>` : ""}${simulees().map((c) => { const n = chiffre(c.niveau || c.nom), ici = vue.niveau === n && essaiDe(n) === c; return `<button data-sim="${esc(c.nom)}" class="${ici ? "on" : ""}" aria-pressed="${ici}" title="Réorganiser les séquences de ${nomSim(c)}">${nomSim(c)}</button>`; }).join("")}</span>` : ""}
       ${simsVues.length ? `<button data-recopier title="${esc(simsVues.map((c) => c.court || c.nom).join(" et "))} : remplace l'ordre d'essai par celui de vos vraies classes, qui ne change pas">Recopier l'ordre ${simsVues.map((c) => `${chiffre(c.niveau || c.nom)}e`).join(" et ")}</button>${annulerCopie ? `<button data-annuler-copie title="Revenir à l'ordre d'essai d'avant la recopie">Annuler la recopie</button>` : ""}` : ""}
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
-      ${synchro ? `<button data-k="synchro" class="primary-inline" title="Dans les deux sens : compare vos fichiers Affinity, FicheStudio et les dossiers du Mac, puis montre la liste. Rien ne change avant votre accord.">⇅ Synchroniser</button><button data-k="versmac" title="Plus rapide, sans relire les fichiers Affinity : dossiers renommés dans l'ordre des séquences, et copie de ce qui a changé dans FicheStudio">↓ Vers le Mac</button>` : ""}
+      ${synchro ? `<button data-k="synchro" class="primary-inline" title="Dans les deux sens : compare vos fichiers Affinity, FicheStudio et les dossiers du Mac, puis montre la liste. Rien ne change avant votre accord.">⇅ Synchroniser</button><button data-k="versmac" title="Plus rapide, sans relire les fichiers Affinity : numéros de dossiers d'après l'ordre de l'année, et copie de ce qui a changé dans FicheStudio">↓ Vers le Mac</button>` : ""}
       ${synchro && choisir ? "" : choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
         : `<label class="ga-fichier" ${synchro ? "hidden" : ""}>Choisir un dossier…<input type="file" webkitdirectory multiple hidden></label>`}
       ${nEnvoi ? `<button data-k="envoyer" class="primary-inline" title="Copie sur votre Centrale, visible de vous seul, les ateliers qui n'y sont pas encore. Rien n'y est remplacé.">☁ Tout envoyer sur la Centrale (${nEnvoi})</button>` : ""}
@@ -272,7 +272,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
     const rien: Examen = { nouveaux: [], modifies: [], renommes: [], autres: [], absents: [], crees: [], aJour: 0 };
     const x = versMac ? rien : await examiner(listerAteliers(), dire);
     dire("Comparaison des dossiers du Mac…");
-    montrerSynchro(x, choisir ? await planifier(ordresReels()) : null, versMac, {
+    montrerSynchro(x, choisir ? await planifier(ordresReels(), dire) : null, versMac, {
       dossier: () => choisirDossier(versMac),
       fichiers: choisir && !versMac ? () => void cx.agir(() => comparer(() => ajouterFichiers(dire))) : null,
       valider: (nouveaux, modifies, renommes, vus, retenus) => {
@@ -288,7 +288,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
           if (retenus.length) {
             // les documents viennent peut-être de changer ; seuls les dossiers montrés et cochés sont renommés
             const choisis = new Map(retenus.map((l) => [l.id, l])), connus = new Set(vus.map((l) => l.id));
-            const lignes = (await planifier(ordresReels())).lignes.filter((l) => { const v = choisis.get(l.id); return v ? v.de === l.de && v.vers === l.vers : !connus.has(l.id) && l.de === l.vers; });
+            const lignes = (await planifier(ordresReels(), dire)).lignes.filter((l) => { const v = choisis.get(l.id); return v ? v.de === l.de && v.vers === l.vers : !connus.has(l.id) && l.de === l.vers; });
             mac = await appliquerMac(lignes, dire);
             await chargerSources(dire);
           }
@@ -445,13 +445,13 @@ function montrerSynchro(x: Examen, mac: Plan | null, versMac: boolean, act: Acti
   };
   const lignes = mac?.ecriture ? mac.lignes : [];
   const ligneMac = (l: Ligne, i: number) => `<li data-l="${i}"><label><input type="checkbox" checked><b>${esc(l.titre)}</b> <small>${esc(l.niveau)}e</small></label>${[
-    !l.de ? `Nouveau dossier : ${esc(l.vers)}` : l.de !== l.vers ? `${esc(l.de)} → <b>${esc(l.vers)}</b>` : `Dossier ${esc(l.de)}${l.place ? "" : ", pas dans l'ordre de l'année : nom gardé"}`,
+    !l.de ? `Nouveau dossier : ${esc(l.vers)}` : l.de !== l.vers ? `${esc(l.de)} → <b>${esc(l.vers)}</b>` : `Dossier ${esc(l.de)}${l.lie ? " : numéro gardé, des fichiers Affinity y cherchent leurs images" : ""}`,
     l.af.length ? `Dans VO : ${liste(l.af.map((f) => f.nom))}` : "",
     l.docs.length ? `Dans V${l.version} : ${liste(l.docs.map((d) => d.nom))}, avec les PDF élève et corrigé` : "",
   ].filter(Boolean).map((q) => `<small class="ligne">${q}</small>`).join("")}</li>`;
   const sectionMac = !mac ? "" : !mac.niveaux.length ? `<p class="hint">Dossiers du Mac : reliez celui qui contient 4EME et 5EME pour qu'ils soient rangés aussi.</p>`
     : !mac.ecriture ? `<p class="hint">Dossiers du Mac : Chrome n'a que le droit de les lire. Recommencez et choisissez « Autoriser les modifications » pour les ranger.</p>`
-    : lignes.length ? titre("De FicheStudio vers le Mac", lignes.length) + `<p class="hint">Dossiers renommés dans l'ordre de l'année. VO garde vos fichiers Affinity d'origine ; chaque changement dans FicheStudio ajoute une version (V1, V2…), la plus haute est l'actuelle. Rien n'est écrasé ni supprimé. Fermez d'abord Affinity ; dans un dossier renommé, il redemandera où sont les images liées.</p><ul class="ga-maj">${lignes.map(ligneMac).join("")}</ul>`
+    : lignes.length ? titre("De FicheStudio vers le Mac", lignes.length) + `<p class="hint">Vos numéros de dossiers sont gardés ; ils ne changent que si l'ordre de l'année a changé. VO garde vos fichiers Affinity d'origine ; chaque changement dans FicheStudio ajoute une version (V1, V2…), la plus haute est l'actuelle. Rien n'est écrasé ni supprimé. Fermez d'abord Affinity.</p><ul class="ga-maj">${lignes.map(ligneMac).join("")}</ul>`
     : `<p class="hint">Dossiers du Mac à jour.</p>`;
   const n = x.nouveaux.length + x.modifies.length + x.renommes.length + lignes.length;
   const box = fenetre(`<h3>${n ? "Synchroniser" : "Tout est à jour"}</h3>

@@ -206,12 +206,11 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   document, qui garde son nom. La version remplacée reste sur la Centrale (« versions » de la carte : « Remettre la version
   d'avant »). Chrome et Edge refusent de relier le Bureau entier : y choisir les fichiers eux-mêmes. Si le navigateur n'affiche pas sa demande d'accès, une fenêtre propose de choisir le dossier. Avant l'envoi, les cartes viennent d'un répertoire de
   départ (`src/ateliers-base.json` : titres et nombres d'étapes, sans contenu).
-  **De FicheStudio vers le Mac** (Chrome, Edge ; seul avec **↓ Vers le Mac**, plus rapide) : les dossiers d'ateliers de 4EME et 5EME sont renommés
-  dans l'ordre de l'année des vraies classes (« 03-AT-ReseauImpactNumerique »), et chaque document changé est copié dans une nouvelle version. Dans chaque
+  **De FicheStudio vers le Mac** (Chrome, Edge ; seul avec **↓ Vers le Mac**, plus rapide) : les dossiers d'ateliers de 4EME et 5EME gardent leur nom ; leurs
+  numéros sont échangés entre eux seulement si les ateliers de l'ordre de l'année (calendrier des vraies classes) ne s'y suivent pas, sauf pour un dossier où des fichiers Affinity cherchent leurs images, et chaque document changé est copié dans une nouvelle version. Dans chaque
   dossier, `VO` garde les fichiers Affinity d'origine, `V1`, `V2`… le document `.fstudio` et ses PDF élève et corrigé ; la plus haute est l'actuelle, et
-  `fichestudio.json` note ce qui est déjà copié. La liste est montrée avant, rien n'est écrasé ni supprimé. Un atelier hors de l'ordre garde son nom
-  (« XX-AT-… » s'il avait reçu un numéro). Deux ateliers dans un même dossier : il reste à celui dont il porte le nom, l'autre a le sien. Un dossier qui ne peut pas être
-  renommé en entier (fichier ouvert dans Affinity, environnement Python) est remis comme avant et signalé. Affinity redemande où sont les images liées d'un dossier renommé.
+  `fichestudio.json` note ce qui est déjà copié. La liste est montrée avant, rien n'est écrasé ni supprimé. Un atelier sans dossier reçoit le numéro libre suivant. Plusieurs ateliers peuvent partager un dossier. Un dossier qui ne peut pas être
+  renommé en entier (fichier ouvert dans Affinity, environnement Python) est remis comme avant et signalé.
   Hors de Chrome et Edge, le bouton dit quel navigateur ouvrir. Une page restée ouverte pendant une mise en ligne propose « ↻ Nouvelle version : recharger ».
 - **Vue de l'atelier** (« Atelier » dans la barre) : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
   miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes

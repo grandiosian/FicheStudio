@@ -9,10 +9,10 @@ import { examiner, mettreAJour, relierRenommes, type Effet, type Examen, type Mi
 import { appliquerMac, planifier, type BilanMac, type Ligne, type Ordre, type Plan } from "./versmac";
 import { aEnvoyer, envoyerSurCentrale, type Bilan } from "./envoi";
 import { canPickDir } from "./docbrowser";
-import { centraleAdmin, centraleApi, centraleGarde, revenirDocument, chargerCalendriers, chargerAnnee, chargerCentrale, nomDocumentCentrale, type AnneeCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
+import { avecEnAttente, centraleAdmin, centraleApi, centraleGarde, revenirDocument, chargerCalendriers, chargerAnnee, chargerCentrale, nomDocumentCentrale, type AnneeCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
 import { listerNumeriques, type NumeriqueListe } from "./numerique";
 import type { Support } from "./etapes";
-import { anneeHtml, brancherAnnee, oublierDefilement, type Sens } from "./vueannee";
+import { anneeHtml, brancherAnnee, dernierRepere, oublierDefilement, type Sens } from "./vueannee";
 import { bande, esc, legende, nb, total } from "./vueatelier";
 import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation";
 
@@ -31,6 +31,7 @@ export function initGestionnaire(ouvrir: (f: File) => Promise<void>) { ouvrirFic
 
 let classes: CentraleClasse[] = [];
 let calendriers: Record<string, CalendrierLigne[]> = {};
+let avancement: Record<string, Record<string, unknown>> = {};   // correction de chaque classe (repères 📍), lecture seule
 let jours: AnneeCentrale | null = null;
 let simulation = false;   // accueil de la Centrale sur « Simulées »
 let numeriques: Numerique[] = [];
@@ -68,7 +69,7 @@ export function openGestionnaire() {
     // la Centrale et TechnoStudio complètent l'écran sans le retarder ; sans réponse, il reste utilisable
     void listerNumeriques().then((l) => { numeriques = l; draw(); }).catch(() => {});
     if (!centraleApi) return;
-    try { [{ classes, simulation = false }, calendriers] = await Promise.all([chargerCentrale(), chargerCalendriers()]); draw(); }
+    try { [{ classes, simulation = false, avancement }, calendriers] = await Promise.all([chargerCentrale(), chargerCalendriers()]); avancement = avecEnAttente(avancement); draw(); }
     catch (e) { dire(`Calendrier de la Centrale : ${(e as Error).message}`); }
     void chargerAnnee().then((j) => { jours = j; draw(); }).catch(() => {});   // sans elle : une séance par semaine
     await agir(() => chargerDocumentsCentrale(dire));
@@ -172,8 +173,12 @@ function rendre(root: HTMLElement, cx: Contexte) {
     const vraie = vraies.find((c) => c.id === vue.dates[n]) ?? classesDe(n).find((c) => !c.simule) ?? vraies[0];
     // une classe simulée sans calendrier ni emploi du temps suit une vraie classe de son niveau
     const cal = (essai && calendriers[essai.id]?.length ? essai : vraie)?.id ?? "", cours = (essai && jours?.seances[essai.id]?.length ? essai : vraie)?.id ?? "";
+    const ici = tous.filter((a) => a.niveau === n);
+    const reperes = (essai ? [essai] : vraies).flatMap((c) => [{ id: c.id, nom: c.court || c.nom }, ...c.groupes.map((g) => ({ id: g.id, nom: `${c.court || c.nom} ${g.nom}` }))]
+      .flatMap((x) => dernierRepere(c.nom, x.nom, avancement[x.id], ici) ?? []));
     return anneeHtml({
-      niveau: n, couleur: couleur(n), sens: vue.sens, ateliers: tous.filter((a) => a.niveau === n), essai: essai?.nom ?? "", classe: cal, calendrier: calendriers[cal] ?? [],
+      reperes, reference: (essai ?? vraie)?.nom ?? "",
+      niveau: n, couleur: couleur(n), sens: vue.sens, ateliers: ici, essai: essai?.nom ?? "", classe: cal, calendrier: calendriers[cal] ?? [],
       seances: jours?.seances[cours] ?? [], vacances: jours?.vacances[cours] ?? [], aujourdhui: jours?.aujourdhui, fin: jours?.fin,
       choix: essai ? `<label>Essai <select data-ordre>${simulees(n).map((c) => `<option value="essai:${esc(c.nom)}" ${c === essai ? "selected" : ""}>${nomSim(c)}</option>`).join("")}</select></label>`
         : vraies.length ? `<label>Dates de <select data-dates>${vraies.map((c) => `<option value="${esc(c.id)}" ${c === vraie ? "selected" : ""}>${esc(c.court || c.nom)}</option>`).join("")}</select></label>` : "",

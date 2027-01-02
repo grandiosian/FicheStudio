@@ -161,7 +161,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
 - **Mes ateliers, vue de l'année** (affichée d'abord ; « Cartes » pour la vue détaillée) : tous les ateliers d'un niveau à la suite, en
   ligne (**⇆ Année**) ou en colonne (**⇅ Année**), avec les mois, les vacances et la fin de l'année. Le curseur **On en est là** est sur
   le dernier atelier ouvert au calendrier de la classe ; on le glisse sur un autre atelier si besoin. Les ateliers se déplacent à la souris ou
-  avec leurs flèches, et « ↶ Annuler » revient en arrière. Les dates prévues s'enchaînent sur les vrais cours de la classe choisie (« Dates de »), sinon
+  avec leurs flèches. Sous l'atelier en cours, le **dernier repère 📍 de correction de chaque classe** (feuille, étape, date, et commentaire s'il y en a un) ;
+  si la correction de la classe suivie est allée plus loin que son calendrier, le curseur la suit. « ↶ Annuler » revient en arrière. Les dates prévues s'enchaînent sur les vrais cours de la classe choisie (« Dates de »), sinon
   à une séance par semaine ; ce qui ne tient pas avant juillet est signalé. C'est une prévision gardée sur ce poste : le calendrier de la
   Centrale et le portail des élèves ne changent pas.
 - **Mes ateliers** (1re partie de la barre) : tous les ateliers de 5e et de 4e sur un écran, dans l'ordre de l'année. Chaque

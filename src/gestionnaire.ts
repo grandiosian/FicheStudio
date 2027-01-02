@@ -74,7 +74,10 @@ const classesDe = (niv: string) => classes.filter((c) => chiffre(c.niveau || c.n
   .sort((a, b) => +a.simule - +b.simule || calendriers[b.id].length - calendriers[a.id].length);
 
 /** Pendant la simulation : classes simulées dont on peut réorganiser les séquences. */
-const simulees = (niv?: string) => (simulation ? classes.filter((c) => c.simule && (!niv || chiffre(c.niveau || c.nom) === niv)) : []);
+const simulees = (niv?: string) => (simulation ? classes.filter((c) => c.simule && (!niv || chiffre(c.niveau || c.nom) === niv))
+  .sort((a, b) => chiffre(b.niveau || b.nom).localeCompare(chiffre(a.niveau || a.nom))) : []);   // 5e puis 4e, comme les colonnes
+/** Une classe simulée de 5e et une de 4e, côte à côte : celles déjà choisies, sinon les premières. */
+const paireSim = () => ["5", "4"].flatMap((n) => essaiDe(n) ?? simulees(n)[0] ?? []);
 const ordres = () => (simulation ? vue.ordreSim : vue.ordre);
 const nomSim = (c: CentraleClasse) => esc(c.court || c.nom);
 /** Classe simulée dont les séquences sont affichées pour ce niveau ; la première d'office pendant la simulation. */
@@ -145,13 +148,14 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const sansNiveau = tous.filter((a) => !/^[3-6]$/.test(a.niveau)), aRelier = affiches.filter((a) => !a.versions.length).length;
   // une Centrale plus ancienne ne sait pas garder la version remplacée : seul l'envoi des nouveaux ateliers est proposé
   const synchro = !!centraleApi && centraleGarde, nEnvoi = centraleApi && !synchro ? aEnvoyer(tous).length : 0;
+  const simsEnsemble = !vue.niveau && !!essaiDe("5") && !!essaiDe("4");
   const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
   const choisir = canPickDir();
   root.innerHTML = `
     ${enteteHtml("ateliers")}
     <div class="barre-partie">
       <span class="va-filtre" role="group" aria-label="Niveau affiché">${["", ...niveaux].map((n) => `<button data-niv="${n}" class="${vue.niveau === n ? "on" : ""}" aria-pressed="${vue.niveau === n}">${n ? `${n}e` : "5e et 4e"}</button>`).join("")}</span>
-      ${simulees().length ? `<span class="va-filtre ga-sim" role="group" aria-label="Classes simulées"><small>Simulées</small>${simulees().map((c) => { const n = chiffre(c.niveau || c.nom), ici = vue.niveau === n && essaiDe(n) === c; return `<button data-sim="${esc(c.nom)}" class="${ici ? "on" : ""}" aria-pressed="${ici}" title="Réorganiser les séquences de ${nomSim(c)}">${nomSim(c)}</button>`; }).join("")}</span>` : ""}
+      ${simulees().length ? `<span class="va-filtre ga-sim" role="group" aria-label="Classes simulées"><small>Simulées</small>${paireSim().length > 1 ? `<button data-sims class="${simsEnsemble ? "on" : ""}" aria-pressed="${simsEnsemble}" title="Réorganiser les deux classes côte à côte">${paireSim().map(nomSim).join(" et ")}</button>` : ""}${simulees().map((c) => { const n = chiffre(c.niveau || c.nom), ici = vue.niveau === n && essaiDe(n) === c; return `<button data-sim="${esc(c.nom)}" class="${ici ? "on" : ""}" aria-pressed="${ici}" title="Réorganiser les séquences de ${nomSim(c)}">${nomSim(c)}</button>`; }).join("")}</span>` : ""}
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
       ${synchro ? `<button data-k="synchro" class="primary-inline" title="Compare vos fichiers Affinity avec FicheStudio et montre la liste de ce qui a changé. Rien n'est envoyé ni remplacé avant votre accord.">⇅ Synchroniser</button>` : ""}
       ${synchro && choisir ? "" : choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
@@ -226,6 +230,10 @@ function rendre(root: HTMLElement, cx: Contexte) {
   clic('[data-k="rouvrir"]', () => void cx.agir(() => rouvrirSources(dire, autoriser)));
   if (champ) champ.onchange = () => { const l = [...(champ.files ?? [])], lire = () => ajouterListe(l, dire); if (l.length) void cx.agir(() => (synchro ? comparer(lire) : lire())); };
   clic("[data-niv]", (el) => { vue.niveau = el.dataset.niv!; garderVue(); cx.draw(); });
+  clic("[data-sims]", () => {
+    for (const c of paireSim()) ordres()[chiffre(c.niveau || c.nom)] = `essai:${c.nom}`;
+    vue.niveau = ""; garderVue(); cx.draw();
+  });
   clic("[data-sim]", (el) => {
     const c = simulees().find((x) => x.nom === el.dataset.sim)!;
     vue.niveau = chiffre(c.niveau || c.nom); ordres()[vue.niveau] = `essai:${c.nom}`; garderVue(); cx.draw();

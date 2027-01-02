@@ -179,7 +179,9 @@ function rendre(root: HTMLElement, cx: Contexte) {
     // une classe simulée sans calendrier ni emploi du temps suit une vraie classe de son niveau
     const cal = (essai && calendriers[essai.id]?.length ? essai : vraie)?.id ?? "", cours = (essai && jours?.seances[essai.id]?.length ? essai : vraie)?.id ?? "";
     const ici = tous.filter((a) => a.niveau === n);
-    const reperes = (essai ? [essai] : vraies).flatMap((c) => [{ id: c.id, nom: c.court || c.nom }, ...c.groupes.map((g) => ({ id: g.id, nom: `${c.court || c.nom} ${g.nom}` }))]
+    // deux collèges peuvent avoir une 4F : le début de l'établissement les distingue
+    const nomDe = (c: CentraleClasse) => { const k = c.court || c.nom; return vraies.some((x) => x !== c && (x.court || x.nom) === k) ? `${k} ${c.etablissement.replace(/^coll[èe]ge\s+(les?\s+|la\s+)?/i, "").slice(0, 3).replace(/^./, (x) => x.toUpperCase())}` : k; };
+    const reperes = (essai ? [essai] : vraies).flatMap((c) => [{ id: c.id, nom: nomDe(c) }, ...c.groupes.map((g) => ({ id: g.id, nom: `${nomDe(c)} ${g.nom}` }))]
       .flatMap((x) => dernierRepere(c.nom, x.nom, avancement[x.id], ici, feuilles) ?? []));
     return anneeHtml({
       reperes, reference: (essai ?? vraie)?.nom ?? "",
@@ -219,7 +221,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
     <main class="va-main">
       <div class="ga-tete"><span class="va-legende">${legende(sommes)}</span>
         ${aRelier ? `<span class="muted">${aRelier === 1 ? "1 fichier à relier" : `${aRelier} fichiers à relier`} : « ${synchro ? "Synchroniser" : choisir ? "Ajouter un dossier" : "Choisir un dossier"} », puis le dossier qui contient 4EME et 5EME, pour voir les miniatures et ouvrir les feuilles.</span>` : ""}</div>
-      ${enAnnee ? `<p class="an-note">Glissez un atelier pour le déplacer, et le curseur <b>On en est là</b> sur l'atelier en cours : les dates suivent. Chaque 📍 montre où la classe s'est arrêtée en correction. C'est votre prévision, gardée sur cet ordinateur : elle ne change pas ${centraleAdmin ? `<a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>` : "le calendrier de la Centrale"}, que voient les élèves.</p>` : ""}
+      ${enAnnee ? `<p class="an-note">Glissez un atelier pour le déplacer, et le curseur <b>On en est là</b> sur l'atelier en cours : les dates suivent. Les étiquettes roses montrent à quelle feuille distribuée (P1, P2…) chaque classe s'est arrêtée. C'est votre prévision, gardée sur cet ordinateur : elle ne change pas ${centraleAdmin ? `<a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>` : "le calendrier de la Centrale"}, que voient les élèves.</p>` : ""}
       <div class="ga-niveaux ${montres.length > 1 && !(enAnnee && vue.sens === "h") ? "deux" : ""}">${sections}</div>
       ${sansNiveau.length ? `<section class="ga-niveau"><header><h4>Niveau non lu sur les feuilles</h4></header><div class="ga-cartes">${sansNiveau.map((a) => carte(a, false, 0)).join("")}</div></section>` : ""}
     </main>`;

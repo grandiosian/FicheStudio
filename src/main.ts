@@ -673,6 +673,15 @@ async function ouvrirDepuisLien() {
     catch (e) { status(`Document « ${nom} » : ${(e as Error).message}`, true); }
     return;
   }
+  // « Changer d'atelier » (accueil de la Centrale) : #ateliers[&classe=…&seance=…], « Mes ateliers » ; la Présentation garde la classe
+  if (/^#ateliers(&|$)/.test(location.hash)) {
+    const q = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, "", location.pathname + location.search);
+    if (isPresenting()) stopPresentation();
+    demandeCentrale({ classe: q.get("classe") ?? "", seance: q.get("seance") ?? "" });
+    aller("ateliers");
+    return;
+  }
   if (!centraleApi || !/^#(presenter|classe)=/.test(location.hash)) return;
   const q = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, "", location.pathname + location.search);   // un rechargement ne rouvre pas

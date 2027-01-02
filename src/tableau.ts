@@ -1,6 +1,7 @@
 // Tableaux de la charte : un groupe par rangée, un groupe par case (rectangle + texte).
 // Cases fusionnées : la première case porte `span` et prend toute la place ; les cases couvertes sont masquées et
 // gardent leur propre taille, ce qui permet de séparer à l'identique et de retrouver la grille.
+import { store } from "./store";
 import { uid, type GroupNode, type SceneNode, type ShapeNode, type TextNode } from "./model";
 
 export interface Cell { group: GroupNode; rect: ShapeNode; text: TextNode }
@@ -23,6 +24,15 @@ export function tableCells(n: SceneNode): Cell[][] | null {
     rows.push(cells);
   }
   return rows;
+}
+
+/** Tableau qui contient l'élément (rangée, case, texte d'une case), ou l'élément lui-même. */
+export function tableOf(id: string): SceneNode | null {
+  for (let f = store.find(id); f; f = store.find(f.parent.id)) {
+    if (tableCells(f.node)) return f.node;
+    if (store.page.layers.includes(f.parent)) break;
+  }
+  return null;
 }
 
 const spanOf = (c: Cell): [number, number] => c.group.span ?? [1, 1]; // [colonnes, rangées]

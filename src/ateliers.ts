@@ -377,7 +377,14 @@ export function selonCalendrier(l: Atelier[], cal: CalendrierLigne[]): { etapes:
 /** Ordre de l'année, un seul atelier par séquence. Gardé sur ce poste dès qu'une carte est déplacée : `liste` par niveau, `dehors` = à placer. */
 interface Annee { liste: Record<string, string[]>; dehors: string[] }
 const K_ANNEE = "fichestudio.ateliers.annee";
-function annee(): Annee { try { return { liste: {}, dehors: [], ...JSON.parse(localStorage.getItem(K_ANNEE) ?? "{}") }; } catch { return { liste: {}, dehors: [] }; } }
+/** `essai` : nom d'une classe simulée, qui a son propre ordre ; tant qu'il n'a pas été changé, il part de celui de l'enseignant. */
+const cleAnnee = (essai: string) => (essai ? `${K_ANNEE}.${essai}` : K_ANNEE);
+function annee(essai = ""): Annee {
+  try { return { liste: {}, dehors: [], ...JSON.parse(localStorage.getItem(cleAnnee(essai)) ?? localStorage.getItem(K_ANNEE) ?? "{}") }; } catch { return { liste: {}, dehors: [] }; }
+}
+export const essaiModifie = (essai: string) => localStorage.getItem(cleAnnee(essai)) !== null;
+/** L'ordre d'essai d'une classe simulée repart de celui de l'enseignant, qui n'est jamais touché. */
+export const oublierEssai = (essai: string) => { if (essai) localStorage.removeItem(cleAnnee(essai)); };
 /** Ordre proposé : numéro écrit sur les feuilles (ou `place` dans `ateliers-base.json`, quand l'enseignant a fixé un autre
  *  rang : 1.5 = juste après la séquence 1), puis, à numéro égal, ordre des lignes de ce fichier. */
 const RANG = new Map((base as Resume[]).map((r, i) => [cleDe(r), i]));
@@ -389,8 +396,8 @@ const propose = (l: Atelier[]) => l.filter((a) => a.sequence && !a.ancien)
 
 /** Clés de l'année d'un niveau : la liste gardée, où un nouvel atelier entre à la suite de celui qui le précède dans l'ordre proposé.
  *  Elle peut contenir des ateliers absents de l'écran (dossier pas encore rouvert), pour ne pas perdre leur place. */
-function clesAnnee(l: Atelier[], niveau: string): string[] {
-  const p = annee(), cles = [...(p.liste[niveau] ?? [])];
+function clesAnnee(l: Atelier[], niveau: string, essai: string): string[] {
+  const p = annee(essai), cles = [...(p.liste[niveau] ?? [])];
   let avant = -1;
   for (const a of propose(l)) {
     if (p.dehors.includes(a.cle)) continue;
@@ -401,22 +408,22 @@ function clesAnnee(l: Atelier[], niveau: string): string[] {
 }
 
 /** Met un atelier à la séquence `seq` (0 = à placer) ; les autres se décalent. `l` : tous les ateliers du niveau. */
-export function placer(a: Atelier, seq: number, l: Atelier[]) {
-  const p = annee(), presents = new Set(l.map((x) => x.cle));
-  const cles = clesAnnee(l, a.niveau).filter((c) => c !== a.cle);
+export function placer(a: Atelier, seq: number, l: Atelier[], essai = "") {
+  const p = annee(essai), presents = new Set(l.map((x) => x.cle));
+  const cles = clesAnnee(l, a.niveau, essai).filter((c) => c !== a.cle);
   p.dehors = p.dehors.filter((c) => c !== a.cle);
   if (seq) {
     const suivant = cles.filter((c) => presents.has(c))[seq - 1];
     cles.splice(suivant ? cles.indexOf(suivant) : cles.length, 0, a.cle);
   } else p.dehors.push(a.cle);
   p.liste[a.niveau] = cles;
-  try { localStorage.setItem(K_ANNEE, JSON.stringify(p)); } catch { /* stockage indisponible */ }
+  try { localStorage.setItem(cleAnnee(essai), JSON.stringify(p)); } catch { /* stockage indisponible */ }
 }
 
 /** Un atelier par séquence, à la suite. `aConfirmer` : place choisie par FicheStudio parce que des feuilles ont le même numéro. */
-export function selonSequences(l: Atelier[]): { etapes: Etape[]; reste: Atelier[] } {
+export function selonSequences(l: Atelier[], essai = ""): { etapes: Etape[]; reste: Atelier[] } {
   const niveau = l[0]?.niveau ?? "", parCle = new Map(l.map((a) => [a.cle, a]));
-  const rangee = clesAnnee(l, niveau).flatMap((c) => parCle.get(c) ?? []), parMain = !!annee().liste[niveau];
+  const rangee = clesAnnee(l, niveau, essai).flatMap((c) => parCle.get(c) ?? []), parMain = !!annee(essai).liste[niveau];
   const partagee = (a: Atelier) => l.some((b) => b !== a && !b.ancien && numero(b) === numero(a));
   return {
     etapes: rangee.map((a, i) => ({ cle: `s${i + 1}`, sequence: i + 1, ligne: null, ateliers: [a], aConfirmer: !parMain && partagee(a) })),

@@ -8,7 +8,8 @@ export interface CentraleClasse {
 }
 /** Cours en cours (ou terminé depuis moins de 10 min), sinon le prochain du jour. */
 export interface CentraleCours { cible: string; libelle: string; intitule: string; debut: string; fin: string; maintenant: boolean }
-export interface CentraleDonnees { classes: CentraleClasse[]; cours: CentraleCours | null; avancement: Record<string, Record<string, unknown>> }
+export interface CentraleDonnees { classes: CentraleClasse[]; cours: CentraleCours | null; avancement: Record<string, Record<string, unknown>>;
+  simulation?: boolean }   // accueil de la Centrale sur « Simulées »
 
 const m = location.pathname.match(/^(.*)\/admin\/appli\.php\//);
 /** Adresse de l'API, ou null quand FicheStudio n'est pas servi par une Centrale. */

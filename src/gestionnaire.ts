@@ -2,7 +2,7 @@
 // Centrale, sinon un atelier par séquence). Un clic ouvre la vue de l'atelier.
 import { store } from "./store";
 import {
-  aDesSources, ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, listerAteliers, miniatureDe, placer,
+  aDesSources, ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, essaiModifie, listerAteliers, miniatureDe, oublierEssai, placer,
   ressemblance, rouvrirSources, type Secours, selonCalendrier, selonSequences, versionGardee, type Atelier, type Etape, type Version,
 } from "./ateliers";
 import { examiner, mettreAJour, relierRenommes, type Effet, type Examen, type MiseAJour } from "./miseajour";
@@ -16,8 +16,9 @@ import { aller, brancherEntete, enteteHtml, entrer, sortir } from "./navigation"
 
 type Numerique = NumeriqueListe;
 const K_VUE = "fichestudio.ateliers.vue";
-/** Choix gardés sur ce poste : niveau affiché, et ordre suivi par niveau (« feuilles » ou une classe). */
-const vue: { niveau: string; ordre: Record<string, string> } = { niveau: "", ordre: {} };
+/** Choix gardés sur ce poste : niveau affiché, et ordre suivi par niveau (« feuilles », une classe, ou « essai:5SIM » : les
+ *  séquences d'une classe simulée). `ordreSim` : le choix fait pendant la simulation, à part. */
+const vue: { niveau: string; ordre: Record<string, string>; ordreSim: Record<string, string> } = { niveau: "", ordre: {}, ordreSim: {} };
 try { Object.assign(vue, JSON.parse(localStorage.getItem(K_VUE) ?? "{}")); } catch { /* choix illisibles */ }
 const garderVue = () => { try { localStorage.setItem(K_VUE, JSON.stringify(vue)); } catch { /* stockage indisponible */ } };
 
@@ -26,6 +27,7 @@ export function initGestionnaire(ouvrir: (f: File) => Promise<void>) { ouvrirFic
 
 let classes: CentraleClasse[] = [];
 let calendriers: Record<string, CalendrierLigne[]> = {};
+let simulation = false;   // accueil de la Centrale sur « Simulées »
 let numeriques: Numerique[] = [];
 
 const chiffre = (s: string) => s.match(/[3-6]/)?.[0] ?? "";
@@ -59,7 +61,7 @@ export function openGestionnaire() {
     // la Centrale et TechnoStudio complètent l'écran sans le retarder ; sans réponse, il reste utilisable
     void listerNumeriques().then((l) => { numeriques = l; draw(); }).catch(() => {});
     if (!centraleApi) return;
-    try { [{ classes }, calendriers] = await Promise.all([chargerCentrale(), chargerCalendriers()]); draw(); }
+    try { [{ classes, simulation = false }, calendriers] = await Promise.all([chargerCentrale(), chargerCalendriers()]); draw(); }
     catch (e) { dire(`Calendrier de la Centrale : ${(e as Error).message}`); }
     await agir(() => chargerDocumentsCentrale(dire));
   })();
@@ -70,6 +72,13 @@ interface Contexte { close: () => void; draw: () => void; message: string; ferme
 /** Classes du niveau qui ont un calendrier, la plus remplie d'abord (classes réelles avant les simulées). */
 const classesDe = (niv: string) => classes.filter((c) => chiffre(c.niveau || c.nom) === niv && calendriers[c.id]?.length)
   .sort((a, b) => +a.simule - +b.simule || calendriers[b.id].length - calendriers[a.id].length);
+
+/** Pendant la simulation : classes simulées dont on peut réorganiser les séquences. */
+const simulees = (niv?: string) => (simulation ? classes.filter((c) => c.simule && (!niv || chiffre(c.niveau || c.nom) === niv)) : []);
+const ordres = () => (simulation ? vue.ordreSim : vue.ordre);
+const nomSim = (c: CentraleClasse) => esc(c.court || c.nom);
+/** Classe simulée dont les séquences sont affichées pour ce niveau ; la première d'office pendant la simulation. */
+const essaiDe = (niv: string) => { const l = simulees(niv), v = ordres()[niv]; return v ? l.find((c) => `essai:${c.nom}` === v) : l[0]; };
 
 function rendre(root: HTMLElement, cx: Contexte) {
   const tous = listerAteliers();
@@ -112,8 +121,8 @@ function rendre(root: HTMLElement, cx: Contexte) {
   };
   const niveau = (n: string) => {
     const l = tous.filter((a) => a.niveau === n), cl = classesDe(n);
-    const voulu = vue.ordre[n], classe = voulu === "feuilles" ? undefined : cl.find((c) => c.id === voulu) ?? cl[0];
-    const range = classe ? selonCalendrier(l, calendriers[classe.id]) : selonSequences(l), etapes = range.etapes;
+    const essai = essaiDe(n), voulu = ordres()[n], classe = essai || voulu === "feuilles" ? undefined : cl.find((c) => c.id === voulu) ?? cl[0];
+    const range = classe ? selonCalendrier(l, calendriers[classe.id]) : selonSequences(l, essai?.nom), etapes = range.etapes;
     const reste = range.reste.filter((a) => !a.ancien), premiers = range.reste.filter((a) => a.ancien);
     const prevus = l.filter((a) => !premiers.includes(a));   // un premier atelier compte une fois placé dans l'année
     const corps = etapes.map((e) => etape(e, etapes.length)).join("");
@@ -121,8 +130,9 @@ function rendre(root: HTMLElement, cx: Contexte) {
     const seuls = numeriques.filter((x) => chiffre(x.niveau ?? "") === n && /^[3-6]e/.test(x.niveau ?? "") && !pris.has(x.id));
     return `<section class="ga-niveau" data-niveau="${n}"><header><span class="va-niv" style="background:${couleur(n)}">${n}e</span>
         <span class="muted">${nb(prevus.length, "atelier")} · ${nb(prevus.reduce((t, a) => t + a.seances, 0), "séance")}</span><span class="spacer"></span>
-        <label>Ordre <select data-ordre>${cl.map((c) => `<option value="${esc(c.id)}" ${c === classe ? "selected" : ""}>Calendrier ${esc(c.court || c.nom)}</option>`).join("")}<option value="feuilles" ${classe ? "" : "selected"}>Un atelier par séquence</option></select></label></header>
+        <label>Ordre <select data-ordre>${simulees(n).map((c) => `<option value="essai:${esc(c.nom)}" ${c === essai ? "selected" : ""}>Séquences de ${nomSim(c)} (essai)</option>`).join("")}${cl.map((c) => `<option value="${esc(c.id)}" ${c === classe ? "selected" : ""}>Calendrier ${esc(c.court || c.nom)}</option>`).join("")}<option value="feuilles" ${classe || essai ? "" : "selected"}>Un atelier par séquence</option></select></label></header>
       ${classe && centraleAdmin ? `<p class="hint">L'ordre et les dates se changent dans <a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>.</p>` : ""}
+      ${essai ? `<p class="hint">Essai avec ${nomSim(essai)} : glissez les cartes pour réorganiser ses séquences. L'ordre de vos vraies classes et le calendrier de la Centrale ne changent pas.${essaiModifie(essai.nom) ? ` <button data-oublier="${esc(essai.nom)}">Repartir de mon ordre</button>` : ""}</p>` : ""}
       ${l.length || etapes.length ? `<ol class="ga-frise">${corps}</ol>` : `<p class="hint">Aucun atelier de ce niveau pour l'instant.</p>`}
       ${reste.length || (!classe && l.length) ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>${classe ? "Pas dans ce calendrier" : "À placer"}</h4><div class="ga-cartes">${aPlacer || `<p class="hint">Glissez ici un atelier pas encore placé dans l'année.</p>`}</div></div>` : ""}
       ${premiers.length ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>Premiers ateliers (2025-2026)</h4>${classe ? "" : `<p class="hint">Pour en refaire un cette année, glissez-le sur une séquence : les suivantes se décalent.</p>`}<div class="ga-cartes">${premiers.map((a) => carte(a, !classe, etapes.length + 1)).join("")}</div></div>` : ""}
@@ -141,6 +151,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
     ${enteteHtml("ateliers")}
     <div class="barre-partie">
       <span class="va-filtre" role="group" aria-label="Niveau affiché">${["", ...niveaux].map((n) => `<button data-niv="${n}" class="${vue.niveau === n ? "on" : ""}" aria-pressed="${vue.niveau === n}">${n ? `${n}e` : "5e et 4e"}</button>`).join("")}</span>
+      ${simulees().length ? `<span class="va-filtre ga-sim" role="group" aria-label="Classes simulées"><small>Simulées</small>${simulees().map((c) => { const n = chiffre(c.niveau || c.nom), ici = vue.niveau === n && essaiDe(n) === c; return `<button data-sim="${esc(c.nom)}" class="${ici ? "on" : ""}" aria-pressed="${ici}" title="Réorganiser les séquences de ${nomSim(c)}">${nomSim(c)}</button>`; }).join("")}</span>` : ""}
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
       ${synchro ? `<button data-k="synchro" class="primary-inline" title="Compare vos fichiers Affinity avec FicheStudio et montre la liste de ce qui a changé. Rien n'est envoyé ni remplacé avant votre accord.">⇅ Synchroniser</button>` : ""}
       ${synchro && choisir ? "" : choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
@@ -215,12 +226,17 @@ function rendre(root: HTMLElement, cx: Contexte) {
   clic('[data-k="rouvrir"]', () => void cx.agir(() => rouvrirSources(dire, autoriser)));
   if (champ) champ.onchange = () => { const l = [...(champ.files ?? [])], lire = () => ajouterListe(l, dire); if (l.length) void cx.agir(() => (synchro ? comparer(lire) : lire())); };
   clic("[data-niv]", (el) => { vue.niveau = el.dataset.niv!; garderVue(); cx.draw(); });
+  clic("[data-sim]", (el) => {
+    const c = simulees().find((x) => x.nom === el.dataset.sim)!;
+    vue.niveau = chiffre(c.niveau || c.nom); ordres()[vue.niveau] = `essai:${c.nom}`; garderVue(); cx.draw();
+  });
+  clic("[data-oublier]", (el) => { oublierEssai(el.dataset.oublier!); cx.draw(); });
   clic("[data-ouvrir]", (el) => { const a = atelierDe(el); if (a.versions.length) void ouvrir(a.versions[0]); else detail(a, ouvrir, revenir); });
   clic("[data-detail]", (el) => detail(atelierDe(el), ouvrir, revenir));
-  root.querySelectorAll<HTMLSelectElement>("[data-ordre]").forEach((s) => (s.onchange = () => { vue.ordre[s.closest<HTMLElement>("[data-niveau]")!.dataset.niveau!] = s.value; garderVue(); cx.draw(); }));
+  root.querySelectorAll<HTMLSelectElement>("[data-ordre]").forEach((s) => (s.onchange = () => { ordres()[s.closest<HTMLElement>("[data-niveau]")!.dataset.niveau!] = s.value; garderVue(); cx.draw(); }));
 
   // ranger : menu « Séquence », ou glisser la carte sur une autre séquence ; les autres ateliers se décalent
-  const ranger = (el: HTMLElement, seq: number) => { const a = atelierDe(el); placer(a, seq, tous.filter((x) => x.niveau === a.niveau)); cx.draw(); };
+  const ranger = (el: HTMLElement, seq: number) => { const a = atelierDe(el); placer(a, seq, tous.filter((x) => x.niveau === a.niveau), essaiDe(a.niveau)?.nom); cx.draw(); };
   root.querySelectorAll<HTMLSelectElement>("select[data-seq]").forEach((s) => (s.onchange = () => ranger(s, +s.value)));
   let glisse: HTMLElement | null = null;
   root.querySelectorAll<HTMLElement>("[draggable]").forEach((c) => {

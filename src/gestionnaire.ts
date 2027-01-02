@@ -2,7 +2,7 @@
 // Centrale, sinon un atelier par séquence). Un clic ouvre la vue de l'atelier.
 import { store } from "./store";
 import {
-  aDesSources, ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, essaiModifie, listerAteliers, miniatureDe, oublierEssai, placer,
+  aDesSources, ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, listerAteliers, miniatureDe, placer, recopierOrdre,
   ressemblance, rouvrirSources, type Secours, selonCalendrier, selonSequences, versionGardee, type Atelier, type Etape, type Version,
 } from "./ateliers";
 import { examiner, mettreAJour, relierRenommes, type Effet, type Examen, type MiseAJour } from "./miseajour";
@@ -82,6 +82,13 @@ const ordres = () => (simulation ? vue.ordreSim : vue.ordre);
 const nomSim = (c: CentraleClasse) => esc(c.court || c.nom);
 /** Classe simulée dont les séquences sont affichées pour ce niveau ; la première d'office pendant la simulation. */
 const essaiDe = (niv: string) => { const l = simulees(niv), v = ordres()[niv]; return v ? l.find((c) => `essai:${c.nom}` === v) : l[0]; };
+/** Vraie classe dont le calendrier donne l'ordre du niveau hors simulation ; undefined : un atelier par séquence. */
+const vraieClasse = (niv: string) => {
+  const l = classesDe(niv).filter((c) => !c.simule), v = vue.ordre[niv];
+  return v === "feuilles" ? undefined : l.find((c) => c.id === v) ?? l[0];
+};
+/** Annule la dernière recopie, tant que rien d'autre n'a été déplacé. */
+let annulerCopie: (() => void) | null = null;
 
 function rendre(root: HTMLElement, cx: Contexte) {
   const tous = listerAteliers();
@@ -135,7 +142,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
         <span class="muted">${nb(prevus.length, "atelier")} · ${nb(prevus.reduce((t, a) => t + a.seances, 0), "séance")}</span><span class="spacer"></span>
         <label>Ordre <select data-ordre>${simulees(n).map((c) => `<option value="essai:${esc(c.nom)}" ${c === essai ? "selected" : ""}>Séquences de ${nomSim(c)} (essai)</option>`).join("")}${cl.map((c) => `<option value="${esc(c.id)}" ${c === classe ? "selected" : ""}>Calendrier ${esc(c.court || c.nom)}</option>`).join("")}<option value="feuilles" ${classe || essai ? "" : "selected"}>Un atelier par séquence</option></select></label></header>
       ${classe && centraleAdmin ? `<p class="hint">L'ordre et les dates se changent dans <a href="${esc(centraleAdmin)}?p=calendrier" target="_blank" rel="noopener">le calendrier de la Centrale</a>.</p>` : ""}
-      ${essai ? `<p class="hint">Essai avec ${nomSim(essai)} : glissez les cartes pour réorganiser ses séquences. L'ordre de vos vraies classes et le calendrier de la Centrale ne changent pas.${essaiModifie(essai.nom) ? ` <button data-oublier="${esc(essai.nom)}">Repartir de mon ordre</button>` : ""}</p>` : ""}
+      ${essai ? `<p class="hint">Essai avec ${nomSim(essai)} : glissez les cartes pour réorganiser ses séquences. L'ordre de vos vraies classes et le calendrier de la Centrale ne changent pas.</p>` : ""}
       ${l.length || etapes.length ? `<ol class="ga-frise">${corps}</ol>` : `<p class="hint">Aucun atelier de ce niveau pour l'instant.</p>`}
       ${reste.length || (!classe && l.length) ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>${classe ? "Pas dans ce calendrier" : "À placer"}</h4><div class="ga-cartes">${aPlacer || `<p class="hint">Glissez ici un atelier pas encore placé dans l'année.</p>`}</div></div>` : ""}
       ${premiers.length ? `<div class="ga-reste" ${classe ? "" : `data-depot="0"`}><h4>Premiers ateliers (2025-2026)</h4>${classe ? "" : `<p class="hint">Pour en refaire un cette année, glissez-le sur une séquence : les suivantes se décalent.</p>`}<div class="ga-cartes">${premiers.map((a) => carte(a, !classe, etapes.length + 1)).join("")}</div></div>` : ""}
@@ -148,6 +155,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
   const sansNiveau = tous.filter((a) => !/^[3-6]$/.test(a.niveau)), aRelier = affiches.filter((a) => !a.versions.length).length;
   // une Centrale plus ancienne ne sait pas garder la version remplacée : seul l'envoi des nouveaux ateliers est proposé
   const synchro = !!centraleApi && centraleGarde, nEnvoi = centraleApi && !synchro ? aEnvoyer(tous).length : 0;
+  const simsVues = montres.flatMap((n) => essaiDe(n) ?? []);
   const simsEnsemble = !vue.niveau && !!essaiDe("5") && !!essaiDe("4");
   const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
   const choisir = canPickDir();
@@ -156,6 +164,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
     <div class="barre-partie">
       <span class="va-filtre" role="group" aria-label="Niveau affiché">${["", ...niveaux].map((n) => `<button data-niv="${n}" class="${vue.niveau === n ? "on" : ""}" aria-pressed="${vue.niveau === n}">${n ? `${n}e` : "5e et 4e"}</button>`).join("")}</span>
       ${simulees().length ? `<span class="va-filtre ga-sim" role="group" aria-label="Classes simulées"><small>Simulées</small>${paireSim().length > 1 ? `<button data-sims class="${simsEnsemble ? "on" : ""}" aria-pressed="${simsEnsemble}" title="Réorganiser les deux classes côte à côte">${paireSim().map(nomSim).join(" et ")}</button>` : ""}${simulees().map((c) => { const n = chiffre(c.niveau || c.nom), ici = vue.niveau === n && essaiDe(n) === c; return `<button data-sim="${esc(c.nom)}" class="${ici ? "on" : ""}" aria-pressed="${ici}" title="Réorganiser les séquences de ${nomSim(c)}">${nomSim(c)}</button>`; }).join("")}</span>` : ""}
+      ${simsVues.length ? `<button data-recopier title="${esc(simsVues.map((c) => c.court || c.nom).join(" et "))} : remplace l'ordre d'essai par celui de vos vraies classes, qui ne change pas">Recopier l'ordre ${simsVues.map((c) => `${chiffre(c.niveau || c.nom)}e`).join(" et ")}</button>${annulerCopie ? `<button data-annuler-copie title="Revenir à l'ordre d'essai d'avant la recopie">Annuler la recopie</button>` : ""}` : ""}
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
       ${synchro ? `<button data-k="synchro" class="primary-inline" title="Compare vos fichiers Affinity avec FicheStudio et montre la liste de ce qui a changé. Rien n'est envoyé ni remplacé avant votre accord.">⇅ Synchroniser</button>` : ""}
       ${synchro && choisir ? "" : choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
@@ -238,13 +247,22 @@ function rendre(root: HTMLElement, cx: Contexte) {
     const c = simulees().find((x) => x.nom === el.dataset.sim)!;
     vue.niveau = chiffre(c.niveau || c.nom); ordres()[vue.niveau] = `essai:${c.nom}`; garderVue(); cx.draw();
   });
-  clic("[data-oublier]", (el) => { oublierEssai(el.dataset.oublier!); cx.draw(); });
+  clic("[data-recopier]", () => {
+    const defaire = simsVues.map((c) => {
+      const n = chiffre(c.niveau || c.nom), l = tous.filter((a) => a.niveau === n), v = vraieClasse(n);
+      return recopierOrdre(c.nom, n, v ? selonCalendrier(l, calendriers[v.id]) : selonSequences(l));
+    });
+    annulerCopie = () => { defaire.forEach((f) => f()); annulerCopie = null; cx.draw(); };
+    const bilan = simsVues.map((c) => { const v = vraieClasse(chiffre(c.niveau || c.nom)); return `${c.court || c.nom} a repris ${v ? `le calendrier ${v.court || v.nom}` : `l'ordre ${chiffre(c.niveau || c.nom)}e`}`; }).join(" ; ");
+    cx.draw(); dire(`Ordre recopié : ${bilan}.`);
+  });
+  clic("[data-annuler-copie]", () => annulerCopie?.());
   clic("[data-ouvrir]", (el) => { const a = atelierDe(el); if (a.versions.length) void ouvrir(a.versions[0]); else detail(a, ouvrir, revenir); });
   clic("[data-detail]", (el) => detail(atelierDe(el), ouvrir, revenir));
   root.querySelectorAll<HTMLSelectElement>("[data-ordre]").forEach((s) => (s.onchange = () => { ordres()[s.closest<HTMLElement>("[data-niveau]")!.dataset.niveau!] = s.value; garderVue(); cx.draw(); }));
 
   // ranger : menu « Séquence », ou glisser la carte sur une autre séquence ; les autres ateliers se décalent
-  const ranger = (el: HTMLElement, seq: number) => { const a = atelierDe(el); placer(a, seq, tous.filter((x) => x.niveau === a.niveau), essaiDe(a.niveau)?.nom); cx.draw(); };
+  const ranger = (el: HTMLElement, seq: number) => { const a = atelierDe(el); annulerCopie = null; placer(a, seq, tous.filter((x) => x.niveau === a.niveau), essaiDe(a.niveau)?.nom); cx.draw(); };
   root.querySelectorAll<HTMLSelectElement>("select[data-seq]").forEach((s) => (s.onchange = () => ranger(s, +s.value)));
   let glisse: HTMLElement | null = null;
   root.querySelectorAll<HTMLElement>("[draggable]").forEach((c) => {

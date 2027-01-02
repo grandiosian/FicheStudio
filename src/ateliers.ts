@@ -382,9 +382,17 @@ const cleAnnee = (essai: string) => (essai ? `${K_ANNEE}.${essai}` : K_ANNEE);
 function annee(essai = ""): Annee {
   try { return { liste: {}, dehors: [], ...JSON.parse(localStorage.getItem(cleAnnee(essai)) ?? localStorage.getItem(K_ANNEE) ?? "{}") }; } catch { return { liste: {}, dehors: [] }; }
 }
-export const essaiModifie = (essai: string) => localStorage.getItem(cleAnnee(essai)) !== null;
-/** L'ordre d'essai d'une classe simulée repart de celui de l'enseignant, qui n'est jamais touché. */
-export const oublierEssai = (essai: string) => { if (essai) localStorage.removeItem(cleAnnee(essai)); };
+/** Recopie un ordre (celui des vraies classes) dans l'essai d'une classe simulée, pour un niveau : ce qui n'y est pas est à placer.
+ *  Rend de quoi annuler. */
+export function recopierOrdre(essai: string, niveau: string, range: { etapes: Etape[]; reste: Atelier[] }): () => void {
+  const k = cleAnnee(essai), avant = localStorage.getItem(k), p = annee(essai);
+  const places = range.etapes.flatMap((e) => e.ateliers.map((a) => a.cle)), reste = range.reste.filter((a) => !a.ancien).map((a) => a.cle);
+  const vus = new Set([...places, ...reste]);
+  p.liste[niveau] = places;
+  p.dehors = [...p.dehors.filter((c) => !vus.has(c)), ...reste];
+  try { localStorage.setItem(k, JSON.stringify(p)); } catch { /* stockage indisponible */ }
+  return () => { if (avant === null) localStorage.removeItem(k); else localStorage.setItem(k, avant); };
+}
 /** Ordre proposé : numéro écrit sur les feuilles (ou `place` dans `ateliers-base.json`, quand l'enseignant a fixé un autre
  *  rang : 1.5 = juste après la séquence 1), puis, à numéro égal, ordre des lignes de ce fichier. */
 const RANG = new Map((base as Resume[]).map((r, i) => [cleDe(r), i]));

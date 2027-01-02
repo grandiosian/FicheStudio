@@ -160,7 +160,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   (« AT SEQ 02 ») et marque « ordre à confirmer » quand plusieurs ateliers ont le même. On le change en glissant une carte ou avec
   son menu, les autres se décalent (gardé sur ce poste, le fichier n'est pas modifié). Quand l'accueil de la Centrale est sur
   « Simulées », les **classes simulées** (5SIM, 4SIM, ou les deux côte à côte) sont proposées en haut : chacune a son propre ordre de séquences, à réorganiser
-  sans toucher à celui des vraies classes ni au calendrier (« Repartir de mon ordre » l'annule). **Ajouter un dossier…** lit tous les `AT_….af` et `.fstudio` qu'il
+  sans toucher à celui des vraies classes ni au calendrier (« Recopier l'ordre 5e et 4e » y remet celui des vraies classes : leur
+  calendrier, ou les séquences ; « Annuler la recopie » revient en arrière). **Ajouter un dossier…** lit tous les `AT_….af` et `.fstudio` qu'il
   contient, sauf les dossiers OLD, SAUVEGARDE, ARCHIVE et ÉLÈVES (mais les
   premiers ateliers de 2025-2026, en PDF, diaporama ou dessin, y sont reconnus par leur nom : `src/ateliers-anciens.json`) ; plusieurs fichiers du même atelier sont réunis, le plus récent
   d'abord. Le dossier est mémorisé (Chrome, Edge) et rien n'est envoyé. Les

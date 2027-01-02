@@ -143,7 +143,8 @@ export function linkedPath(a: Asset): string | null {
 
 /** Longueur de la fin de chemin commune à deux fichiers (en dossiers ; l'extension ne compte pas). */
 function commonTail(a: string, b: string): number {
-  const parts = (p: string) => p.toLowerCase().replace(/\.[^./\\]+$/, "").split(/[\\/]/).reverse();
+  // numéro de séquence ignoré : « Synchroniser » renomme « 02-Reseau » en « 03-AT-Reseau », les liens d'Affinity gardent l'ancien nom
+  const parts = (p: string) => p.toLowerCase().replace(/\.[^./\\]+$/, "").split(/[\\/]/).reverse().map((x, i) => (i ? x.replace(/^(\d+|xx)[-_ ]+(at[-_ ]+)?/, "") || x : x));
   const x = parts(a), y = parts(b);
   let k = 0;
   while (k < x.length && k < y.length && x[k] === y[k]) k++;

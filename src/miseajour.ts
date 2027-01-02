@@ -1,4 +1,4 @@
-// « Synchroniser » : du Mac vers FicheStudio, jamais l'inverse. Les ateliers absents de la Centrale y sont copiés (envoi.ts) ; ceux
+// « Synchroniser », sens du Mac vers FicheStudio (l'autre : versmac.ts). Les ateliers absents de la Centrale y sont copiés (envoi.ts) ; ceux
 // dont le fichier Affinity (ou une image) a changé depuis sont réimportés. Rien n'est supprimé, et une fiche retouchée dans
 // FicheStudio n'est remplacée que si l'enseignant le demande. L'avancement des classes n'est jamais écrit ici : il est repéré par
 // rang d'étape, on signale donc les feuilles commencées dont les étapes de correction changent.

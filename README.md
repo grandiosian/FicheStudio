@@ -166,7 +166,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   premiers ateliers de 2025-2026, en PDF, diaporama ou dessin, y sont reconnus par leur nom : `src/ateliers-anciens.json`) ; plusieurs fichiers du même atelier sont réunis, le plus récent
   d'abord. Le dossier est mémorisé (Chrome, Edge) et rien n'est envoyé. Les
   miniatures déjà vues restent affichées sur ce poste, dans tous les navigateurs, même sans rouvrir le dossier. Depuis la Centrale, un seul bouton,
-  **⇅ Synchroniser**, met FicheStudio à jour d'après les fichiers du Mac, jamais l'inverse : il relit les dossiers reliés, montre ce
+  **⇅ Synchroniser**, va dans les deux sens. Du Mac vers FicheStudio, il relit les dossiers reliés, montre ce
   qui est nouveau, modifié, renommé ou sans fichier, puis applique ce qui reste coché après une seule confirmation. Les ateliers nouveaux sont copiés
   images comprises (photos de plus de 600 Ko réduites à 1 800 px), les anciens PDF, diaporamas et dessins tels quels ; réservé au
   compte enseignant, ils s'ouvrent ensuite sur tout ordinateur sans choisir de dossier. Rien n'est supprimé, et l'avancement des
@@ -180,6 +180,12 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   document, qui garde son nom. La version remplacée reste sur la Centrale (« versions » de la carte : « Remettre la version
   d'avant »). Chrome et Edge refusent de relier le Bureau entier : y choisir les fichiers eux-mêmes. Si le navigateur n'affiche pas sa demande d'accès, une fenêtre propose de choisir le dossier. Avant l'envoi, les cartes viennent d'un répertoire de
   départ (`src/ateliers-base.json` : titres et nombres d'étapes, sans contenu).
+  **De FicheStudio vers le Mac** (Chrome, Edge ; seul avec **↓ Vers le Mac**, plus rapide) : les dossiers d'ateliers de 4EME et 5EME sont renommés
+  dans l'ordre de l'année des vraies classes (« 03-AT-ReseauImpactNumerique »), et chaque document changé est copié dans une nouvelle version. Dans chaque
+  dossier, `VO` garde les fichiers Affinity d'origine, `V1`, `V2`… le document `.fstudio` et ses PDF élève et corrigé ; la plus haute est l'actuelle, et
+  `fichestudio.json` note ce qui est déjà copié. La liste est montrée avant, rien n'est écrasé ni supprimé. Un atelier hors de l'ordre garde son nom
+  (« XX-AT-… » s'il avait reçu un numéro). Deux ateliers dans un même dossier : il reste à celui dont il porte le nom, l'autre a le sien. Un dossier qui ne peut pas être
+  renommé en entier (fichier ouvert dans Affinity, environnement Python) est remis comme avant et signalé. Affinity redemande où sont les images liées d'un dossier renommé.
 - **Vue de l'atelier** (« Atelier » dans la barre) : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
   miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes
   « ORDI » / « PAPIER » de la charte (les deux sur la même ligne : PC + papier) ; une étape sans étiquette est « Papier »,

@@ -86,7 +86,7 @@ let gardes: Record<string, Garde> = {};
 const versions = new Map<string, Version>();
 
 /** Fichiers d'atelier (« AT_… » de la charte, ou document FicheStudio), hors anciennes versions et travaux d'élèves. */
-const estAtelier = (e: DocEntry) => (/^AT[-_ ].*\.af$/i.test(e.name) || /\.fstudio$/i.test(e.name))
+const estAtelier = (e: DocEntry) => (/^AT[-_ ].*\.af$/i.test(e.name) || (/\.fstudio$/i.test(e.name) && !/(^|\/)V\d+\/$/.test(e.path)))   // V1, V2… : copies de la Centrale (versmac.ts)
   && !/(^|[\/_ -])(OLD|SAUVEGARDES?|ARCHIVES?|[ÉE]L[ÈE]VES?)[\/_ -]/i.test(e.path.normalize("NFC"));
 
 /** Premiers ateliers : reconnus par leur dossier et leur nom (répertoire `ateliers-anciens.json`), dossier OLD compris. */
@@ -102,6 +102,10 @@ function relierAnciens(l: DocEntry[], prefixe: string) {
   }
 }
 
+/** Dossiers reliés, pour y écrire (versmac.ts). */
+export const dossiersRelies = () => sources.filter((s): s is DirHandle => s.kind === "directory");
+/** Document de la Centrale affiché par une version d'atelier. */
+export const documentDe = (v: Version) => (v.centrale ? docsCentrale.find((d) => `${d.nom}.fstudio` === v.fichier) ?? null : null);
 /** Dossiers à relire avant une synchronisation : reliés et gardés (Chrome, Edge). */
 export const aDesSources = () => sources.length > 0;
 export type Progres = (m: string) => void;
@@ -111,7 +115,9 @@ async function lireListe(l: DocEntry[], prefixe: string, centrale: boolean, prog
   const ids = new Set(l.map((e) => prefixe + e.path + e.name));
   for (const [i, e] of l.entries()) {
     const id = prefixe + e.path + e.name;
-    let g: Garde | undefined = gardes[id];
+    // fichier déplacé (dossier renommé par « Synchroniser ») : son résumé le suit, sans le relire
+    let g: Garde | undefined = gardes[id] ?? Object.entries(gardes).find(([k, x]) => k.endsWith(`/${e.name}`) && x.modifie === e.modified && x.taille === e.size)?.[1];
+    if (g && !gardes[id]) g = gardes[id] = { ...g, chemin: prefixe + e.path };
     if (!g || g.lecture !== LECTURE || g.modifie !== e.modified || g.taille !== e.size) {
       progres(`Lecture ${i + 1} / ${l.length} : ${e.name}`);
       await souffle();
@@ -152,15 +158,17 @@ export async function chargerSources(progres: Progres): Promise<number> {
 }
 /** Chrome n'affiche plus sa demande quand elle a été ignorée plusieurs fois, et ne répond jamais : sans accord rapide, `secours`
  *  (écran) propose de choisir le dossier, ce qui vaut autorisation. */
+type Mode = "read" | "readwrite";
 export interface Secours { choisi: Promise<boolean>; fermer: () => void }
-export async function rouvrirSources(progres: Progres, secours: (nom: string, choisir: () => Promise<void>) => Secours) {
+export async function rouvrirSources(progres: Progres, secours: (nom: string, choisir: () => Promise<void>) => Secours, mode: Mode = "read") {
   for (const s of [...sources]) {
-    if ((await s.queryPermission({ mode: "read" }).catch(() => "prompt")) !== "granted") {
-      progres(`Autorisation de lire « ${s.name} »…`);
-      const accord = s.requestPermission({ mode: "read" }).then((p) => p === "granted", () => false);
+    if ((await s.queryPermission({ mode }).catch(() => "prompt")) !== "granted") {
+      progres(`Autorisation ${mode === "read" ? "de lire" : "de modifier"} « ${s.name} »…`);
+      // écriture refusée : la lecture suffit pour le sens du Mac vers FicheStudio
+      const accord = s.requestPermission({ mode }).then(async (p) => p === "granted" || (await s.queryPermission({ mode: "read" })) === "granted", () => false);
       const ok = await Promise.race([accord, new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
       if (!ok) {
-        const w = secours(s.name, () => (s.kind === "directory" ? ajouterDossier(progres) : ajouterFichiers(progres)));
+        const w = secours(s.name, () => (s.kind === "directory" ? ajouterDossier(progres, mode) : ajouterFichiers(progres)));
         const r = await Promise.race([accord.then((a) => (a ? "accord" : new Promise<never>(() => {}))), w.choisi]);
         w.fermer();
         if (!r) throw new DOMException("Synchronisation annulée", "AbortError");
@@ -177,7 +185,7 @@ async function ajouterSource(s: Source, progres: Progres) {
   await lireSource(s, progres);
 }
 type Choix = { showDirectoryPicker(o: object): Promise<DirHandle>; showOpenFilePicker(o: object): Promise<Source[]> };
-export const ajouterDossier = async (progres: Progres) => ajouterSource(await (window as unknown as Choix).showDirectoryPicker({ id: "fichestudio-ateliers", mode: "read" }), progres);
+export const ajouterDossier = async (progres: Progres, mode: Mode = "read") => ajouterSource(await (window as unknown as Choix).showDirectoryPicker({ id: "fichestudio-ateliers", mode }), progres);
 export async function ajouterFichiers(progres: Progres) {
   const l = await (window as unknown as Choix).showOpenFilePicker({ id: "fichestudio-ateliers", multiple: true, types: [{ description: "Ateliers", accept: { "application/octet-stream": [".af", ".fstudio"] } }] });
   for (const s of l) await ajouterSource(s, progres);

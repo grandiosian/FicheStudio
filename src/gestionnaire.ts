@@ -6,6 +6,7 @@ import {
   ressemblance, rouvrirSources, type Secours, selonCalendrier, selonSequences, versionGardee, type Atelier, type Etape, type Version,
 } from "./ateliers";
 import { examiner, mettreAJour, relierRenommes, type Effet, type Examen, type MiseAJour } from "./miseajour";
+import { appliquerMac, planifier, type BilanMac, type Ligne, type Ordre, type Plan } from "./versmac";
 import { aEnvoyer, envoyerSurCentrale, type Bilan } from "./envoi";
 import { canPickDir } from "./docbrowser";
 import { centraleAdmin, centraleApi, centraleGarde, revenirDocument, chargerCalendriers, chargerCentrale, nomDocumentCentrale, type CalendrierLigne, type CentraleClasse } from "./centrale";
@@ -166,7 +167,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
       ${simulees().length ? `<span class="va-filtre ga-sim" role="group" aria-label="Classes simulées"><small>Simulées</small>${paireSim().length > 1 ? `<button data-sims class="${simsEnsemble ? "on" : ""}" aria-pressed="${simsEnsemble}" title="Réorganiser les deux classes côte à côte">${paireSim().map(nomSim).join(" et ")}</button>` : ""}${simulees().map((c) => { const n = chiffre(c.niveau || c.nom), ici = vue.niveau === n && essaiDe(n) === c; return `<button data-sim="${esc(c.nom)}" class="${ici ? "on" : ""}" aria-pressed="${ici}" title="Réorganiser les séquences de ${nomSim(c)}">${nomSim(c)}</button>`; }).join("")}</span>` : ""}
       ${simsVues.length ? `<button data-recopier title="${esc(simsVues.map((c) => c.court || c.nom).join(" et "))} : remplace l'ordre d'essai par celui de vos vraies classes, qui ne change pas">Recopier l'ordre ${simsVues.map((c) => `${chiffre(c.niveau || c.nom)}e`).join(" et ")}</button>${annulerCopie ? `<button data-annuler-copie title="Revenir à l'ordre d'essai d'avant la recopie">Annuler la recopie</button>` : ""}` : ""}
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
-      ${synchro ? `<button data-k="synchro" class="primary-inline" title="Compare vos fichiers Affinity avec FicheStudio et montre la liste de ce qui a changé. Rien n'est envoyé ni remplacé avant votre accord.">⇅ Synchroniser</button>` : ""}
+      ${synchro ? `<button data-k="synchro" class="primary-inline" title="Dans les deux sens : compare vos fichiers Affinity, FicheStudio et les dossiers du Mac, puis montre la liste. Rien ne change avant votre accord.">⇅ Synchroniser</button>${choisir ? `<button data-k="versmac" title="Plus rapide, sans relire les fichiers Affinity : dossiers renommés dans l'ordre des séquences, et copie de ce qui a changé dans FicheStudio">↓ Vers le Mac</button>` : ""}` : ""}
       ${synchro && choisir ? "" : choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
         : `<label class="ga-fichier" ${synchro ? "hidden" : ""}>Choisir un dossier…<input type="file" webkitdirectory multiple hidden></label>`}
       ${nEnvoi ? `<button data-k="envoyer" class="primary-inline" title="Copie sur votre Centrale, visible de vous seul, les ateliers qui n'y sont pas encore. Rien n'y est remplacé.">☁ Tout envoyer sur la Centrale (${nEnvoi})</button>` : ""}
@@ -216,24 +217,49 @@ function rendre(root: HTMLElement, cx: Contexte) {
     });
   });
   /** Compare après avoir relu les dossiers, montre la liste, puis applique ce que l'enseignant a coché. */
-  const comparer = async (relire: () => Promise<unknown>) => {
+  const comparer = async (relire: () => Promise<unknown>, versMac = false) => {
     await relire();
     await chargerDocumentsCentrale(dire);
-    montrerSynchro(await examiner(listerAteliers(), dire), {
-      dossier: () => choisirDossier(),
-      fichiers: choisir ? () => void cx.agir(() => comparer(() => ajouterFichiers(dire))) : null,
-      valider: (nouveaux, modifies, renommes) => void cx.agir(async () => {
-        const b = await envoyerSurCentrale(nouveaux, dire);
-        const m = await mettreAJour(modifies, dire);
-        await relierRenommes(renommes);
-        await chargerDocumentsCentrale(dire);
-        montrerBilan({ ...b, images: [...b.images, ...m.images], echecs: [...b.echecs, ...m.echecs] }, { maj: m.faits, renommes: renommes.map((p) => p.titre) });
-      }),
+    const rien: Examen = { nouveaux: [], modifies: [], renommes: [], autres: [], absents: [], crees: [], aJour: 0 };
+    const x = versMac ? rien : await examiner(listerAteliers(), dire);
+    dire("Comparaison des dossiers du Mac…");
+    montrerSynchro(x, choisir ? await planifier(ordresReels()) : null, versMac, {
+      dossier: () => choisirDossier(versMac),
+      fichiers: choisir && !versMac ? () => void cx.agir(() => comparer(() => ajouterFichiers(dire))) : null,
+      valider: (nouveaux, modifies, renommes, vus, retenus) => {
+        // dès le clic : plus tard, Chrome n'afficherait pas sa demande
+        const polices = retenus.length ? Promise.race([import("./io/pdfexport").then((m) => m.demanderPolices()), new Promise((r) => setTimeout(r, 30000))]) : null;
+        void cx.agir(async () => {
+          if (polices) { dire("Polices de l'ordinateur pour les PDF : autorisez-les si Chrome le demande…"); await polices; }
+          const b = await envoyerSurCentrale(nouveaux, dire);
+          const m = await mettreAJour(modifies, dire);
+          await relierRenommes(renommes);
+          if (!versMac) await chargerDocumentsCentrale(dire);
+          let mac: BilanMac | undefined;
+          if (retenus.length) {
+            // les documents viennent peut-être de changer ; seuls les dossiers montrés et cochés sont renommés
+            const choisis = new Map(retenus.map((l) => [l.id, l])), connus = new Set(vus.map((l) => l.id));
+            const lignes = (await planifier(ordresReels())).lignes.filter((l) => { const v = choisis.get(l.id); return v ? v.de === l.de && v.vers === l.vers : !connus.has(l.id) && l.de === l.vers; });
+            mac = await appliquerMac(lignes, dire);
+            await chargerSources(dire);
+          }
+          montrerBilan({ ...b, images: [...b.images, ...m.images], echecs: [...b.echecs, ...m.echecs] }, { maj: m.faits, renommes: renommes.map((p) => p.titre), mac });
+        });
+      },
+    });
+  };
+  /** Ordre de l'année des vraies classes, même quand l'écran montre l'essai d'une classe simulée. */
+  const ordresReels = (): Ordre[] => {
+    const l = listerAteliers();
+    return ["6", "5", "4", "3"].map((niveau) => {
+      const ici = l.filter((a) => a.niveau === niveau), v = vraieClasse(niveau);
+      return { niveau, ...(v ? selonCalendrier(ici, calendriers[v.id]) : selonSequences(ici)) };
     });
   };
   const champ = root.querySelector<HTMLInputElement>(".ga-fichier input");
-  const choisirDossier = () => { if (champ) champ.click(); else void cx.agir(() => comparer(() => ajouterDossier(dire))); };
-  clic('[data-k="synchro"]', () => { if (champ || !aDesSources()) choisirDossier(); else void cx.agir(() => comparer(() => rouvrirSources(dire, autoriser))); });
+  const choisirDossier = (versMac = false) => { if (champ) champ.click(); else void cx.agir(() => comparer(() => ajouterDossier(dire, "readwrite"), versMac)); };
+  clic('[data-k="versmac"]', () => { if (!aDesSources()) choisirDossier(true); else void cx.agir(() => comparer(() => rouvrirSources(dire, autoriser, "readwrite"), true)); });
+  clic('[data-k="synchro"]', () => { if (champ || !aDesSources()) choisirDossier(); else void cx.agir(() => comparer(() => rouvrirSources(dire, autoriser, choisir ? "readwrite" : "read"))); });
   /** Remet la version gardée lors de la dernière mise à jour. */
   const revenir = (nom: string) => void cx.agir(async () => { await revenirDocument(nom); await chargerDocumentsCentrale(dire); });
   clic('[data-k="rouvrir"]', () => void cx.agir(() => rouvrirSources(dire, autoriser)));
@@ -306,15 +332,17 @@ const s1 = (n: number) => (n > 1 ? "s" : "");
 const liste = (l: string[], n = 6) => `${l.slice(0, n).map(esc).join(", ")}${l.length > n ? ` et ${l.length - n} autre${s1(l.length - n)}` : ""}`;
 
 /** Compte rendu : ce qui est parti, ce qui a été mis à jour, ce qui manque. */
-function montrerBilan(b: Bilan, s?: { maj: string[]; renommes: string[] }) {
+function montrerBilan(b: Bilan, s?: { maj: string[]; renommes: string[]; mac?: BilanMac }) {
   const bloc = (titre: string, l: string[]) => (l.length ? `<h4>${titre}</h4><ul class="ga-bilan">${l.map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
-  const faits = b.envoyes.length + (s ? s.maj.length + s.renommes.length : 0);
+  const mac = s?.mac, faits = new Set([...b.envoyes, ...(s?.maj ?? []), ...(s?.renommes ?? []), ...(mac?.faits ?? [])]).size;
   fenetre(`<h3>${faits ? `${nb(faits, "atelier")} ${s ? `synchronisé${s1(faits)}` : "sur la Centrale"}${b.octets ? ` <small>${Math.max(1, Math.round(b.octets / 1048576))} Mo envoyés</small>` : ""}` : s ? "Aucun atelier synchronisé" : "Aucun nouvel atelier envoyé"}</h3>
     ${bloc("Échecs, rien n'a changé pour ces ateliers", b.echecs.map((e) => `${esc(e.titre)} : ${esc(e.erreur)}`))}
+    ${bloc("Sur le Mac, à refaire", (mac?.refus ?? []).map((e) => `${esc(e.titre)} : ${esc(e.erreur)}`))}
+    ${bloc("À savoir", (mac?.alertes ?? []).map(esc))}
     ${bloc("Images introuvables dans vos dossiers", b.images.map((i) => `${esc(i.titre)} : ${liste(i.noms, 5)}`))}
     ${b.images.length ? `<p class="hint">Pour les ajouter : ouvrez l'atelier, bouton « Images… », puis « Enregistrer ».</p>` : ""}
     ${bloc("Déjà sur la Centrale, gardés tels quels", b.gardes.map(esc))}
-    ${bloc("Envoyés", b.envoyes.map(esc))}${s ? bloc("Mis à jour", s.maj.map(esc)) + bloc("Nouveau nom de fichier retenu", s.renommes.map(esc)) : ""}
+    ${bloc("Envoyés", b.envoyes.map(esc))}${s ? bloc(mac ? "Mis à jour dans FicheStudio" : "Mis à jour", s.maj.map(esc)) + bloc("Rangés sur le Mac", (mac?.faits ?? []).map(esc)) + bloc("Nouveau nom de fichier retenu", s.renommes.map(esc)) : ""}
     <div class="btnrow end"><button data-k="fermer">Fermer</button></div>`);
 }
 
@@ -339,9 +367,9 @@ function autoriser(nom: string, choisir: () => Promise<void>): Secours {
   return { choisi, fermer: () => box.remove() };
 }
 
-interface Actions { dossier: () => void; fichiers: (() => void) | null; valider: (n: Atelier[], m: MiseAJour[], r: Examen["renommes"]) => void }
+interface Actions { dossier: () => void; fichiers: (() => void) | null; valider: (n: Atelier[], m: MiseAJour[], r: Examen["renommes"], vus: Ligne[], retenus: Ligne[]) => void }
 /** Tout ce qui diffère entre les dossiers et FicheStudio, avec une seule confirmation. */
-function montrerSynchro(x: Examen, act: Actions) {
+function montrerSynchro(x: Examen, mac: Plan | null, versMac: boolean, act: Actions) {
   const quand = (t: number) => new Date(t).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const titre = (t: string, n: number) => `<h4>${t} <small>${n}</small></h4>`;
   const effet = (m: MiseAJour, e: Effet) => {
@@ -363,16 +391,27 @@ function montrerSynchro(x: Examen, act: Actions) {
         <label class="ligne">Pour ${m.conflits.length > 1 ? "ces fiches" : "cette fiche"} <select><option value="fichestudio">garder celle${s1(m.conflits.length)} de FicheStudio</option><option value="affinity">prendre celle${s1(m.conflits.length)} d'Affinity</option></select></label>` : ""}
       <div data-effet>${effet(m, m.effets.fichestudio)}</div></li>`;
   };
-  const n = x.nouveaux.length + x.modifies.length + x.renommes.length;
+  const lignes = mac?.ecriture ? mac.lignes : [];
+  const ligneMac = (l: Ligne, i: number) => `<li data-l="${i}"><label><input type="checkbox" checked><b>${esc(l.titre)}</b> <small>${esc(l.niveau)}e</small></label>${[
+    !l.de ? `Nouveau dossier : ${esc(l.vers)}` : l.de !== l.vers ? `${esc(l.de)} → <b>${esc(l.vers)}</b>` : `Dossier ${esc(l.de)}${l.place ? "" : ", pas dans l'ordre de l'année : nom gardé"}`,
+    l.af.length ? `Dans VO : ${liste(l.af.map((f) => f.nom))}` : "",
+    l.docs.length ? `Dans V${l.version} : ${liste(l.docs.map((d) => d.nom))}, avec les PDF élève et corrigé` : "",
+  ].filter(Boolean).map((q) => `<small class="ligne">${q}</small>`).join("")}</li>`;
+  const sectionMac = !mac ? "" : !mac.niveaux.length ? `<p class="hint">Dossiers du Mac : reliez celui qui contient 4EME et 5EME pour qu'ils soient rangés aussi.</p>`
+    : !mac.ecriture ? `<p class="hint">Dossiers du Mac : Chrome n'a que le droit de les lire. Recommencez et choisissez « Autoriser les modifications » pour les ranger.</p>`
+    : lignes.length ? titre("De FicheStudio vers le Mac", lignes.length) + `<p class="hint">Dossiers renommés dans l'ordre de l'année. VO garde vos fichiers Affinity d'origine ; chaque changement dans FicheStudio ajoute une version (V1, V2…), la plus haute est l'actuelle. Rien n'est écrasé ni supprimé. Fermez d'abord Affinity ; dans un dossier renommé, il redemandera où sont les images liées.</p><ul class="ga-maj">${lignes.map(ligneMac).join("")}</ul>`
+    : `<p class="hint">Dossiers du Mac à jour.</p>`;
+  const n = x.nouveaux.length + x.modifies.length + x.renommes.length + lignes.length;
   const box = fenetre(`<h3>${n ? "Synchroniser" : "Tout est à jour"}</h3>
-    <p class="hint">Du Mac vers FicheStudio : vos fichiers Affinity ne sont jamais modifiés.${n ? " Rien n'est supprimé, l'avancement des classes n'est pas touché, et la version remplacée reste sur la Centrale." : ""}</p>
+    ${versMac ? "" : `<p class="hint">Du Mac vers FicheStudio : le contenu de vos fichiers Affinity n'est jamais modifié.${n ? " Rien n'est supprimé, l'avancement des classes n'est pas touché, et la version remplacée reste sur la Centrale." : ""}</p>`}
     ${x.modifies.length ? titre("Modifiés", x.modifies.length) + `<ul class="ga-maj">${x.modifies.map(modifie).join("")}</ul>` : ""}
     ${x.nouveaux.length ? titre("Nouveaux", x.nouveaux.length) + `<ul class="ga-maj">${x.nouveaux.map((a, i) => `<li data-n="${i}"><label><input type="checkbox" checked><b>${esc(a.titre)}</b> <small>${esc(a.niveau)}e · ${esc(a.versions[0].fichier)}</small></label></li>`).join("")}</ul>` : ""}
     ${x.renommes.length ? titre("Fichiers renommés, contenu identique", x.renommes.length) + `<ul class="ga-maj">${x.renommes.map((p, i) => `<li data-r="${i}"><label><input type="checkbox" checked><b>${esc(p.titre)}</b> <small>${esc(p.doc.nom)} s'appelle maintenant ${esc(p.af!.fichier)}</small></label></li>`).join("")}</ul>` : ""}
     ${x.autres.length ? titre("Fichier plus récent sous un autre nom", x.autres.length) + `<ul class="ga-bilan">${x.autres.map((p) => `<li>${esc(p.titre)} : ${esc(p.autre!.fichier)} est plus récent que ${esc(p.af!.fichier)}, qui est suivi. Pour changer, retirez l'ancien du dossier.</li>`).join("")}</ul>` : ""}
     ${x.absents.length ? titre("Sans fichier dans les dossiers reliés, gardés tels quels", x.absents.length) + `<ul class="ga-bilan">${x.absents.map((p) => `<li>${esc(p.titre)} <small>${esc(p.niveau)}e · ${esc(p.doc.nom)}</small></li>`).join("")}</ul>` : ""}
     ${x.crees.length ? titre("Créés dans FicheStudio, gardés tels quels", x.crees.length) + `<ul class="ga-bilan">${x.crees.map((p) => `<li>${esc(p.titre)} <small>${esc(p.niveau)}e</small></li>`).join("")}</ul>` : ""}
-    <p>${x.aJour ? `${nb(x.aJour, "atelier")} à jour.` : ""} <span class="muted">Un atelier manque ? Reliez son dossier${act.fichiers ? ", ou ses fichiers (le navigateur refuse le Bureau entier)" : ""}.</span></p>
+    ${sectionMac}
+    <p>${versMac ? (mac?.aJour ? `${nb(mac.aJour, "atelier")} à jour sur le Mac.` : "") : x.aJour ? `${nb(x.aJour, "atelier")} à jour.` : ""} <span class="muted">Un atelier manque ? Reliez son dossier${act.fichiers ? ", ou ses fichiers (le navigateur refuse le Bureau entier)" : ""}.</span></p>
     <div class="btnrow end"><button data-k="dossier">Ajouter un dossier…</button>${act.fichiers ? `<button data-k="fichiers">Ajouter des fichiers…</button>` : ""}<span class="spacer"></span><button data-k="fermer">${n ? "Annuler" : "Fermer"}</button>${n ? `<button data-k="valider" class="primary-inline"></button>` : ""}</div>`);
   const coches = (cle: string) => [...box.querySelectorAll<HTMLElement>(`[data-${cle}]`)].filter((li) => li.querySelector("input")!.checked).map((li) => +li.dataset[cle]!);
   const ok = box.querySelector<HTMLButtonElement>('[data-k="valider"]');
@@ -387,7 +426,7 @@ function montrerSynchro(x: Examen, act: Actions) {
   const bouton = (k: string, f: () => void) => { const b = box.querySelector<HTMLElement>(`[data-k="${k}"]`); if (b) b.onclick = () => { box.remove(); f(); }; };
   bouton("dossier", act.dossier);
   if (act.fichiers) bouton("fichiers", act.fichiers);
-  if (ok) ok.onclick = () => { const v = [coches("n").map((i) => x.nouveaux[i]), coches("m").map((i) => x.modifies[i]), coches("r").map((i) => x.renommes[i])] as const; box.remove(); act.valider(...v); };
+  if (ok) ok.onclick = () => { const v = [coches("n").map((i) => x.nouveaux[i]), coches("m").map((i) => x.modifies[i]), coches("r").map((i) => x.renommes[i]), lignes, coches("l").map((i) => lignes[i])] as const; box.remove(); act.valider(...v); };
 }
 
 /** Résumé d'un atelier : objectif, parties, et ses versions à ouvrir. */

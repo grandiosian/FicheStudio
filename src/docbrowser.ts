@@ -35,8 +35,8 @@ const isDoc = (n: string) => /\.(af|afdesign|afpub|fstudio|fiche)$/i.test(n) || 
 
 export type DirHandle = FileSystemDirectoryHandle & {
   values(): AsyncIterable<FileSystemHandle>;
-  queryPermission(o: { mode: "read" }): Promise<PermissionState>;
-  requestPermission(o: { mode: "read" }): Promise<PermissionState>;
+  queryPermission(o: { mode: "read" | "readwrite" }): Promise<PermissionState>;
+  requestPermission(o: { mode: "read" | "readwrite" }): Promise<PermissionState>;
 };
 
 function kv(): Promise<IDBDatabase> {

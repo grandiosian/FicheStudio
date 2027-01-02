@@ -484,6 +484,16 @@ async function buildPdf(doc: Doc, sheets: Sheet[], opts: PdfOptions, warn: Set<s
   return pdf.save();
 }
 
+/** Demande les polices de l'ordinateur (à appeler dès le clic : Chrome l'exige la première fois). */
+export const demanderPolices = loadLocalFonts;
+/** Toutes les feuilles dans un seul PDF, rendu au lieu d'être téléchargé. */
+export async function pdfDuDocument(doc: Doc): Promise<{ pdf: Uint8Array; alertes: string[] }> {
+  const alertes = new Set<string>(), systemFonts = !!localFonts?.length;   // demandées avant, une seule fois
+  await listUserFonts();
+  const pdf = await buildPdf(doc, doc.pages.map((_, pageIndex) => ({ pageIndex, section: null, row: null })), { split: "single", series: false, pattern: "", zip: false, cutMarks: false, systemFonts }, alertes);
+  return { pdf, alertes: [...alertes] };
+}
+
 export async function exportPdf(doc: Doc, opts: PdfOptions, progress: (msg: string) => void): Promise<string[]> {
   const warn = new Set<string>();
   if (opts.systemFonts && !(await loadLocalFonts())) opts = { ...opts, systemFonts: false };

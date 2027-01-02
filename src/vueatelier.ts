@@ -160,12 +160,12 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
       ${n ? `<span class="va-num ${en ? (en.ordi ? "manip" : "oui") : "non"}" title="${esc(en ? `Dans la version numérique (${fn!.code}) : ${en.titre || en.type}` : fn ? "Pas de question de ce numéro dans la version numérique" : "Cette feuille n'est pas dans la version numérique")}">${en ? (en.ordi ? "✓ à programmer" : "✓ en ligne") : e.sous.length ? "" : "—"}</span>` : ""}
       ${e.sous.length ? `<ul>${e.sous.map((x) => etape(x, f, prof + 1)).join("")}</ul>` : ""}</li>`;
   };
-  const vignette = (f: Feuille, petite = false) => `<button class="va-mini ${petite ? "petite" : ""}" data-aller="${esc(f.id)}" title="Ouvrir ${esc(f.nom)} dans l'éditeur">
+  const vignette = (f: Feuille, petite = false) => `<button class="va-mini ${petite ? "petite" : ""}" ${petite ? `data-feuille="${esc(f.id)}"` : ""} data-aller="${esc(f.id)}" title="Ouvrir ${esc(f.nom)} dans l'éditeur">
       <span class="va-page" data-mini="${esc(f.id)}" style="aspect-ratio:${f.vue.width}/${f.vue.height}">${minis.get(f.id) ?? ""}</span>
       <span class="va-nom"><span class="kind-tag k-${f.kind}">${SHEET_KINDS[f.kind].prefix}</span> ${esc(f.nom)}</span></button>`;
   const carte = (f: Feuille) => {
     const corps = f.etapes.map((e) => etape(e, f)).join("");
-    return `<div class="va-feuille">${vignette(f)}<div class="va-corps">
+    return `<div class="va-feuille" data-feuille="${esc(f.id)}">${vignette(f)}<div class="va-corps">
       ${f.mission ? `<p class="va-mission"><b>Mission :</b> ${esc(f.mission)}</p>` : ""}
       ${corps ? `<ul class="va-etapes">${corps}</ul>` : `<p class="hint">${f.etapes.length ? "Aucune étape avec ce filtre." : "Aucune question numérotée trouvée sur cette feuille."}</p>`}</div></div>`;
   };
@@ -174,7 +174,14 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
     return `${t.filter(Boolean).length} / ${t.length}`;
   };
 
-  const haut = root.querySelector(".va-main")?.scrollTop ?? 0;
+  /** Menu fixe de gauche : les séances et leurs feuilles, toujours sous la main pendant qu'on fait défiler l'atelier. */
+  const ligne = (f: Feuille) => `<button class="va-vers" data-vers="${esc(f.id)}" title="Aller à ${esc(f.nom)}"><span class="kind-tag k-${f.kind}">${SHEET_KINDS[f.kind].prefix}</span><span>${esc(f.nom)}</span></button>`;
+  const menu = `<nav class="va-menu" aria-label="Feuilles de l'atelier">
+    ${deux ? `<div class="va-versions">${onglet(false)}${onglet(true)}</div>` : ""}
+    ${seances.map((s, i) => `<a href="#" data-seance="${i}"><b>${esc(s.titre)}</b>${bande(compte(s.feuilles.flatMap((f) => f.etapes)))}</a>${s.feuilles.map(ligne).join("")}`).join("")}
+    ${annexes.length ? `<b class="va-menu-titre">Ressources et professeur</b>${annexes.map(ligne).join("")}` : ""}</nav>`;
+
+  const haut = root.querySelector(".va-main")?.scrollTop ?? 0, hautMenu = root.querySelector(".va-menu")?.scrollTop ?? 0;
   root.innerHTML = `
     ${enteteHtml("atelier")}
     <div class="barre-partie">
@@ -182,7 +189,7 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
       <button data-k="num" title="Mettre l'atelier TechnoStudio en face des étapes papier">${ICO.ordi}<span>Version numérique…</span></button>
       <button data-k="apercu" title="Voir toutes les feuilles comme elles sortiront d'une imprimante noir et blanc">${svg(ICONE_IMPRESSION)}<span>Aperçu noir et blanc</span></button>
     </div>
-    <main class="va-main ${deux && segpa ? "segpa" : ""}">
+    <div class="va-deux">${toutes.length > 1 ? menu : ""}<main class="va-main ${deux && segpa ? "segpa" : ""}">
       ${deux ? `<nav class="va-versions" aria-label="Version affichée">${onglet(false)}${onglet(true)}</nav>` : ""}
       <section class="va-tete">
         <div class="va-titre"><h2>${esc(titre)}</h2>${deux && segpa ? `<span class="va-segpa">SEGPA</span>` : ""}${niveau ? `<span class="va-niv" style="background:${esc(doc.levelColors[niveau] ?? "#8a93a6")}">${niveau}e</span>` : ""}
@@ -198,8 +205,9 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
         ${n ? `<span class="muted">En ligne : ${numerisees(s.feuilles)}</span>` : ""}</header>${frise(s)}${s.feuilles.map(carte).join("")}</section>`).join("")}
       ${seulNum.length ? `<section class="va-seance"><header><h3>Seulement dans la version numérique</h3></header>${seulNum.map((x) => `<div class="va-seul"><b>${esc(x.code)} · ${esc(x.titre)}</b><ul class="va-etapes">${x.etapes.map((e) => `<li class="va-etape">${pastille("ordi")}<span class="va-txt"><b>${esc(e.num)}</b> ${esc(e.titre || e.type)}</span></li>`).join("")}</ul></div>`).join("")}</section>` : ""}
       ${annexes.length ? `<section class="va-seance"><header><h3>Ressources et fiches du professeur</h3></header><div class="va-annexes">${annexes.map((f) => vignette(f, true)).join("")}</div></section>` : ""}
-    </main>`;
+    </main></div>`;
   root.querySelector<HTMLElement>(".va-main")!.scrollTop = haut;
+  brancherMenu(root, hautMenu);
 
   const on = (sel: string, f: (el: HTMLElement) => void) => root.querySelectorAll<HTMLElement>(sel).forEach((el) => (el.onclick = (e) => { e.preventDefault(); f(el); }));
   brancherEntete(root);
@@ -242,6 +250,43 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
     setTimeout(suite, 0);
   };
   setTimeout(suite, 0);
+}
+
+/** Menu de gauche : un clic amène la feuille à l'écran, et la feuille qu'on est en train de lire y est marquée. */
+function brancherMenu(root: HTMLElement, haut: number) {
+  const menu = root.querySelector<HTMLElement>(".va-menu"), main = root.querySelector<HTMLElement>(".va-main")!;
+  if (!menu) return;
+  menu.scrollTop = haut;
+  const feuilles = [...main.querySelectorAll<HTMLElement>("[data-feuille]")];
+  // les dernières feuilles ne peuvent pas monter jusqu'en haut : celle qu'on a choisie reste marquée jusqu'au prochain défilement à la main
+  let choisie: string | null = null, marquee = "";
+  const marquer = () => {
+    const repere = main.getBoundingClientRect().top + 130;
+    let id = choisie, y = -Infinity;
+    if (!id) for (const f of feuilles) { const t = f.getBoundingClientRect().top; if (t <= repere && t > y) { y = t; id = f.dataset.feuille!; } }
+    id ??= feuilles[0]?.dataset.feuille ?? "";
+    if (id === marquee) return;
+    marquee = id;
+    menu.querySelectorAll<HTMLElement>("[data-vers]").forEach((b) => {
+      const ici = b.dataset.vers === id;
+      b.classList.toggle("on", ici);
+      if (ici) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+      if (!ici) return;
+      const m = menu.getBoundingClientRect(), r = b.getBoundingClientRect();
+      if (r.top < m.top) menu.scrollTop += r.top - m.top - 40;
+      else if (r.bottom > m.bottom) menu.scrollTop += r.bottom - m.bottom + 40;
+    });
+  };
+  const libre = () => { choisie = null; };
+  for (const e of ["wheel", "touchmove", "pointerdown", "keydown"]) main.addEventListener(e, libre, { passive: true });
+  main.addEventListener("scroll", marquer, { passive: true });
+  menu.querySelectorAll<HTMLElement>("[data-seance]").forEach((a) => a.addEventListener("click", () => { choisie = (a.nextElementSibling as HTMLElement | null)?.dataset.vers ?? null; marquer(); }));
+  menu.querySelectorAll<HTMLElement>("[data-vers]").forEach((b) => (b.onclick = () => {
+    choisie = b.dataset.vers!;
+    feuilles.find((f) => f.dataset.feuille === choisie)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    marquer();
+  }));
+  marquer();
 }
 
 /** Ferme la vue sur la feuille (et l'étape) dans l'éditeur ; fichier Affinity : seule cette fiche reste affichée. */

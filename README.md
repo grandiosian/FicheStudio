@@ -209,6 +209,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   document, pas sur la feuille. Quand la feuille indique « Binôme A : minutes 9 à 22 », une frise montre quand chaque binôme
   passe du papier à l'écran. Filtre Papier / PC ; un clic sur une étape ou une miniature ouvre la feuille. Fonctionne avec un
   fichier Affinity (une fiche par calque) comme avec des feuilles séparées.
+  Un **menu fixe à gauche** liste les séances et leurs feuilles : un clic y amène, et la feuille affichée y est marquée.
   Un atelier qui a une **version SEGPA** montre deux onglets en haut, « Feuilles de la classe » et « Version SEGPA » : séances, ressources,
   comptes et filtre ne concernent que la version choisie ; les fiches du professeur sont dans les deux.
   **Version numérique…** met un atelier TechnoStudio (liste de la Centrale, ou fichier `.json`) en face des étapes papier de

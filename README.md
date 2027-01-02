@@ -58,6 +58,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   (barre haute en haut de la 1re partie, barre basse en bas de la dernière) pour distribuer les
   parties au fil du cours ; « Gabarit posé : dans chaque partie » le répète (01a, 01b…).
   « Détacher le gabarit » le copie dans la feuille.
+- **Liste des feuilles** (panneau de gauche) : elle reste où vous l'avez fait défiler quand vous choisissez une feuille, et la feuille
+  choisie y est toujours visible.
 - **Calques → feuilles** (Fichier, ou ⇉ dans Feuilles) : dans les fichiers d'atelier où chaque
   fiche est un calque (P01…, R01…), crée une feuille par calque choisi (sélection rapide Pages /
   Ressources), garde ou retire les corrigés `_Corr`, retire les images devenues inutiles,
@@ -207,6 +209,8 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   document, pas sur la feuille. Quand la feuille indique « Binôme A : minutes 9 à 22 », une frise montre quand chaque binôme
   passe du papier à l'écran. Filtre Papier / PC ; un clic sur une étape ou une miniature ouvre la feuille. Fonctionne avec un
   fichier Affinity (une fiche par calque) comme avec des feuilles séparées.
+  Un atelier qui a une **version SEGPA** montre deux onglets en haut, « Feuilles de la classe » et « Version SEGPA » : séances, ressources,
+  comptes et filtre ne concernent que la version choisie ; les fiches du professeur sont dans les deux.
   **Version numérique…** met un atelier TechnoStudio (liste de la Centrale, ou fichier `.json`) en face des étapes papier de
   même numéro : on voit ce qui est déjà en ligne et ce qui reste à convertir.
 - **Espace Présentation** (« Présentation » dans la barre) : document à présenter (onglets ouverts ou

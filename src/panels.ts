@@ -111,8 +111,11 @@ export function copyCharteToLayers() {
   document.dispatchEvent(new CustomEvent("status", { detail: `Modèle de la charte copié dans ${n} calque(s) (groupe « ${TEMPLATE_PREFIX}… », verrouillé).` }));
 }
 
+/** Feuille montrée par la liste au dernier affichage : la liste ne défile d'elle-même que si elle change. */
+let feuilleVue = "";
 function refreshPages() {
   const el = $("#pages");
+  const haut = el.querySelector(".page-list")?.scrollTop ?? 0;
   el.innerHTML = `
     <div class="panel-head"><h3>Feuilles</h3>
       <button data-a="add" title="Ajouter une feuille : fiche, ressource, évaluation… (même gabarit et même découpage)">＋ ▾</button>
@@ -121,6 +124,16 @@ function refreshPages() {
       <button data-a="l2p" title="Calques → feuilles : faire une feuille de chaque calque choisi" ${store.editingMaster ? "disabled" : ""}>⇉</button></div>
     <ol class="page-list">${store.doc.pages.map((p, i) => `<li class="${!store.editingMaster && i === store.pageIndex ? "on" : ""}" data-i="${i}"><span class="num">${i + 1}</span><span class="kind-tag k-${p.kind ?? "fiche"}" title="${SHEET_KINDS[p.kind ?? "fiche"].label}">${SHEET_KINDS[p.kind ?? "fiche"].prefix}</span><span class="nm">${esc(p.name)}</span><span class="badge">${(p.sections ?? 1) > 1 ? `✂${p.sections}` : ""}${p.master ? " ▤" : ""}</span></li>`).join("")}</ol>
 `;
+  // la liste est redessinée à chaque changement : elle reste où elle était, et la feuille choisie reste visible
+  const liste = el.querySelector<HTMLElement>(".page-list")!, choisie = liste.querySelector<HTMLElement>("li.on");
+  liste.scrollTop = haut;
+  const vue = store.doc.pages[store.pageIndex]?.id ?? "";
+  if (choisie && vue !== feuilleVue) {
+    const y = choisie.offsetTop, h = choisie.offsetHeight;
+    if (y < liste.scrollTop) liste.scrollTop = y - h;   // une ligne de plus : on voit qu'il y a une feuille avant
+    else if (y + h > liste.scrollTop + liste.clientHeight) liste.scrollTop = y + 2 * h - liste.clientHeight;
+  }
+  feuilleVue = vue;
   el.querySelectorAll<HTMLElement>("li[data-i]").forEach((li) => {
     li.onclick = (e) => {
       // double-clic : lu ici, le 1er clic ayant redessiné la liste

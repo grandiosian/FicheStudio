@@ -25,6 +25,8 @@ export const ORDRE = Object.keys(SUPPORTS) as Support[];
 
 type Filtre = "tout" | "papier" | "ordi";
 let filtre: Filtre = "tout";
+/** Version affichée quand l'atelier en a deux : les feuilles de la classe, ou celles de la SEGPA. Jamais les deux mélangées. */
+let segpa = false;
 /** Un filtre garde les étapes faites sur ce support, « PC + papier » compris. */
 const garde = (s: Support) => filtre === "tout" || s === "deux" || (filtre === "papier") === (s === "papier" || s === "materiel");
 const reste = (e: Etape): boolean => fines([e]).some((x) => garde(x.support));
@@ -45,7 +47,7 @@ export function openVueAtelier() {
     e.stopImmediatePropagation();
   };
   const minis = new Map<string, string>();   // miniatures : dessinées une fois par ouverture
-  const off = store.on((why) => { if (why === "doc") minis.clear(); if (why !== "selection" && why !== "live") draw(); });
+  const off = store.on((why) => { if (why === "doc") { minis.clear(); segpa = false; } if (why !== "selection" && why !== "live") draw(); });
   const surExos = () => draw();
   document.addEventListener("exos", surExos);
   chargerExos().catch(() => { /* hors connexion : pas de bouton d'exercice */ });
@@ -119,15 +121,24 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
     root.querySelector<HTMLElement>('[data-k="docs"]')!.onclick = () => docBrowser(ouvrirFichier, "Choisir l'atelier à voir");
     return;
   }
-  const { seances, annexes } = lireAtelier(doc);
+  const lu = lireAtelier(doc), eleve = lu.seances.flatMap((s) => s.feuilles);
+  const deux = eleve.some((f) => f.segpa) && eleve.some((f) => !f.segpa);
+  const deVersion = (f: { segpa: boolean }) => !deux || f.segpa === segpa;
+  const seances = lu.seances.filter((s) => s.feuilles.every(deVersion)).map((s) => (deux ? { ...s, titre: s.titre.replace(/^SEGPA · /, "") } : s));
+  // les fiches du professeur valent pour les deux versions
+  const annexes = lu.annexes.filter((f) => deVersion(f) || (!f.segpa && (f.kind === "peda" || f.kind === "prof")));
   const n = doc.atelier?.numerique;
   const feuilles = seances.flatMap((s) => s.feuilles);
   const toutes = [...feuilles, ...annexes];
   const tout = compte(feuilles.flatMap((f) => f.etapes));
   const liees = new Set(feuilles.map((f) => feuilleNumerique(n, f)?.code).filter(Boolean));
   // feuilles qui n'existent que dans la version numérique
-  const seulNum = (n?.feuilles ?? []).filter((x) => x.kind !== "ressource" && x.etapes.length && !liees.has(x.code));
-  const resume = feuilles.find((f) => f.resume)?.resume ?? "";
+  const seulNum = (n?.feuilles ?? []).filter((x) => x.kind !== "ressource" && x.etapes.length && deVersion(x) && !liees.has(x.code));
+  const resume = (feuilles.find((f) => f.resume) ?? eleve.find((f) => f.resume))?.resume ?? "";
+  const onglet = (s: boolean) => {
+    const l = eleve.filter((f) => f.segpa === s);
+    return `<button data-version="${s ? "segpa" : "classe"}" class="${s ? "segpa" : ""} ${segpa === s ? "on" : ""}" aria-pressed="${segpa === s}"><b>${s ? "Version SEGPA" : "Feuilles de la classe"}</b><small>${nb(l.length, "feuille")} · ${nb(total(compte(l.flatMap((f) => f.etapes))), "étape")}</small></button>`;
+  };
   const niveau = niveauAtelier(doc);
   const titre = titreAtelier(doc);
 
@@ -171,9 +182,10 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
       <button data-k="num" title="Mettre l'atelier TechnoStudio en face des étapes papier">${ICO.ordi}<span>Version numérique…</span></button>
       <button data-k="apercu" title="Voir toutes les feuilles comme elles sortiront d'une imprimante noir et blanc">${svg(ICONE_IMPRESSION)}<span>Aperçu noir et blanc</span></button>
     </div>
-    <main class="va-main">
+    <main class="va-main ${deux && segpa ? "segpa" : ""}">
+      ${deux ? `<nav class="va-versions" aria-label="Version affichée">${onglet(false)}${onglet(true)}</nav>` : ""}
       <section class="va-tete">
-        <div class="va-titre"><h2>${esc(titre)}</h2>${niveau ? `<span class="va-niv" style="background:${esc(doc.levelColors[niveau] ?? "#8a93a6")}">${niveau}e</span>` : ""}
+        <div class="va-titre"><h2>${esc(titre)}</h2>${deux && segpa ? `<span class="va-segpa">SEGPA</span>` : ""}${niveau ? `<span class="va-niv" style="background:${esc(doc.levelColors[niveau] ?? "#8a93a6")}">${niveau}e</span>` : ""}
           <span class="muted">${nb(seances.length, "partie")} · ${nb(feuilles.length, "feuille")} · ${nb(total(tout), "étape")}</span></div>
         ${resume ? `<p class="va-resume"><b>Objectif :</b> ${esc(resume)}</p>` : ""}
         ${bande(tout)}
@@ -197,6 +209,11 @@ function render(root: HTMLElement, close: () => void, minis: Map<string, string>
   on('[data-k="delier"]', () => store.commit(() => { delete doc.atelier!.numerique; }));
   on('[data-k="maj"]', () => void relier(() => chargerNumerique(n!.id)));
   on("[data-f]", (el) => { filtre = el.dataset.f as Filtre; render(root, close, minis); });
+  on("[data-version]", (el) => {
+    segpa = el.dataset.version === "segpa";
+    render(root, close, minis);
+    root.querySelector(".va-main")!.scrollTop = 0;
+  });
   on("[data-seance]", (el) => root.querySelector(`#va-s${el.dataset.seance}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   on("[data-exo]", (el) => { const b = boutons[+el.dataset.exo!]; ouvrirExo(b.x, b.f); });
   on("[data-aller]", (el) => {

@@ -15,7 +15,9 @@ export type Feuilles = [cle: string, total: number][];
 export const feuillesDe = (doc: Doc): Feuilles => doc.pages.map((p, i) => [p.name || `#${i + 1}`, countSteps(p)]);
 /** Part des feuilles à corriger qui le sont entièrement (même calcul partout dans Présentation). */
 export function tauxDe(feuilles: Feuilles, prog?: DocProg): number {
-  const l = feuilles.filter(([k, t]) => t > 0 || prog?.pages[k]);
+  // la version SEGPA ne compte que pour les feuilles commencées : une classe qui ne la fait pas peut arriver à 100 %
+  const sansSegpa = feuilles.some(([k, t]) => t > 0 && !/segpa/i.test(k));
+  const l = feuilles.filter(([k, t]) => prog?.pages[k] || (t > 0 && !(sansSegpa && /segpa/i.test(k))));
   const finies = l.filter(([k, t]) => { const pg = prog?.pages[k]; return !!pg && pg.shown >= (pg.total || t); });
   return l.length ? Math.round((100 * finies.length) / l.length) : 0;
 }
@@ -42,7 +44,7 @@ function lecteur(ranges: Map<string, number> | null, viaCentrale: boolean): Lire
 async function lireUn(nom: string, maj: number) {
   let f: Feuilles | null = null, lu = true;
   try {
-    const fichier = await chargerDocument(nom, false).catch((e) => { lu = false; throw e; });
+    const fichier = await chargerDocument(nom).catch((e) => { lu = false; throw e; });
     f = feuillesDe(await ouvrirDoc(fichier));
   } catch (e) { console.warn(nom, e); }
   gardees![nom] = { lecture: LECTURE, maj, f };

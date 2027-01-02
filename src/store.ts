@@ -20,7 +20,10 @@ export interface Session {
   undo: Snapshot[];
   redo: Snapshot[];
   dirty: boolean;
+  lien: Lien | "inconnu" | null;
 }
+/** Version de la Centrale lue (ou enregistrée) par un onglet, et empreinte de son contenu à ce moment (`recent.ts`). */
+export interface Lien { nom: string; version: string; empreinte: string }
 
 let sid = 0;
 
@@ -139,8 +142,9 @@ class Store {
   }
 
   /** Remplace le document de l'onglet courant. */
-  load(doc: Doc) {
+  load(doc: Doc, lien: Lien | null = null) {
     if (!this.tabs.length) this.tabs.push(this.blankSession(doc));
+    this.tabs[this.activeTab].lien = lien;
     this.dirty = false;
     this.doc = upgradeDoc(doc);
     this.editingMaster = null;
@@ -154,8 +158,8 @@ class Store {
     this.emit("doc");
   }
 
-  private blankSession(doc: Doc): Session {
-    return { id: `t${++sid}`, doc, pageIndex: 0, selection: [], scope: null, activeLayer: null, editingMaster: null, previewRow: null, undo: [], redo: [], dirty: false };
+  private blankSession(doc: Doc, lien: Session["lien"] = null): Session {
+    return { id: `t${++sid}`, doc, pageIndex: 0, selection: [], scope: null, activeLayer: null, editingMaster: null, previewRow: null, undo: [], redo: [], dirty: false, lien };
   }
   /** Range l'état courant dans son onglet. */
   private stash() {
@@ -172,21 +176,21 @@ class Store {
     this.undoStack = t.undo; this.redoStack = t.redo; this.dirty = t.dirty;
   }
   /** Ouvre un document dans un nouvel onglet (ou à la place d'un onglet vide inutilisé). */
-  openTab(doc: Doc) {
+  openTab(doc: Doc, lien: Lien | null = null) {
     this.stash();
     const cur = this.tabs[this.activeTab];
     const unused = cur && !cur.dirty && cur.undo.length === 0 && cur.doc.pages.length === 1 && cur.doc.pages[0].layers.every((l) => !l.children.length) && !cur.doc.masters.length;
-    if (unused) { this.load(doc); this.stash(); return; }
-    const t = this.blankSession(upgradeDoc(doc));
+    if (unused) { this.load(doc, lien); this.stash(); return; }
+    const t = this.blankSession(upgradeDoc(doc), lien);
     this.tabs.push(t);
     this.activeTab = this.tabs.length - 1;
     this.unstash(t);
     this.emit("doc");
   }
   /** Met à jour le document d'un onglet, sans changer d'onglet. */
-  remplacer(i: number, doc: Doc) {
-    if (i === this.activeTab) { this.load(doc); this.stash(); return; }
-    this.tabs[i] = { ...this.blankSession(upgradeDoc(doc)), id: this.tabs[i].id };
+  remplacer(i: number, doc: Doc, lien: Lien | null = null) {
+    if (i === this.activeTab) { this.load(doc, lien); this.stash(); return; }
+    this.tabs[i] = { ...this.blankSession(upgradeDoc(doc), lien), id: this.tabs[i].id };
     this.emit("doc");
   }
   switchTab(i: number) {
@@ -206,12 +210,12 @@ class Store {
   }
   isDirty(i: number) { return i === this.activeTab ? this.dirty : this.tabs[i]?.dirty; }
   markSaved() { this.dirty = false; this.emit("tabs"); }
-  allDocs(): { docs: Doc[]; active: number } {
+  allDocs(): { docs: Doc[]; active: number; liens: Session["lien"][] } {
     this.stash();
-    return { docs: this.tabs.map((t) => t.doc), active: this.activeTab };
+    return { docs: this.tabs.map((t) => t.doc), active: this.activeTab, liens: this.tabs.map((t) => t.lien) };
   }
-  restoreTabs(docs: Doc[], active: number) {
-    this.tabs = docs.map((d) => this.blankSession(upgradeDoc(d)));
+  restoreTabs(docs: Doc[], active: number, liens?: Session["lien"][]) {
+    this.tabs = docs.map((d, i) => this.blankSession(upgradeDoc(d), liens ? liens[i] ?? null : "inconnu"));
     this.activeTab = Math.min(active, this.tabs.length - 1);
     this.unstash(this.tabs[this.activeTab]);
     this.emit("doc");
@@ -278,7 +282,7 @@ class Store {
 
   private scheduleSave() {
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => { const { docs, active } = this.allDocs(); saveLocal(docs, active); }, 800);
+    this.saveTimer = window.setTimeout(() => { const { docs, active, liens } = this.allDocs(); saveLocal(docs, active, liens); }, 800);
   }
 }
 
@@ -296,14 +300,14 @@ function idb(): Promise<IDBDatabase> {
 }
 
 /** Sauvegarde de tous les onglets ouverts. */
-export async function saveLocal(docs: Doc[], active: number) {
+export async function saveLocal(docs: Doc[], active: number, liens: Session["lien"][]) {
   try {
     const db = await idb();
-    db.transaction("docs", "readwrite").objectStore("docs").put(JSON.stringify({ docs, active }), "tabs");
+    db.transaction("docs", "readwrite").objectStore("docs").put(JSON.stringify({ docs, active, liens }), "tabs");
   } catch { /* stockage indisponible (navigation privée) : on ignore */ }
 }
 
-export async function loadLocal(): Promise<{ docs: Doc[]; active: number } | null> {
+export async function loadLocal(): Promise<{ docs: Doc[]; active: number; liens?: Session["lien"][] } | null> {
   try {
     const db = await idb();
     const get = (key: string) => new Promise<unknown>((res) => {
@@ -311,7 +315,7 @@ export async function loadLocal(): Promise<{ docs: Doc[]; active: number } | nul
       r.onsuccess = () => { try { res(r.result ? JSON.parse(r.result) : null); } catch { res(null); } };
       r.onerror = () => res(null);
     });
-    const tabs = (await get("tabs")) as { docs: Doc[]; active: number } | null;
+    const tabs = (await get("tabs")) as { docs: Doc[]; active: number; liens?: Session["lien"][] } | null;
     if (tabs?.docs?.length) return tabs;
     const one = (await get("current")) as Doc | null; // ancienne sauvegarde (un seul document)
     return one ? { docs: [one], active: 0 } : null;

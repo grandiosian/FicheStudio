@@ -1,5 +1,6 @@
 // « Mes ateliers » : tous les ateliers de 5e et de 4e sur un écran, dans l'ordre de l'année (calendrier de la classe dans la
 // Centrale, sinon un atelier par séquence). Un clic ouvre la vue de l'atelier.
+import { actualiserOnglet } from "./recent";
 import { store } from "./store";
 import {
   aDesSources, ajouterDossier, ajouterFichiers, ajouterListe, chargerDocumentsCentrale, chargerSources, compteDe, listerAteliers, miniatureDe, placer, recopierOrdre,
@@ -243,7 +244,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
     }
     const nom = v.fichier.replace(/\.[^.]+$/, "");
     const i = store.tabs.findIndex((t, k) => (k === store.activeTab ? store.doc : t.doc).name === nom);
-    if (i >= 0) store.switchTab(i);
+    if (i >= 0) { store.switchTab(i); await actualiserOnglet(); }
     else {
       const avant = store.doc;
       try { await ouvrirFichier(await v.lire()); } catch (e) { dire(`${v.fichier} : ${(e as Error).message}`); return; }

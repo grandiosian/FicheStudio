@@ -257,6 +257,12 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   (`.fstudio`, images liées intégrées, dans `data/fichestudio/` du serveur, jamais public) ; « Ouvrir depuis la Centrale… » (menu FicheStudio) le
   rouvre depuis n'importe quel poste, pour projeter un atelier sans avoir le fichier Affinity sur l'ordinateur
   de la salle. L'avancement des classes suit le nom du document.
+- **Toujours la dernière version de la Centrale** : un onglet resté ouvert (ou restauré au redémarrage) est comparé à la Centrale au
+  démarrage, au changement d'onglet et au retour dans la fenêtre. Plus ancien et non retouché, il est mis à jour tout seul, sur la même
+  feuille ; retouché, FicheStudio demande : prendre la version de la Centrale, garder les deux, ou plus tard. « Enregistrer » demande
+  avant de remplacer une version plus récente. Jamais pendant une présentation.
+- **Version SEGPA à part** dans Présentation : ses feuilles sont regroupées sous les autres, avec leur propre bouton « Présenter la version
+  SEGPA ». La présentation ne passe jamais de l'une à l'autre, et le pourcentage d'une classe ne compte que les feuilles SEGPA qu'elle a commencées.
 - **Nouvel atelier depuis la Centrale** : `#nouveau` (bouton « ＋ Ajouter un atelier » de la page Ateliers) ouvre un
   nouveau document « Nouvel atelier » (`#nouveau&nom=…` pour un autre nom) et déplie les modèles de la charte ; marche
   aussi hors de la Centrale.

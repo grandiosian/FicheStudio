@@ -91,6 +91,6 @@ export function brancherEntete(root: HTMLElement, o: { accueil?: () => void } = 
 export function quitter(adresse: string) {
   const accueil = accueilCentrale();
   if (accueil) { accueil.retour(adresse); return; }   // ouvert par-dessus l'accueil : rien à recharger
-  const { docs, active } = store.allDocs();   // la sauvegarde automatique attend un peu : la faire avant de quitter la page
-  void saveLocal(docs, active).catch(() => {}).finally(() => { location.href = `${centraleAdmin}${adresse}`; });
+  const { docs, active, liens } = store.allDocs();   // la sauvegarde automatique attend un peu : la faire avant de quitter la page
+  void saveLocal(docs, active, liens).catch(() => {}).finally(() => { location.href = `${centraleAdmin}${adresse}`; });
 }

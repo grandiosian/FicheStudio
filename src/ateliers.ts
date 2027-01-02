@@ -278,7 +278,7 @@ export async function miniatureOuvert(doc: Doc): Promise<string | null> {
   return feuille ? reduireBlob(new Blob([pageToSvg(doc, feuille.vue)], { type: "image/svg+xml" })) : null;
 }
 /** Miniature d'un document de la Centrale qui n'en a pas encore (enregistré depuis la dernière visite de « Mes ateliers »). */
-export const miniatureDocument = (nom: string) => dessinerMini({ lire: () => chargerDocument(nom, false) });
+export const miniatureDocument = (nom: string) => dessinerMini({ lire: () => chargerDocument(nom) });
 /** Miniature d'un atelier. Fichier pas relié (ou illisible) : celle de la dernière lecture sur ce poste. */
 export async function miniatureDe(a: Atelier): Promise<string | null> {
   const v = a.versions[0], connue = minis[a.cle];

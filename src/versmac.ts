@@ -237,7 +237,7 @@ async function copierVersion(dossier: FileSystemDirectoryHandle, l: Ligne, pdf: 
   const etat: Etat = (await lireJson<Etat>(dossier, ETAT)) ?? { docs: {}, version: 0 };
   let v: FileSystemDirectoryHandle | null = null;
   for (const d of l.docs) {
-    const texte = await (await chargerDocument(d.nom, false)).text(), empreinte = await sha(texte), avant = etat.docs[d.nom];
+    const texte = await (await chargerDocument(d.nom)).text(), empreinte = await sha(texte), avant = etat.docs[d.nom];
     if (avant?.sha !== empreinte) {   // enregistré de nouveau sans changement : pas de nouvelle version
       if (!v) {
         etat.encours = l.version;

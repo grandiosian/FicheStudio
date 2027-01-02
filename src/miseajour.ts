@@ -13,6 +13,7 @@ import { separerFiches } from "./layerpages";
 import { IDENTITY, type Doc, type Mat, type Page, type SceneNode } from "./model";
 import { etapesCorrection } from "./present";
 import { appliquer, mergeReimport, renommerFiches, type Fusion, type Synchro } from "./reimport";
+import { lienDe } from "./recent";
 import { store } from "./store";
 
 export interface Decalage { classe: string; feuille: string; fait: number; total: number; nouveau: number | null }   // nouveau null : feuille retirée
@@ -166,7 +167,7 @@ export async function mettreAJour(l: MiseAJour[], progres: Progres): Promise<Bil
       }
       if (manque.length && noms.length) bilan.images.push({ titre, noms: [...new Set(noms)] });
       await mettreAJourDocument(p.doc, JSON.stringify(doc));
-      for (const { i: k } of ouverts) store.remplacer(k, structuredClone(doc));
+      for (const { i: k } of ouverts) store.remplacer(k, structuredClone(doc), lienDe(doc, p.doc.nom, ""));   // version relue à la prochaine vérification
       await enregistrerResume(p.doc.nom, await carteCentrale(p.af!, doc)).catch(() => {});   // sinon FicheStudio relira le document
       bilan.faits.push(titre);
     } catch (e) {

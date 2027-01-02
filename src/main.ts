@@ -13,7 +13,8 @@ import { initGestionnaire, openGestionnaire } from "./gestionnaire";
 import { docBrowser } from "./docbrowser";
 import { accueilHtml, aller, brancherEntete, initNavigation, partie, partiesHtml } from "./navigation";
 import { centraleDocs } from "./presentspace";
-import { centraleApi, chargerDocument, nomDocumentCentrale } from "./centrale";
+import { centraleApi, chargerDocument, nomDocumentCentrale, type FichierCentrale } from "./centrale";
+import { actualiserOnglet, lienDe, surveillerVersions } from "./recent";
 import { reimportAffinity } from "./reimport";
 import { imageManager } from "./imagemanager";
 import { showCharte, checkCharteDialog, variantDialog } from "./charteview";
@@ -97,7 +98,8 @@ async function openFile(f: File) {
       const w = Object.entries(report.warnings);
       status(`${f.name} importé${w.length ? ` — non repris : ${w.map(([k, n]) => `${k} (${n})`).join(", ")}` : ""}`);
     } else {
-      store.openTab(parseNative(await f.text()));
+      const doc = parseNative(await f.text()), { centrale, version } = f as FichierCentrale;
+      store.openTab(doc, centrale ? lienDe(doc, centrale, version ?? "") : null);
       status(`${f.name} ouvert`);
       checkLinks();
     }
@@ -597,7 +599,7 @@ async function start() {
   await loadCharteInit(); // préférences de la charte avant de créer ou restaurer les documents
   const saved = await loadLocal();
   const docs = (saved?.docs ?? []).filter((d) => d?.format === "fichestudio" && d.pages?.length);
-  if (docs.length) store.restoreTabs(docs, saved!.active);
+  if (docs.length) store.restoreTabs(docs, saved!.active, docs.length === saved!.docs.length ? saved!.liens : undefined);
   else store.load(newDoc());
   initCanvas($("#stage"));
   initPanels();
@@ -637,7 +639,7 @@ async function start() {
   if (centraleApi) chargerExos().catch(() => {});   // point sur « Exercice » ; ailleurs, la liste est lue à la première ouverture
   checkLinks();
   status("Prêt. Glissez un fichier .af ou une image sur la page.");
-  void ouvrirDepuisLien();
+  void ouvrirDepuisLien().finally(surveillerVersions);
   window.addEventListener("hashchange", () => void ouvrirDepuisLien());   // FicheStudio déjà ouvert dans cet onglet
 }
 
@@ -670,7 +672,7 @@ async function ouvrirDepuisLien() {
     store.editingMaster = null;
     aller("fichestudio");
     const ouvert = store.tabs.findIndex((t, i) => nomDocumentCentrale((i === store.activeTab ? store.doc : t.doc).name) === nom);
-    if (ouvert >= 0) { store.switchTab(ouvert); status(`« ${nom} » était déjà ouvert : version de cet onglet (⌘S pour l'enregistrer sur la Centrale).`); return; }
+    if (ouvert >= 0) { store.switchTab(ouvert); await actualiserOnglet(); return; }
     try { await openFile(await chargerDocument(nom)); status(`« ${nom} » ouvert depuis la Centrale. ⌘S pour y enregistrer vos modifications.`); }
     catch (e) { status(`Document « ${nom} » : ${(e as Error).message}`, true); }
     return;
@@ -692,7 +694,7 @@ async function ouvrirDepuisLien() {
   demandeCentrale({ classe, seance: q.get("seance") ?? "", lancer: q.get("lancer") ?? "" });
   if (nom) {
     const ouvert = store.tabs.findIndex((t, i) => nomDocumentCentrale((i === store.activeTab ? store.doc : t.doc).name) === nom);
-    if (ouvert >= 0) store.switchTab(ouvert);
+    if (ouvert >= 0) { store.switchTab(ouvert); await actualiserOnglet(); }
     else {
       try { await openFile(await chargerDocument(nom)); }
       catch (e) { status(`Document « ${nom} » : ${(e as Error).message}`); }

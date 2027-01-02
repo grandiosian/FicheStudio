@@ -194,41 +194,33 @@ export async function listerDocuments(): Promise<CentraleDocument[]> {
   centraleGarde = d.garde === true;
   return d.documents;
 }
-/** Documents ouverts depuis la Centrale ou déjà enregistrés dessus depuis ce navigateur : « Enregistrer » les
- *  remplace sans demander (un autre document du même nom, lui, demande confirmation). */
-const K_CONNUS = "fichestudio.surCentrale";
-function connus(): string[] { try { return JSON.parse(localStorage.getItem(K_CONNUS) ?? "[]"); } catch { return []; } }
-export const estConnuSurCentrale = (nom: string) => connus().includes(nom);
-export function marquerSurCentrale(nom: string) {
-  const l = connus().filter((x) => x !== nom);
-  l.push(nom);
-  try { localStorage.setItem(K_CONNUS, JSON.stringify(l.slice(-200))); } catch { /* stockage indisponible */ }
-}
+/** Repère d'une version : date et taille du fichier sur la Centrale. */
+export const versionDe = (d: Pick<CentraleDocument, "maj" | "taille">) => `${d.maj}-${d.taille}`;
+/** Document lu sur la Centrale, avec sa version (absente si le serveur ne l'a pas dite). */
+export type FichierCentrale = File & { centrale?: string; version?: string };
 
 /** Le document, sous forme de fichier .fstudio (à passer à l'ouverture habituelle). */
-export async function chargerDocument(nom: string, ouvrir = true): Promise<File> {
+export async function chargerDocument(nom: string): Promise<FichierCentrale> {
   // « no-cache » : le navigateur garde le document (plusieurs Mo) et demande seulement à la Centrale s'il a changé
   const r = await fetch(urlDoc(nom), { cache: "no-cache", credentials: "same-origin" });
   if (!r.ok) await lireJson(r);
-  if (ouvrir) marquerSurCentrale(nom);   // lu seulement pour sa miniature : « Enregistrer » demandera toujours avant de remplacer
-  return new File([await r.blob()], `${nom}.fstudio`, { type: "application/json" });
+  const e = /([0-9a-f]+)-([0-9a-f]+)/.exec(r.headers.get("ETag") ?? "");   // date et taille, en hexadécimal
+  return Object.assign(new File([await r.blob()], `${nom}.fstudio`, { type: "application/json" }),
+    { centrale: nom, version: e ? versionDe({ maj: parseInt(e[1], 16), taille: parseInt(e[2], 16) }) : undefined });
 }
 export async function enregistrerDocument(nom: string, json: string): Promise<void> {
   await lireJson(await fetch(urlDoc(nom), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: json }));
-  marquerSurCentrale(nom);
 }
 /** Envoi groupé : rend faux, sans rien toucher, si un document de ce nom est déjà sur la Centrale. */
 export async function ajouterDocument(nom: string, json: string): Promise<boolean> {
   const r = await fetch(urlDoc(nom, "&nouveau"), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: json });
   if (r.status === 409) return false;
   await lireJson(r);
-  marquerSurCentrale(nom);
   return true;
 }
 /** Mise à jour groupée : la version remplacée est gardée sur la Centrale. Refusée si le document a changé depuis `lu`. */
 export async function mettreAJourDocument(lu: CentraleDocument, json: string): Promise<void> {
   await lireJson(await fetch(urlDoc(lu.nom, `&garder&lu=${lu.maj}-${lu.taille}`), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: json }));
-  marquerSurCentrale(lu.nom);
 }
 /** Échange le document et la version gardée : un second appel revient à la mise à jour. */
 export async function revenirDocument(nom: string): Promise<void> {

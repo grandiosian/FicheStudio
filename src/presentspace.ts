@@ -5,13 +5,14 @@ import { SHEET_KINDS, uid, type Doc, type Page } from "./model";
 import { countSteps, startPresentation, pinDefaultLabel, type PresPin } from "./present";
 import { DEFAULT_LEVEL_COLORS } from "./model";
 import { centraleApi, centraleAdmin, toutEnvoyer, chargerCentrale, envoyerAvancement, avecEnAttente, etatEnvoi, suivreEnvoi, type CentraleCours,
-  chargerAteliers, type AteliersClasses, type CentraleAtelier, listerDocuments, chargerDocument, chargerResumes, enregistrerDocument, retirerDocument, nomDocumentCentrale, estConnuSurCentrale } from "./centrale";
+  chargerAteliers, type AteliersClasses, type CentraleAtelier, listerDocuments, chargerDocument, chargerResumes, enregistrerDocument, retirerDocument, nomDocumentCentrale, versionDe } from "./centrale";
 import { assetBytes } from "./assets";
 import { miniatureDocument, miniatureOuvert } from "./ateliers";
 import { atelierVide, niveauAtelier, titreAtelier } from "./etapes";
+import { actualiserOnglet, empreinteDoc } from "./recent";
 import { feuillesDe, lireFeuilles, tauxDe, vueClassesHtml } from "./vueclasses";
 import { brancherExercices, estExercice, exercicesHtml, iconeHtml, suiviTexte, visuelHtml } from "./exercices";
-import { ordreFeuilles } from "./layerpages";
+import { estSegpa, ordreFeuilles } from "./layerpages";
 import { aller, brancherEntete, enteteHtml, entrer, quitter, sortir } from "./navigation";
 
 /** sub : groupe (demi-classe) d'une classe de la Centrale ; etab : établissement (Centrale) ; simule : classe fictive. */
@@ -173,7 +174,7 @@ async function ouvrirFiche(fichier: string, redraw: () => void, corriger: boolea
   ouvertureErreur = "";
   if (nomDocumentCentrale(store.doc.name) !== fichier) {
     const i = store.tabs.findIndex((_, k) => nomOnglet(k) === fichier);
-    if (i >= 0) store.switchTab(i);
+    if (i >= 0) { store.switchTab(i); await actualiserOnglet(); }
     else {
       ouverture = fichier; redraw();
       try {
@@ -226,7 +227,8 @@ export function openPresentSpace() {
     if (e.key !== "Escape" || document.querySelector("#present") || document.querySelector(".modal")) return;
     close();
   };
-  const close = () => { root.remove(); window.removeEventListener("keydown", onKey); sortir(); };
+  const off = store.on((why) => { if (why === "doc") draw(); });   // onglet mis à jour depuis la Centrale
+  const close = () => { off(); root.remove(); window.removeEventListener("keydown", onKey); sortir(); };
   entrer("presentation", close);
   window.addEventListener("keydown", onKey);
   const draw = () => {
@@ -297,8 +299,10 @@ function render(root: HTMLElement, redraw: () => void) {
   const cls = classes.find((c) => c.id === current) ?? null;
   const ex = new Set(excluded[docKey()] ?? []);
   // dans l'ordre de la correction (P01 d'abord), quel que soit l'ordre des calques ; i : rang dans le document
-  const pages = ordreFeuilles(doc.pages).map((i) => ({ p: doc.pages[i], i, key: pageKey(doc.pages[i], i) }));
+  const pages = ordreFeuilles(doc.pages).map((i) => ({ p: doc.pages[i], i, key: pageKey(doc.pages[i], i), segpa: estSegpa(doc.pages[i]) }));
   const chosen = pages.filter((x) => !ex.has(x.key));
+  // version SEGPA : présentée à part, jamais à la suite des feuilles de la classe
+  const deux = pages.some((x) => x.segpa) && pages.some((x) => !x.segpa), aPresenter = (segpa: boolean) => chosen.filter((x) => !deux || x.segpa === segpa);
   const choisies = new Set(chosen.map((x) => x.key)), feuilles = feuillesDe(doc).filter(([k]) => choisies.has(k));
   const pct = (classId: string) => tauxDe(feuilles, progress[classId]?.[docKey()]);
   const dp = cls ? progress[cls.id]?.[docKey()] : undefined;
@@ -320,6 +324,8 @@ function render(root: HTMLElement, redraw: () => void) {
   };
   // tableau « toutes les classes » : via la Centrale, seulement celles qui ont commencé ce document (et la classe choisie)
   const matrixClasses = viaCentrale ? classes.filter((c) => c.id === current || progress[c.id]?.[docKey()]) : classes;
+  // colonnes SEGPA : seulement celles qu'une classe a commencées
+  const colonnes = chosen.filter((x) => !deux || !x.segpa || matrixClasses.some((c) => progress[c.id]?.[docKey()]?.pages[x.key]));
   const posLabel = (p: Pos | null) => (p ? `${esc(p.page)}, étape ${p.shown}${p.total ? ` / ${p.total}` : ""}${p.pt ? " 📍" : ""}` : "début");
 
   // --- accès rapide : la classe du cours du moment et son atelier
@@ -405,7 +411,7 @@ function render(root: HTMLElement, redraw: () => void) {
         ${choisi}
         <div class="ps-actions" ${vide ? `style="display:none"` : ""}>
           ${resume ? `<button class="primary-inline big" data-k="resume">▶ Reprendre ${esc(cls!.name)}${resume.mark ? ` au 📍 du ${day(dp!.mark!.at)}` : ""} — ${esc(doc.pages[resume.i].name)}, étape ${resume.shown}${(() => { const t = statusOf(cls!.id, doc.pages[resume.i], resume.i).total; return t ? ` / ${t}` : ""; })()}</button>` : ""}
-          <button class="${resume ? "" : "primary-inline big"}" data-k="start" ${chosen.length ? "" : "disabled"}>▶ ${resume ? "Depuis le début" : `Présenter${cls ? ` à ${esc(cls.name)}` : ""}`} (${chosen.length} feuille(s))</button>
+          <button class="${resume ? "" : "primary-inline big"}" data-k="start" ${aPresenter(false).length ? "" : "disabled"}>▶ ${resume ? "Depuis le début" : `Présenter${cls ? ` à ${esc(cls.name)}` : ""}`} (${aPresenter(false).length} feuille(s))</button>
           ${cls ? `<button data-k="reset" title="Effacer l'avancement de cette classe pour ce document">↺ Remettre à zéro</button>` : ""}
           <label class="ps-dual" title="Interface sur cet écran, projection plein écran dans une seconde fenêtre (sur le vidéoprojecteur)"><input type="checkbox" data-k="dual" ${dual ? "checked" : ""}> 🖥 Double vue (vidéoprojecteur)</label>
         </div>
@@ -413,13 +419,17 @@ function render(root: HTMLElement, redraw: () => void) {
         ${vide ? "" : `<h3 class="ps-sub">Feuilles de l'atelier choisi</h3>`}
         <table class="ps-sheets" ${vide ? `style="display:none"` : ""}>
           <thead><tr><th><input type="checkbox" data-all ${chosen.length === pages.length ? "checked" : ""} title="Toutes / aucune"></th><th>Feuille</th><th>${cls ? `Avancement · ${esc(cls.name)}` : "Corrections"}</th><th></th></tr></thead>
-          <tbody>${pages.map(({ p, i, key }) => {
+          <tbody>${pages.map(({ p, i, key, segpa }, n) => {
             const s = cls ? statusOf(cls.id, p, i) : { st: "todo" as Status, shown: 0, total: countSteps(p) };
             const w = s.total ? Math.round((100 * Math.min(s.shown, s.total)) / s.total) : s.st === "done" ? 100 : 0;
             const reps = (dp?.reperes ?? []).filter((r) => r.page === key);
             const flag = reps.map((r) => `<span class="ps-flag" title="Repère de fin de cours de ${esc(cls!.name)}, posé le ${day(r.at)} à l'étape ${r.shown}${r.total ? ` / ${r.total}` : ""}">📍 ${esc(r.t || pinDefaultLabel(r.at))}</span>`).join(" ")
               || (dp?.mark && dp.mark.page === key ? `<span class="ps-flag" title="Fin du dernier cours de ${esc(cls!.name)}">🏁 fin du cours du ${day(dp.mark.at)} · étape ${dp.mark.shown}</span>` : "");
-            return `<tr class="${ex.has(key) ? "off" : ""} ${resume?.i === i ? "last" : ""}">
+            const part = pages.filter((x) => x.segpa === segpa), titre = deux && (n === 0 || pages[n - 1].segpa !== segpa) ? `<tr class="ps-part ${segpa ? "segpa" : ""}">
+              <td><input type="checkbox" data-part="${segpa ? 1 : 0}" ${part.every((x) => !ex.has(x.key)) ? "checked" : ""} title="Toutes / aucune"></td>
+              <td colspan="2">${segpa ? "Version SEGPA" : "Feuilles de la classe"} <small>${part.length} feuille(s)</small></td>
+              <td>${segpa ? `<button data-k="start-segpa" ${aPresenter(true).length ? "" : "disabled"} title="Présenter seulement les feuilles SEGPA">▶ Présenter la version SEGPA</button>` : ""}</td></tr>` : "";
+            return `${titre}<tr class="${ex.has(key) ? "off" : ""} ${resume?.i === i ? "last" : ""}">
               <td><input type="checkbox" data-sel="${esc(key)}" ${ex.has(key) ? "" : "checked"}></td>
               <td><span class="kind-tag k-${p.kind ?? "fiche"}">${SHEET_KINDS[p.kind ?? "fiche"].prefix}</span> ${esc(p.name)} ${flag}</td>
               <td>${cls ? `<div class="ps-prog st-${s.st}"><div class="bar"><i style="width:${w}%"></i></div><span>${s.total ? `${s.shown} / ${s.total}` : ""} ${STATUS_LABEL[s.st]}</span></div>` : `<span class="muted">${s.total ? `${s.total} étape(s)` : "—"}</span>`}</td>
@@ -429,9 +439,9 @@ function render(root: HTMLElement, redraw: () => void) {
         ${dp?.sessions?.length ? `<ol class="ps-sessions">${dp.sessions.map((se, k) => `<li><b>Séance ${k + 1}</b><span class="d">${day(se.at)} ${new Date(se.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span><span class="r">${posLabel(se.from)} → <b>🏁 ${posLabel(se.to)}</b></span><button data-sdel="${k}" title="Supprimer cette séance">✕</button></li>`).join("")}</ol>`
           : `<p class="hint">Pendant la présentation, l'outil <b>📍 Repère</b> (touche J) marque la fin du cours : cliquez là où la classe s'arrête. Chaque cours garde son repère daté, la prochaine séance reprend au dernier, et la séance s'ajoute ici.</p>`}` : ""}
         ${matrixClasses.length ? `<h3 class="ps-sub">${viaCentrale ? "Classes qui ont commencé" : "Toutes les classes"} · ${esc(doc.name)}</h3>
-        <div class="ps-matrix" style="grid-template-columns: 120px repeat(${chosen.length}, minmax(26px, 1fr)) 52px">
-          <span></span>${chosen.map((x) => `<span class="mh" title="${esc(x.p.name)}">${esc(x.p.name)}</span>`).join("")}<span class="mh">Total</span>
-          ${matrixClasses.map((c) => `<span class="mr" data-c="${c.id}"><i style="background:${levelColor(c.level)}"></i>${esc(c.name)}</span>${chosen.map((x) => {
+        <div class="ps-matrix" style="grid-template-columns: 120px repeat(${colonnes.length}, minmax(26px, 1fr)) 52px">
+          <span></span>${colonnes.map((x) => `<span class="mh" title="${esc(x.p.name)}">${esc(x.p.name)}</span>`).join("")}<span class="mh">Total</span>
+          ${matrixClasses.map((c) => `<span class="mr" data-c="${c.id}"><i style="background:${levelColor(c.level)}"></i>${esc(c.name)}</span>${colonnes.map((x) => {
             const s = statusOf(c.id, x.p, x.i);
             const mk = progress[c.id]?.[docKey()]?.mark;
             const here = mk && mk.page === x.key;
@@ -498,6 +508,7 @@ function render(root: HTMLElement, redraw: () => void) {
   };
   root.querySelectorAll<HTMLInputElement>("[data-sel]").forEach((c) => (c.onchange = () => setSel([c.dataset.sel!], c.checked)));
   $<HTMLInputElement>("[data-all]")!.onchange = (e) => setSel(pages.map((x) => x.key), (e.target as HTMLInputElement).checked);
+  root.querySelectorAll<HTMLInputElement>("[data-part]").forEach((c) => (c.onchange = () => setSel(pages.filter((x) => x.segpa === (c.dataset.part === "1")).map((x) => x.key), c.checked)));
   $<HTMLElement>('[data-k="reset"]')?.addEventListener("click", () => {
     if (!cls || !confirm(`Remettre à zéro l'avancement de ${cls.name} pour « ${doc.name} » ?`)) return;
     delete progress[cls.id]?.[docKey()];
@@ -505,7 +516,8 @@ function render(root: HTMLElement, redraw: () => void) {
   });
 
   const launch = (start?: number, shown?: number, focusPin?: number) => {
-    const order = pages.filter((x) => choisies.has(x.key) || x.i === start).map((x) => x.i);
+    const segpa = start !== undefined && estSegpa(store.doc.pages[start]);
+    const order = pages.filter((x) => (choisies.has(x.key) || x.i === start) && (!deux || x.segpa === segpa)).map((x) => x.i);
     if (!order.length) return;
     const c = cls;
     // point de départ de la séance (pour l'historique « de … à … »)
@@ -562,7 +574,8 @@ function render(root: HTMLElement, redraw: () => void) {
     });
   };
   $<HTMLInputElement>('[data-k="dual"]')!.onchange = (e) => { dual = (e.target as HTMLInputElement).checked; save("fichestudio.dualView", dual); };
-  $<HTMLElement>('[data-k="start"]')!.onclick = () => launch(chosen[0]?.i, 0);
+  $<HTMLElement>('[data-k="start"]')!.onclick = () => launch(aPresenter(false)[0]?.i, 0);
+  $<HTMLElement>('[data-k="start-segpa"]')?.addEventListener("click", () => launch(aPresenter(true)[0]?.i, 0));
   root.querySelectorAll<HTMLElement>("[data-sdel]").forEach((b) => (b.onclick = () => {
     if (!cls || !dp?.sessions || !confirm("Supprimer cette séance de l'historique ?")) return;
     dp.sessions.splice(+b.dataset.sdel!, 1);
@@ -633,10 +646,11 @@ export function centraleDocs(onOpen: (f: File) => Promise<void>) {
 export async function enregistrerSurCentrale(debut?: () => void): Promise<{ nom: string; manquantes: string[] } | null> {
   const doc = store.doc;
   const nom = nomDocumentCentrale(doc.name);
-  if (!estConnuSurCentrale(nom)) {
-    const existants = await listerDocuments();
-    if (existants.some((d) => d.nom === nom) && !confirm(`« ${nom} » est déjà sur la Centrale. Le remplacer par la version ouverte ?`)) return null;
-  }
+  const onglet = store.tabs[store.activeTab], lien = onglet.lien === "inconnu" ? null : onglet.lien;
+  const d = (await listerDocuments()).find((x) => x.nom === nom);
+  if (d && !(lien?.nom === nom && lien.version === versionDe(d)) && !confirm(lien?.nom === nom
+    ? `La version de la Centrale est plus récente que cet onglet (${quand(d.maj)}).\n\nLa remplacer quand même par cet onglet ? Ce qui a été ajouté depuis sera perdu.`
+    : `« ${nom} » est déjà sur la Centrale (${quand(d.maj)}). Le remplacer par la version ouverte ?`)) return null;
   debut?.();
   const copie = JSON.parse(JSON.stringify(doc)) as typeof doc;
   const manquantes: string[] = [];
@@ -650,6 +664,11 @@ export async function enregistrerSurCentrale(debut?: () => void): Promise<{ nom:
   }
   // l'avancement des classes est repéré par le nom du document : il doit rester le même
   copie.name = doc.name;
-  await enregistrerDocument(nom, JSON.stringify(copie));
+  const json = JSON.stringify(copie), empreinte = empreinteDoc(copie);
+  await enregistrerDocument(nom, json);
+  // la date exacte est celle du serveur ; sans elle, le prochain enregistrement demandera
+  const e = (await listerDocuments().catch(() => [])).find((x) => x.nom === nom), taille = new Blob([json]).size;
+  onglet.lien = { nom, version: e?.taille === taille ? versionDe(e) : "", empreinte };
+  store.emit("change");   // gardé avec l'onglet
   return { nom, manquantes };
 }

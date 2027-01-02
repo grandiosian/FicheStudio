@@ -29,6 +29,9 @@ export function layerKind(name: string): LayerKind {
 }
 export const SHEET_OF: Record<LayerKind, SheetKind> = { peda: "peda", prof: "prof", page: "fiche", ressource: "ressource", synthese: "synthese", eval: "eval", evalres: "evalres", autre: "fiche" };
 
+/** Feuille de la version SEGPA (d'après son nom). */
+export const estSegpa = (p: Pick<Page, "name">) => /SEGPA/i.test(p.name);
+
 /** Ordre de la correction : feuilles P, synthèse S, évaluation E, ressources R ; puis la même suite pour la version SEGPA ; la fiche
  *  pédagogique, la fiche PROF et les copies « -BIS » (verso à imprimer) ferment la marche. La classe commence ainsi par P01. */
 export function ordreFeuilles(pages: Pick<Page, "name" | "kind">[]): number[] {

@@ -59,6 +59,7 @@ export function openGestionnaire() {
   void (async () => {
     fermees = await chargerSources(dire).catch(() => 0);
     dire(""); draw();
+    void chercherVersion().then((v) => { if (v) { nouvelleVersion = true; draw(); } }).catch(() => {});
     // la Centrale et TechnoStudio complètent l'écran sans le retarder ; sans réponse, il reste utilisable
     void listerNumeriques().then((l) => { numeriques = l; draw(); }).catch(() => {});
     if (!centraleApi) return;
@@ -88,6 +89,15 @@ const vraieClasse = (niv: string) => {
   const l = classesDe(niv).filter((c) => !c.simule), v = vue.ordre[niv];
   return v === "feuilles" ? undefined : l.find((c) => c.id === v) ?? l[0];
 };
+let nouvelleVersion = false;
+/** L'accueil de la Centrale garde FicheStudio ouvert, caché : la page peut dater d'avant la dernière mise en ligne. */
+async function chercherVersion(): Promise<boolean> {
+  const moi = document.querySelector<HTMLScriptElement>('script[type="module"][src*="assets/"]')?.getAttribute("src");
+  if (!moi) return false;   // serveur de développement
+  const r = await fetch(location.pathname, { cache: "no-cache", credentials: "same-origin" });
+  const t = r.ok && !r.redirected ? await r.text() : "";
+  return t.includes("assets/") && t.includes('id="topbar"') && !t.includes(moi);
+}
 /** Annule la dernière recopie, tant que rien d'autre n'a été déplacé. */
 let annulerCopie: (() => void) | null = null;
 
@@ -167,10 +177,11 @@ function rendre(root: HTMLElement, cx: Contexte) {
       ${simulees().length ? `<span class="va-filtre ga-sim" role="group" aria-label="Classes simulées"><small>Simulées</small>${paireSim().length > 1 ? `<button data-sims class="${simsEnsemble ? "on" : ""}" aria-pressed="${simsEnsemble}" title="Réorganiser les deux classes côte à côte">${paireSim().map(nomSim).join(" et ")}</button>` : ""}${simulees().map((c) => { const n = chiffre(c.niveau || c.nom), ici = vue.niveau === n && essaiDe(n) === c; return `<button data-sim="${esc(c.nom)}" class="${ici ? "on" : ""}" aria-pressed="${ici}" title="Réorganiser les séquences de ${nomSim(c)}">${nomSim(c)}</button>`; }).join("")}</span>` : ""}
       ${simsVues.length ? `<button data-recopier title="${esc(simsVues.map((c) => c.court || c.nom).join(" et "))} : remplace l'ordre d'essai par celui de vos vraies classes, qui ne change pas">Recopier l'ordre ${simsVues.map((c) => `${chiffre(c.niveau || c.nom)}e`).join(" et ")}</button>${annulerCopie ? `<button data-annuler-copie title="Revenir à l'ordre d'essai d'avant la recopie">Annuler la recopie</button>` : ""}` : ""}
       ${cx.fermees ? `<button data-k="rouvrir" class="primary-inline">Rouvrir mes dossiers</button>` : ""}
-      ${synchro ? `<button data-k="synchro" class="primary-inline" title="Dans les deux sens : compare vos fichiers Affinity, FicheStudio et les dossiers du Mac, puis montre la liste. Rien ne change avant votre accord.">⇅ Synchroniser</button>${choisir ? `<button data-k="versmac" title="Plus rapide, sans relire les fichiers Affinity : dossiers renommés dans l'ordre des séquences, et copie de ce qui a changé dans FicheStudio">↓ Vers le Mac</button>` : ""}` : ""}
+      ${synchro ? `<button data-k="synchro" class="primary-inline" title="Dans les deux sens : compare vos fichiers Affinity, FicheStudio et les dossiers du Mac, puis montre la liste. Rien ne change avant votre accord.">⇅ Synchroniser</button><button data-k="versmac" title="Plus rapide, sans relire les fichiers Affinity : dossiers renommés dans l'ordre des séquences, et copie de ce qui a changé dans FicheStudio">↓ Vers le Mac</button>` : ""}
       ${synchro && choisir ? "" : choisir ? `<button data-k="dossier" title="Tous les ateliers AT_… du dossier et de ses sous-dossiers">Ajouter un dossier…</button><button data-k="fichiers">Ajouter des fichiers…</button>`
         : `<label class="ga-fichier" ${synchro ? "hidden" : ""}>Choisir un dossier…<input type="file" webkitdirectory multiple hidden></label>`}
       ${nEnvoi ? `<button data-k="envoyer" class="primary-inline" title="Copie sur votre Centrale, visible de vous seul, les ateliers qui n'y sont pas encore. Rien n'y est remplacé.">☁ Tout envoyer sur la Centrale (${nEnvoi})</button>` : ""}
+      ${nouvelleVersion ? `<button data-k="recharger" class="primary-inline" title="FicheStudio a été mis à jour depuis l'ouverture de cette page">↻ Nouvelle version : recharger</button>` : ""}
       <span class="ps-doc ga-etat" role="status">${esc(cx.message)}</span></div>
     <main class="va-main">
       <div class="ga-tete"><span class="va-legende">${legende(sommes)}</span>
@@ -206,6 +217,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
     aller(v.resume.ancien ? "fichestudio" : "atelier");   // un ancien dessin s'ouvre dans l'éditeur
   };
   brancherEntete(root);
+  clic('[data-k="recharger"]', () => location.reload());   // les onglets sont gardés par la sauvegarde automatique
   clic('[data-k="dossier"]', () => void cx.agir(() => ajouterDossier(dire)));
   clic('[data-k="fichiers"]', () => void cx.agir(() => ajouterFichiers(dire)));
   clic('[data-k="envoyer"]', (el) => {
@@ -258,7 +270,7 @@ function rendre(root: HTMLElement, cx: Contexte) {
   };
   const champ = root.querySelector<HTMLInputElement>(".ga-fichier input");
   const choisirDossier = (versMac = false) => { if (champ) champ.click(); else void cx.agir(() => comparer(() => ajouterDossier(dire, "readwrite"), versMac)); };
-  clic('[data-k="versmac"]', () => { if (!aDesSources()) choisirDossier(true); else void cx.agir(() => comparer(() => rouvrirSources(dire, autoriser, "readwrite"), true)); });
+  clic('[data-k="versmac"]', () => { if (!choisir) fenetre(`<h3>À ouvrir dans Chrome</h3><p>Ce navigateur ne peut pas écrire dans vos dossiers du Mac. Ouvrez la Centrale dans Chrome ou Edge, puis « Mes ateliers » et « ↓ Vers le Mac ».</p><div class="btnrow end"><button data-k="fermer">Fermer</button></div>`); else if (!aDesSources()) choisirDossier(true); else void cx.agir(() => comparer(() => rouvrirSources(dire, autoriser, "readwrite"), true)); });
   clic('[data-k="synchro"]', () => { if (champ || !aDesSources()) choisirDossier(); else void cx.agir(() => comparer(() => rouvrirSources(dire, autoriser, choisir ? "readwrite" : "read"))); });
   /** Remet la version gardée lors de la dernière mise à jour. */
   const revenir = (nom: string) => void cx.agir(async () => { await revenirDocument(nom); await chargerDocumentsCentrale(dire); });

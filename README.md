@@ -191,6 +191,7 @@ Tout se passe dans le navigateur : aucun fichier n'est envoyé sur un serveur.
   `fichestudio.json` note ce qui est déjà copié. La liste est montrée avant, rien n'est écrasé ni supprimé. Un atelier hors de l'ordre garde son nom
   (« XX-AT-… » s'il avait reçu un numéro). Deux ateliers dans un même dossier : il reste à celui dont il porte le nom, l'autre a le sien. Un dossier qui ne peut pas être
   renommé en entier (fichier ouvert dans Affinity, environnement Python) est remis comme avant et signalé. Affinity redemande où sont les images liées d'un dossier renommé.
+  Hors de Chrome et Edge, le bouton dit quel navigateur ouvrir. Une page restée ouverte pendant une mise en ligne propose « ↻ Nouvelle version : recharger ».
 - **Vue de l'atelier** (« Atelier » dans la barre) : tout l'atelier sur un écran, séance par séance. Pour chaque feuille, sa
   miniature et ses étapes avec leur support : Papier, PC, PC + papier, Tablette ou Matériel. Le support est lu sur les étiquettes
   « ORDI » / « PAPIER » de la charte (les deux sur la même ligne : PC + papier) ; une étape sans étiquette est « Papier »,
